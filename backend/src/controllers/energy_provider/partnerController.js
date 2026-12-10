@@ -7,7 +7,6 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const RegistrationService = require('../../services/energy_provider/registrationService');
-const JobService = require('../../services/energy_provider/jobService');
 const { asyncHandler, ok, ApiError } = require('../../utils/energy_provider/apiError');
 
 /** GET /api/v1/partner/profile */
@@ -101,27 +100,11 @@ const setOnlineStatus = asyncHandler(async (req, res) => {
   if (!online && user.is_busy) {
     throw ApiError.conflict('Complete your active job before going offline');
   }
-  let offerDispatchStatus = 'not_applicable';
-  let offeredJobs = 0;
-  if (user.role === 'service_partner') {
-    try {
-      const result = online
-        ? await JobService.dispatchOpenJobOffersForPartner(user)
-        : await JobService.dispatchAfterPartnerUnavailable(user.id);
-      offeredJobs = result.offeredCount;
-      offerDispatchStatus = online
-        ? offeredJobs ? 'offers_created' : 'no_matching_open_jobs'
-        : 'active_offers_reassigned';
-    } catch (error) {
-      console.error('Could not update service job offers after availability changed:', error.message);
-      offerDispatchStatus = 'failed';
-    }
-  }
   return ok(res, online ? 'You are now online' : 'You are now offline', {
     isOnline: !!user.is_online,
     isBusy: !!user.is_busy,
-    offerDispatchStatus,
-    offeredJobs,
+    offerDispatchStatus: user.role === 'service_partner' ? 'marketplace_open' : 'not_applicable',
+    offeredJobs: 0,
   });
 });
 
@@ -157,11 +140,7 @@ const updateMatchingLocation = asyncHandler(async (req, res) => {
   });
   if (!user) throw ApiError.conflict('Your availability changed; refresh and try again');
 
-  const dispatch = await JobService.dispatchOpenJobOffersForPartner(user);
-  return ok(res, 'Matching location updated', {
-    locationUpdated: true,
-    offersCreated: dispatch.offeredCount,
-  });
+  return ok(res, 'Matching location updated', { locationUpdated: true });
 });
 
 const switchRoleAccount = asyncHandler(async (req, res) => {

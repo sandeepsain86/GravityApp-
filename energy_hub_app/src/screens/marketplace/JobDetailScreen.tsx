@@ -7,7 +7,7 @@ import { apiService } from '../../services/api';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import { FieldWorkflowScreen } from './FieldWorkflowScreen';
 import { JobSchedulePanel } from './JobSchedulePanel';
-import { canAcceptJob, serviceOfferSecondsRemaining } from './jobFeed';
+import { canAcceptJob } from './jobFeed';
 
 interface Job {
   id: number;
@@ -22,8 +22,7 @@ interface Job {
   urgency?: string;
   status?: string;
   stage?: string;
-  offerState?: 'offered' | 'waiting';
-  offerExpiresAt?: string | null;
+  offerState?: 'available';
   checkedInAt?: string;
   siteArea?: string;
   siteAddress?: string;
@@ -50,7 +49,6 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   const { colors } = useUserPreferences();
   const { jobId } = route.params;
   const [job, setJob] = useState<Job | null>(route.params.job || null);
-  const [now, setNow] = useState(Date.now);
   const [loading, setLoading] = useState(!route.params.job);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
@@ -96,20 +94,14 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
 
   useEffect(() => {
     if (job?.status !== 'open' || job.jobType !== 'service') return undefined;
-    const timer = setInterval(() => { void loadJob(true); }, job.offerState === 'offered' ? 5000 : 10000);
+    const timer = setInterval(() => { void loadJob(true); }, 10000);
     return () => clearInterval(timer);
-  }, [job?.status, job?.jobType, job?.offerState, loadJob]);
-
-  useEffect(() => {
-    if (job?.status !== 'open' || job.jobType !== 'service' || !job.offerExpiresAt) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [job?.status, job?.jobType, job?.offerExpiresAt]);
+  }, [job?.status, job?.jobType, loadJob]);
 
   const accept = async () => {
-    if (!job || !canAcceptJob(job, Date.now())) {
+    if (!job || !canAcceptJob(job)) {
       await loadJob(true);
-      setError('This offer has expired. Checking for updated availability.');
+      setError('This request is no longer available to accept.');
       return;
     }
     setWorking(true);
@@ -168,12 +160,10 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   }
 
   const isOpen = job.status === 'open';
-  const serviceOfferSecondsLeft = job.jobType === 'service' && job.offerState === 'offered'
-    ? serviceOfferSecondsRemaining(job.offerExpiresAt, now)
-    : null;
-  const offerExpired = serviceOfferSecondsLeft === 0;
-  const waitingForOffer = isOpen && job.jobType === 'service'
-    && (job.offerState !== 'offered' || offerExpired);
+  const serviceRequestUnavailable = isOpen
+    && job.jobType === 'service'
+    && !canAcceptJob(job);
+  const canNavigate = !isOpen || job.jobType !== 'service';
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -220,7 +210,7 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.actions}>
-          {!waitingForOffer ? <AppButton title="Navigate" onPress={navigateToSite} variant="outline" style={styles.actionButton} /> : null}
+          {canNavigate ? <AppButton title="Navigate" onPress={navigateToSite} variant="outline" style={styles.actionButton} /> : null}
           {!isOpen ? <AppButton title="Messages" onPress={openMessages} variant="outline" style={styles.actionButton} /> : null}
         </View>
         {!isOpen ? (
@@ -238,21 +228,15 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
         {!isOpen && job.jobType === 'service' ? (
           <JobSchedulePanel jobId={jobId} enabled />
         ) : null}
-        {waitingForOffer ? (
+        {serviceRequestUnavailable ? (
           <View style={styles.waitingCard}>
-            <Text style={styles.waitingTitle}>{offerExpired ? 'Offer expired' : 'Waiting for your turn'}</Text>
-            <Text style={styles.waitingCopy}>
-              {offerExpired
-                ? 'Checking availability for the next partner offer.'
-                : 'This request is currently offered to another nearby partner. If they do not accept in time, it will be offered to you.'}
-            </Text>
+            <Text style={styles.waitingTitle}>Request unavailable</Text>
+            <Text style={styles.waitingCopy}>Refresh Open Requests to check the latest job availability.</Text>
           </View>
         ) : isOpen ? (
           <>
-            {serviceOfferSecondsLeft !== null ? (
-              <Text style={styles.waitingCopy}>
-                {offerExpired ? 'This offer has expired.' : `Offer expires in ${serviceOfferSecondsLeft} seconds.`}
-              </Text>
+            {job.jobType === 'service' ? (
+              <Text style={styles.waitingCopy}>First eligible partner to accept gets assigned. There is no offer timer.</Text>
             ) : null}
             <AppButton title="Accept request" onPress={accept} loading={working} style={styles.primaryAction} />
           </>

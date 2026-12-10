@@ -49,7 +49,6 @@ const { db } = require('../../db/energy_provider/index');
 const UserModel = require('../../models/energy_provider/UserModel');
 const JobModel = require('../../models/energy_provider/JobModel');
 const { ApiError } = require('../../utils/energy_provider/apiError');
-const JobService = require('../../services/energy_provider/jobService');
 
 const state = { passed: 0, failed: 0 };
 
@@ -126,9 +125,6 @@ const makeJob = async (overrides) => {
     serviceCharge: overrides.serviceCharge || 800,
     status: 'open',
   });
-  if ((overrides.jobType || 'service') === 'service') {
-    await JobService.dispatchJobOffers(job.reference_id);
-  }
   return job;
 };
 

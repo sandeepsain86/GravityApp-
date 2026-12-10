@@ -2,7 +2,7 @@
  * Job acceptance / decline service.
  *
  * Acceptance is a transaction:
- *  1. lock the partner into "busy" so no second offer reaches them
+ *  1. lock the partner into "busy" so they cannot accept another job
  *  2. claim the job with a conditional UPDATE (`status = 'open'`)
  *  3. seed the five step field workflow
  *  4. write stage history, partner response and audit log
@@ -59,21 +59,13 @@ const JobAcceptService = {
     const eligibleJobs = await JobCoreService.listOpenJobs(user);
     const eligibleJob = eligibleJobs.find((eligible) => String(eligible.id) === String(job.id));
     if (!eligibleJob) {
-      throw ApiError.forbidden('This job does not match your approved expertise or is not currently offered to you');
+      throw ApiError.forbidden('This job does not match your approved expertise or is no longer available');
     }
-    if (job.job_type === 'service' && eligibleJob.offerState !== 'offered') {
-      throw ApiError.forbidden('This service request is waiting for its current offer to expire');
-    }
-
     const firstStage = (JobModel.STAGE_FLOWS[job.job_type] || JobModel.STAGE_FLOWS.service)[0];
 
     await db.transaction(async (handle) => {
         if (!await JobModel.lockOpenJob(job.id, handle)) {
           throw ApiError.conflict('This job has already been taken');
-        }
-        if (job.job_type === 'service'
-          && !await PartnerResponseModel.claimOffer(job.id, user.id, nowIso(), handle)) {
-          throw ApiError.forbidden('This service offer has expired or belongs to another partner');
         }
 
         const partnerLocation = job.job_type === 'service'
@@ -223,6 +215,12 @@ const JobAcceptService = {
     if (job.target_role !== user.role) {
       throw ApiError.forbidden('This job is not published to your marketplace');
     }
+    if (job.job_type === 'service') {
+      const eligibleJobs = await JobCoreService.listOpenJobs(user);
+      if (!eligibleJobs.some((eligible) => String(eligible.id) === String(job.id))) {
+        throw ApiError.forbidden('This job does not match your approved expertise or is no longer available');
+      }
+    }
 
     await db.transaction(async (handle) => {
       if (!await JobModel.lockOpenJob(job.id, handle)) {
@@ -230,12 +228,6 @@ const JobAcceptService = {
       }
       const responses = await PartnerResponseModel.findByJob(job.id, handle);
       const existing = responses.find((row) => String(row.partner_id) === String(user.id));
-      if (job.job_type === 'service'
-        && (!existing || existing.response !== 'offered'
-          || !existing.offer_expires_at
-          || new Date(existing.offer_expires_at).getTime() <= Date.now())) {
-        throw ApiError.forbidden('This service offer has expired or belongs to another partner');
-      }
       if (existing) {
         await PartnerResponseModel.updateById(existing.id, {
           response: 'declined',

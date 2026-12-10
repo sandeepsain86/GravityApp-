@@ -134,11 +134,9 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
             if (sendingLocation || AppState.currentState !== 'active') return;
             sendingLocation = true;
             try {
-              const response = await apiService.updatePartnerMatchingLocation(location);
-              if (response.data?.offersCreated > 0) {
-                const jobs = await apiService.listOpenJobs();
-                setRecommendedJobs(jobs.data || []);
-              }
+              await apiService.updatePartnerMatchingLocation(location);
+              const jobs = await apiService.listOpenJobs();
+              setRecommendedJobs(jobs.data || []);
             } catch (locationError: any) {
               if (locationError.response?.status === 409) {
                 try {

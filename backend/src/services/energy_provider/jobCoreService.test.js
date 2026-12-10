@@ -1,36 +1,50 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const JobCoreService = require('./jobCoreService');
-const { PartnerResponseModel } = require('../../models/energy_provider/MarketplaceModels');
 
-test('open service jobs include the current recipient offer expiry and hide it from waiting partners', async (t) => {
+test('open service jobs are available to eligible partners without exposing customer details', async (t) => {
   const originalListEligibleJobs = JobCoreService.listEligibleOpenJobs;
-  const originalFindActiveOffer = PartnerResponseModel.findActiveOfferForPartner;
-  const expiresAt = '2026-12-07T06:00:20.000Z';
 
   JobCoreService.listEligibleOpenJobs = async () => [
-    { id: 21, jobType: 'service', status: 'open', customerName: 'Customer A' },
-    { id: 22, jobType: 'service', status: 'open', customerName: 'Customer B' },
-  ];
-  PartnerResponseModel.findActiveOfferForPartner = async () => [
-    { job_id: 21, offer_expires_at: expiresAt },
+    {
+      id: 21,
+      jobType: 'service',
+      status: 'open',
+      customerName: 'Customer A',
+      customerCompany: 'Company A',
+      customerPhoneMasked: '******1234',
+      siteAddress: 'Exact address',
+      siteLatitude: 18.52,
+      siteLongitude: 73.85,
+    },
   ];
 
   t.after(() => {
     JobCoreService.listEligibleOpenJobs = originalListEligibleJobs;
-    PartnerResponseModel.findActiveOfferForPartner = originalFindActiveOffer;
   });
 
-  const jobs = await JobCoreService.listOpenJobs({
+  const firstPartnerJobs = await JobCoreService.listOpenJobs({
     id: 4,
+    role: 'service_partner',
+    is_online: false,
+    is_busy: false,
+  });
+  const secondPartnerJobs = await JobCoreService.listOpenJobs({
+    id: 5,
     role: 'service_partner',
     is_online: true,
     is_busy: false,
   });
 
-  assert.equal(jobs[0].offerState, 'offered');
-  assert.equal(jobs[0].offerExpiresAt, expiresAt);
-  assert.equal(jobs[1].offerState, 'waiting');
-  assert.equal('offerExpiresAt' in jobs[1], false);
-  assert.equal(jobs[1].customerName, 'Hidden');
+  for (const jobs of [firstPartnerJobs, secondPartnerJobs]) {
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].offerState, 'available');
+    assert.equal('offerExpiresAt' in jobs[0], false);
+    assert.equal(jobs[0].customerName, 'Hidden');
+    assert.equal(jobs[0].customerCompany, 'Hidden');
+    assert.equal(jobs[0].customerPhoneMasked, null);
+    assert.equal(jobs[0].siteAddress, '');
+    assert.equal(jobs[0].siteLatitude, null);
+    assert.equal(jobs[0].siteLongitude, null);
+  }
 });

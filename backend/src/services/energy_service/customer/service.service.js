@@ -467,19 +467,9 @@ async function createRequest(user, body, req) {
         },
       };
     });
-    let offerDispatchStatus = 'failed';
-    try {
-      const dispatch = await JobService.dispatchJobOffers(result.confirmation.requestNumber);
-      offerDispatchStatus = dispatch.offeredCount ? 'offers_created' : 'no_matching_online_partners';
-    } catch (error) {
-      console.error('Could not dispatch service request offers:', {
-        requestNumber: result.confirmation.requestNumber,
-        message: error.message,
-      });
-    }
     return {
       ...result,
-      confirmation: { ...result.confirmation, offerDispatchStatus },
+      confirmation: { ...result.confirmation, offerDispatchStatus: 'marketplace_open' },
     };
   } catch (err) {
     support.mapDbError(err);

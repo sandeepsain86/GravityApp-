@@ -388,7 +388,7 @@ export function ServiceDoneScreen() {
       <Text style={type.display} accessibilityRole="header">Request submitted</Text>
       <Text style={type.muted}>
         {request.statusLabel || request.status}
-        {request.status === 'searching' ? ' A specialist is shown here after the service assigns one.' : ''}
+        {request.status === 'searching' ? ' The first eligible Energy Hub partner to accept will be assigned.' : ''}
         {request.status === 'cancelled' && request.tripFeeStatus !== 'paid' ? ' No payment was collected in the app.' : ''}
         {request.status === 'cancelled' && request.tripFeeStatus === 'paid' ? ' The visit/travel fee was simulated as paid; no real money was charged.' : ''}
       </Text>
@@ -397,7 +397,9 @@ export function ServiceDoneScreen() {
           Accepted by {request.assignedEngineerName}
         </Text>
       ) : null}
-      {confirmation.offerDispatchStatus === 'offers_created' ? (
+      {confirmation.offerDispatchStatus === 'marketplace_open' ? (
+        <Text style={type.muted}>This request is open to eligible Energy Hub partners. The first partner to accept gets assigned.</Text>
+      ) : confirmation.offerDispatchStatus === 'offers_created' ? (
         <Text style={type.muted}>Matching online specialists have been notified about this request.</Text>
       ) : confirmation.offerDispatchStatus === 'no_matching_online_partners' ? (
         <Text style={type.muted}>No matching online specialist has accepted yet. This request remains in the service queue, and eligible specialists will be notified when they come online.</Text>

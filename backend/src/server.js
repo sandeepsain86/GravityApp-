@@ -67,9 +67,7 @@ async function start() {
   if (initialLocationCleanup.affectedRows) {
     console.info(`Removed ${initialLocationCleanup.affectedRows} expired job location history records.`);
   }
-  const JobService = require('./services/energy_provider/jobService');
   const UserModel = require('./models/energy_provider/UserModel');
-  await JobService.processExpiredServiceOffers();
   const clearStaleMatchingLocations = async () => UserModel.clearStaleMatchingLocations(
     new Date(Date.now() - (2 * 60 * 1000)).toISOString(),
   );
@@ -80,19 +78,6 @@ async function start() {
     });
   }, 60 * 1000);
   matchingLocationCleanupTimer.unref();
-  let offerExpiryWorkerRunning = false;
-  const offerExpiryTimer = setInterval(async () => {
-    if (offerExpiryWorkerRunning) return;
-    offerExpiryWorkerRunning = true;
-    try {
-      await JobService.processExpiredServiceOffers();
-    } catch (error) {
-      console.error('Expired service offer processing failed:', error.message);
-    } finally {
-      offerExpiryWorkerRunning = false;
-    }
-  }, 5000);
-  offerExpiryTimer.unref();
   const locationCleanupTimer = setInterval(() => {
     LiveLocationModel.deleteExpiredHistory().catch((error) => {
       console.error('Expired job location history cleanup failed:', error.message);
