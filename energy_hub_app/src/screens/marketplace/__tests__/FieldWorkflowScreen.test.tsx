@@ -87,4 +87,26 @@ describe('FieldWorkflowScreen demo photo step', () => {
     expect(await screen.findByText('Send customer sign-off OTP')).toBeTruthy();
     expect(await screen.findByText(/Customer payment: due/)).toBeTruthy();
   });
+
+  it('lets the assigned partner simulate the customer payment in demo mode', async () => {
+    const photosDoneJob = { ...partsUsedJob, status: 'in_progress', stage: 'photos_done' };
+    jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: photosDoneJob });
+    jest.spyOn(apiService, 'getCustomerPaymentStatus')
+      .mockResolvedValue({ data: { status: 'due', amount: 1234 } });
+    const simulatePayment = jest.spyOn(apiService, 'completeDemoCustomerPayment')
+      .mockResolvedValue({
+        success: true,
+        data: { payment: { status: 'paid', amount: 1234, demo: true } },
+      });
+
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByText('Simulate customer payment (demo)'));
+
+    await waitFor(() => {
+      expect(simulatePayment).toHaveBeenCalledWith(31);
+      expect(screen.getByText(/Customer payment: paid/)).toBeTruthy();
+    });
+    expect(screen.getByText(/Demo payment recorded. No money was charged/)).toBeTruthy();
+    expect(screen.queryByText('Simulate customer payment (demo)')).toBeNull();
+  });
 });

@@ -61,6 +61,7 @@ const JobService = {
   savePhotos: (...args) => WorkflowService.savePhotos(...args),
   requestCompletionOtp: (...args) => WorkflowService.requestCompletionOtp(...args),
   customerPaymentStatus: (...args) => WorkflowService.customerPaymentStatus(...args),
+  completeDemoCustomerPayment: (...args) => WorkflowService.completeDemoCustomerPayment(...args),
   completeJob: (...args) => WorkflowService.completeJob(...args),
 };
 

@@ -443,6 +443,13 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
     }
   };
 
+  const simulateCustomerPayment = async () => {
+    const response = await runAction(() => apiService.completeDemoCustomerPayment(jobId));
+    if (response?.success) {
+      setCustomerPayment(response.data?.payment || response.data || null);
+    }
+  };
+
   const savePhotos = async () => {
     if ((!beforePhoto || !afterPhoto) && !DEMO_MODE_ENABLED) {
       setError('Both before and after photos are required.');
@@ -669,8 +676,20 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                         <Text style={styles.notice}>
                           Customer payment: {customerPayment?.status || 'checking'} · ₹{Number(customerPayment?.amount || 0).toLocaleString('en-IN')}
                         </Text>
+                        {customerPayment?.status === 'paid' && customerPayment?.demo ? (
+                          <Text style={styles.notice}>Demo payment recorded. No money was charged; continue with customer sign-off.</Text>
+                        ) : null}
                         {customerPayment?.status !== 'paid' ? (
                           <Text style={styles.notice}>Waiting for the customer to complete payment. Sign-off OTP is locked until payment is confirmed.</Text>
+                        ) : null}
+                        {DEMO_MODE_ENABLED && customerPayment?.status !== 'paid' ? (
+                          <AppButton
+                            title="Simulate customer payment (demo)"
+                            variant="outline"
+                            onPress={simulateCustomerPayment}
+                            loading={working}
+                            disabled={!active}
+                          />
                         ) : null}
                         <AppButton
                           title="Send customer sign-off OTP"

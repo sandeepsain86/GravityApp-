@@ -6,6 +6,12 @@ const JobModel = require('../../models/energy_provider/JobModel');
 const {
   JobQuoteModel,
   LiveLocationModel,
+  WorkflowStepModel,
+  PhotoModel,
+  PartModel,
+  StageHistoryModel,
+  NotificationModel,
+  AuditLogModel,
 } = require('../../models/energy_provider/MarketplaceModels');
 const WorkflowService = require('./workflowService');
 const customerOtpService = require('../energy_service/otp.service');
@@ -220,5 +226,137 @@ test('linked service jobs cannot record unapproved parts and receive job-specifi
     JobModel.findById = originalFindById;
     customerOtpService.sendOtp = originalSendOtp;
     servicePaymentService.getPartnerPaymentStatus = originalGetPartnerPaymentStatus;
+  }
+});
+
+test('assigned partner can simulate payment only after a linked service job reaches photos_done', async () => {
+  const originalFindById = JobModel.findById;
+  const originalCompleteDemoPayment = servicePaymentService.completePartnerDemoPayment;
+  const job = {
+    id: 503,
+    reference_id: 'QS-2026-000125',
+    assigned_partner_id: 17,
+    status: 'in_progress',
+    stage: 'photos_done',
+  };
+  let paymentRequest;
+
+  try {
+    JobModel.findById = async () => job;
+    servicePaymentService.completePartnerDemoPayment = async (...args) => {
+      paymentRequest = args;
+      return { payment: { status: 'paid', demo: true } };
+    };
+
+    const result = await WorkflowService.completeDemoCustomerPayment({ id: 17 }, 503);
+    assert.deepEqual(result, { payment: { status: 'paid', demo: true } });
+    assert.deepEqual(paymentRequest, [{ id: 17 }, 503]);
+
+    job.stage = 'parts_used';
+    await assert.rejects(
+      WorkflowService.completeDemoCustomerPayment({ id: 17 }, 503),
+      { status: 409 },
+    );
+    assert.deepEqual(paymentRequest, [{ id: 17 }, 503]);
+  } finally {
+    JobModel.findById = originalFindById;
+    servicePaymentService.completePartnerDemoPayment = originalCompleteDemoPayment;
+  }
+});
+
+test('completed Quick Service job records partner earnings after demo payment and OTP sign-off', async () => {
+  const originals = {
+    findById: JobModel.findById,
+    transaction: db.transaction,
+    findSteps: WorkflowStepModel.findByJob,
+    findPhotos: PhotoModel.findByJob,
+    findParts: PartModel.findByJob,
+    updateStep: WorkflowService.updateStep,
+    createStageHistory: StageHistoryModel.create,
+    createNotification: NotificationModel.create,
+    createAuditLog: AuditLogModel.create,
+    getPaymentStatus: servicePaymentService.getPartnerPaymentStatus,
+    verifyOtp: customerOtpService.verifyOtp,
+    syncRequest: ServiceRequestSyncModel.transitionByReference,
+  };
+  const job = {
+    id: 504,
+    reference_id: 'QS-2026-000126',
+    assigned_partner_id: 17,
+    status: 'in_progress',
+    stage: 'photos_done',
+    service_charge: 1000,
+    service_gst_amount: 0,
+    customer_phone: '+919876543210',
+    title: 'Quick Service repair',
+  };
+  let earningsInsert;
+  let requestTransition;
+
+  try {
+    JobModel.findById = async () => job;
+    db.transaction = async (callback) => callback({
+      run: async (sql, params = []) => {
+        if (sql.includes("SET `status` = 'completed'")) {
+          job.status = 'completed';
+          job.stage = 'completed';
+          return { affectedRows: 1 };
+        }
+        if (sql.includes('INSERT INTO `earnings`')) {
+          earningsInsert = { sql, params };
+        }
+        return { affectedRows: 1 };
+      },
+    });
+    WorkflowStepModel.findByJob = async () => [{ step_number: 2, status: 'done' }];
+    PhotoModel.findByJob = async () => [{ photo_type: 'before' }, { photo_type: 'after' }];
+    PartModel.findByJob = async () => [{ line_total: 200 }];
+    WorkflowService.updateStep = async () => {};
+    StageHistoryModel.create = async () => {};
+    NotificationModel.create = async () => {};
+    AuditLogModel.create = async () => {};
+    servicePaymentService.getPartnerPaymentStatus = async () => ({
+      status: 'paid',
+      amount: 1200,
+      demo: true,
+    });
+    customerOtpService.verifyOtp = async () => ({ status: 'verified' });
+    ServiceRequestSyncModel.transitionByReference = async (...args) => {
+      requestTransition = args;
+    };
+
+    const result = await WorkflowService.completeJob(
+      { id: 17 },
+      job.id,
+      {
+        customerOtp: '123456',
+        checklist: [
+          { id: 'work_completed', checked: true },
+          { id: 'customer_satisfied', checked: true },
+          { id: 'site_cleaned', checked: true },
+        ],
+      },
+      {},
+    );
+
+    assert.equal(result.status, 'completed');
+    assert.equal(result.totalBill, 1200);
+    assert.equal(result.payoutAmount, 1080);
+    assert.match(earningsInsert.sql, /'pending'/);
+    assert.deepEqual(earningsInsert.params.slice(0, 6), [17, 504, 1200, 120, 0, 1080]);
+    assert.equal(requestTransition[1].toStatus, 'completed');
+  } finally {
+    JobModel.findById = originals.findById;
+    db.transaction = originals.transaction;
+    WorkflowStepModel.findByJob = originals.findSteps;
+    PhotoModel.findByJob = originals.findPhotos;
+    PartModel.findByJob = originals.findParts;
+    WorkflowService.updateStep = originals.updateStep;
+    StageHistoryModel.create = originals.createStageHistory;
+    NotificationModel.create = originals.createNotification;
+    AuditLogModel.create = originals.createAuditLog;
+    servicePaymentService.getPartnerPaymentStatus = originals.getPaymentStatus;
+    customerOtpService.verifyOtp = originals.verifyOtp;
+    ServiceRequestSyncModel.transitionByReference = originals.syncRequest;
   }
 });

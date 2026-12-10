@@ -692,6 +692,17 @@ const WorkflowService = {
     }
     return servicePaymentService.getPartnerPaymentStatus(user, job.id);
   },
+
+  async completeDemoCustomerPayment(user, jobId) {
+    const job = await this.assertAssigned(user, jobId);
+    if (!ServiceRequestSyncModel.isRequestReference(job.reference_id)) {
+      throw ApiError.badRequest('Demo customer payment is only available for Quick Service jobs');
+    }
+    if (job.status !== 'in_progress' || job.stage !== 'photos_done') {
+      throw ApiError.conflict('Complete the work photo step before simulating customer payment');
+    }
+    return servicePaymentService.completePartnerDemoPayment(user, job.id);
+  },
 };
 
 module.exports = WorkflowService;

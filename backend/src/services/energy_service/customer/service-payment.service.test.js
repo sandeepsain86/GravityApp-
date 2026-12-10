@@ -405,6 +405,75 @@ test('payment-link requests are saved as paid demo payments in demo mode', async
   assert.equal(providerCalled, false);
 });
 
+test('assigned partner demo payment records payment without contacting Razorpay', async () => {
+  const payment = {
+    id: 'partner-demo-payment',
+    amount_paise: '12550',
+    attempt_number: 1,
+    job_id: 11,
+    reference_id: 'QS-2026-000002-1',
+    status: 'creating',
+  };
+  const job = {
+    request_id: requestId,
+    request_number: 'QS-2026-000002',
+    request_status: 'in_progress',
+    job_id: 11,
+    job_status: 'in_progress',
+    job_stage: 'photos_done',
+    quote_status: 'approved',
+    service_charge: '125.50',
+    parts_total: '0',
+    service_gst_amount: '0',
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes('FROM energy_provider.jobs')) {
+        return { rows: [{ request_id: requestId, company_id: 'company-id' }] };
+      }
+      if (sql.startsWith('UPDATE service_job_payments')) {
+        Object.assign(payment, {
+          status: 'paid',
+          provider_status: 'demo_paid',
+          paid_at: new Date().toISOString(),
+        });
+        return { rows: [payment] };
+      }
+      throw new Error(`Unexpected pool SQL: ${sql}`);
+    },
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          const statement = sql.replace(/\s+/g, ' ').trim();
+          if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(statement)) return { rows: [] };
+          if (statement.startsWith('SELECT r.id AS request_id')) return { rows: [job] };
+          if (statement.startsWith('SELECT * FROM service_job_payments')) return { rows: [] };
+          if (statement.startsWith('INSERT INTO service_job_payments')) {
+            payment.amount_paise = String(params[4]);
+            return { rows: [payment] };
+          }
+          throw new Error(`Unexpected client SQL: ${statement}`);
+        },
+        release() {},
+      };
+    },
+  };
+  let providerCalled = false;
+  const payments = createServicePaymentService(pool, {
+    env: { DEMO_MODE_ENABLED: 'true' },
+    fetchImpl: async () => {
+      providerCalled = true;
+      throw new Error('Demo payments must not call Razorpay.');
+    },
+  });
+
+  const result = await payments.completePartnerDemoPayment({ id: 17 }, 11);
+  assert.equal(result.payment.status, 'paid');
+  assert.equal(result.payment.demo, true);
+  assert.equal(payment.provider_status, 'demo_paid');
+  assert.equal(providerCalled, false);
+});
+
 test('milestone payment-link requests are saved as paid demo payments in demo mode', async () => {
   const pool = createPaymentPool();
   const payments = createServicePaymentService(pool, {

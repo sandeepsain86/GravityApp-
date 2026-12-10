@@ -300,6 +300,11 @@ export class ApiService {
     return response.data;
   }
 
+  async completeDemoCustomerPayment(jobId: number | string) {
+    const response = await this.client.post(`/jobs/${jobId}/customer-demo-payment`);
+    return response.data;
+  }
+
   async getWorkflowSteps() {
     const response = await this.client.get('/jobs/workflow/steps');
     return response.data;
