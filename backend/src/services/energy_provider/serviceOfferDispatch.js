@@ -3,7 +3,13 @@ const EARTH_RADIUS_KM = 6371;
 const MAX_SERVICE_DISPATCH_RADIUS_KM = 10;
 
 function normalizeArea(value) {
-  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\(\s*\d{6}\s*\)/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function isWithinServiceArea(user, job) {
@@ -11,9 +17,19 @@ function isWithinServiceArea(user, job) {
     .split(',')
     .map(normalizeArea)
     .filter(Boolean);
-  const siteArea = normalizeArea(job.site_area || job.siteArea);
+  const rawSiteArea = String(job.site_area || job.siteArea || '').trim();
+  const siteArea = normalizeArea(rawSiteArea);
+  const sitePincode = String(rawSiteArea).match(/\b\d{6}\b/)?.[0]
+    || String(job.pincode || job.site_pincode || '').trim();
+  const rawAreas = String(user.service_areas || '');
+  const partnerPincodes = rawAreas.match(/\b\d{6}\b/g) || [];
+  const pinMatches = Boolean(sitePincode)
+    && partnerPincodes.length > 0
+    && partnerPincodes.includes(sitePincode);
   if (!areas.length) return true;
+  if (sitePincode && partnerPincodes.length > 0) return pinMatches;
   if (!siteArea) return false;
+  if (pinMatches) return true;
   return areas.some((area) => area === siteArea || area.includes(siteArea) || siteArea.includes(area));
 }
 

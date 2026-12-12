@@ -40,6 +40,17 @@ test('service-area matching remains case-insensitive', () => {
   assert.equal(isWithinServiceArea({ service_areas: '' }, { site_area: 'Pune' }), true);
 });
 
+test('service-area matching accepts Jaipur PIN-code details', () => {
+  assert.equal(isWithinServiceArea(
+    { service_areas: 'Jaipur (302001), Mansarovar (302020)' },
+    { site_area: 'Jaipur', pincode: '302001' },
+  ), true);
+  assert.equal(isWithinServiceArea(
+    { service_areas: 'Jaipur (302001)' },
+    { site_area: 'Jaipur', pincode: '302020' },
+  ), false);
+});
+
 test('nearby ranking uses real coordinates, service areas, and configured radius', () => {
   const nearest = partner(2, 18.52, 73.851, 5);
   const tied = partner(1, 18.52, 73.851, 5);

@@ -200,7 +200,13 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
 
   const roleLabel = theme_roleLabel(profile?.role || user?.role);
   const name = profile?.fullName || profile?.businessName || user?.mobile || 'Partner';
-  const location = [profile?.city, profile?.state].filter(Boolean).join(', ') || 'Location not added';
+  const serviceAreaLocation = Array.isArray(profile?.serviceAreaDetails)
+    ? profile.serviceAreaDetails.map((area) => area.name).filter(Boolean).join(', ')
+    : '';
+  const location = profile?.address
+    || [profile?.city, profile?.state].filter(Boolean).join(', ')
+    || serviceAreaLocation
+    || 'Location not added';
   const experience = profile?.yearsExperience;
   const rating = Number(profile?.rating || 0);
   const jobs = Number(profile?.jobsCompleted || 0);

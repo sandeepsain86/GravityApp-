@@ -86,4 +86,49 @@ describe('specialization profile screens', () => {
     expect(screen.getByText('Siemens')).toBeTruthy();
     expect(screen.getByText('Omron')).toBeTruthy();
   });
+
+  it('saves Jaipur service-area details without crashing or losing the profile', async () => {
+    jest.spyOn(apiService, 'getProfile')
+      .mockResolvedValueOnce({
+        data: {
+          role: 'service_partner',
+          status: 'approved',
+          address: 'Jaipur',
+          serviceAreaDetails: [],
+          serviceAreas: [],
+          specializations: {},
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          role: 'service_partner',
+          status: 'approved',
+          address: 'Jaipur',
+          city: 'Jaipur',
+          serviceAreaDetails: [{ name: 'Jaipur', pincode: '302001' }],
+          serviceAreas: ['Jaipur (302001)'],
+          specializations: {},
+        },
+      });
+    const update = jest.spyOn(apiService, 'updatePartnerProfile').mockResolvedValueOnce({
+      data: { serviceAreas: [{ name: 'Jaipur', pincode: '302001' }] },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    fireEvent.press(await screen.findByText('Service Areas'));
+    fireEvent.press(screen.getByText('+ Add PIN-code area'));
+    fireEvent.changeText(screen.getByLabelText('Area / City'), 'Jaipur');
+    fireEvent.changeText(screen.getByLabelText('6-digit PIN code'), '302001');
+    fireEvent.press(screen.getByText('Save service areas'));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({
+      serviceAreaDetails: [{ name: 'Jaipur', pincode: '302001' }],
+    }));
+    expect(await screen.findByText('1 PIN-code areas')).toBeTruthy();
+  });
 });
