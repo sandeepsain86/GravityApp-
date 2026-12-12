@@ -33,6 +33,18 @@ const getProfile = asyncHandler(async (req, res) => {
     registrationId: registrations.find((registration) => String(registration.user_id) === String(account.id) && registration.partner_role === account.role)?.id || null,
   }])).values()];
   const bankAccount = String(user.bank_account_number || '');
+  let serviceAreaDetails = [];
+  if (Array.isArray(user.service_area_details)) {
+    serviceAreaDetails = user.service_area_details;
+  } else if (typeof user.service_area_details === 'string') {
+    try {
+      const parsed = JSON.parse(user.service_area_details);
+      if (Array.isArray(parsed)) serviceAreaDetails = parsed;
+    } catch {}
+  }
+  const firstServiceArea = serviceAreaDetails[0];
+  const derivedCity = String(firstServiceArea?.name || '').trim();
+  const derivedState = '';
   return ok(res, 'Profile fetched', {
     id: user.id,
     accountGroupId: user.account_group_id || user.id,
@@ -46,6 +58,8 @@ const getProfile = asyncHandler(async (req, res) => {
     businessName: user.business_name,
     dateOfBirth: user.date_of_birth || personalDetails.dateOfBirth || null,
     address: user.address,
+    city: derivedCity,
+    state: derivedState,
     emergencyContact: user.emergency_contact_phone || personalDetails.emergencyContact || null,
     emergencyContactName: user.emergency_contact_name || personalDetails.emergencyContactName || null,
     yearsExperience: user.years_experience,
@@ -74,7 +88,7 @@ const getProfile = asyncHandler(async (req, res) => {
     isBusy: !!user.is_busy,
     travelRadiusKm: user.travel_radius_km,
     serviceAreas: user.service_areas ? user.service_areas.split(',').map((area) => area.trim()).filter(Boolean) : [],
-    serviceAreaDetails: user.service_area_details || [],
+    serviceAreaDetails,
     partnerSince: user.partner_since,
   });
 });
