@@ -8,7 +8,30 @@ describe('resolveApiHost', () => {
     const developmentBuild = typeof __DEV__ !== 'undefined' && __DEV__;
 
     expect(DEMO_MODE_ENABLED).toBe(developmentBuild);
-    expect(API_URL).toBe(developmentBuild ? 'http://localhost:3000' : 'https://gravityapp.onrender.com');
+    expect(API_URL).toBe(developmentBuild ? 'http://127.0.0.1:3000' : 'https://gravityapp.onrender.com');
+  });
+
+  it('uses the configured live API URL in a demo release build', () => {
+    const testGlobal = globalThis as typeof globalThis & { __DEV__?: boolean };
+    const originalDev = testGlobal.__DEV__;
+    testGlobal.__DEV__ = false;
+    try {
+      jest.isolateModules(() => {
+        jest.doMock('react-native-config', () => ({
+          __esModule: true,
+          default: {
+            API_URL: 'https://gravityapp.onrender.com',
+            DEMO_BUILD: 'true',
+          },
+        }));
+        const demoConfig = require('../../config/apiConfig');
+        expect(demoConfig.API_URL).toBe('https://gravityapp.onrender.com');
+      });
+    } finally {
+      if (originalDev === undefined) delete testGlobal.__DEV__;
+      else testGlobal.__DEV__ = originalDev;
+      jest.dontMock('react-native-config');
+    }
   });
 
   it('enables demo behavior in a demo release while retaining the live API URL', () => {
@@ -18,6 +41,10 @@ describe('resolveApiHost', () => {
 
     try {
       jest.isolateModules(() => {
+        jest.doMock('react-native-config', () => ({
+          __esModule: true,
+          default: { DEMO_BUILD: 'true' },
+        }));
         const demoConfig = require('../../config/demoBuild');
         expect(demoConfig.DEMO_MODE_ENABLED).toBe(true);
       });
@@ -27,6 +54,7 @@ describe('resolveApiHost', () => {
       } else {
         demoGlobal.__DEMO_BUILD__ = originalDemoBuild;
       }
+      jest.dontMock('react-native-config');
     }
   });
 

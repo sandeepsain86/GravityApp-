@@ -221,7 +221,7 @@ Dono HTML files **alag requirements references** hain. Inhe existing React Nativ
 | Accept | `acceptJob()`: sab `.request-card` DOM se remove, accepted screen | Atomic assignment (ek hi partner) |
 | Decline | Card remove (`declineJob`) | Backend decline + next partner |
 | Online toggle | Sirf UI (`toggleOnline`) | Availability backend par |
-| GPS check-in | `doCheckIn()`: simulated, fixed "Sitapura Industrial Area", `partnerBusy=true` local | Real GPS + server validation |
+| GPS check-in | Real device GPS + server validation; demo builds do not substitute fixed coordinates | Verify with a physical-device flow |
 | Repair / Panel stages | `advanceRepairStage` / `advancePanelMakerStage`: `data-stage` attribute badal kar | Persisted status API |
 | Delivery verification | `deliveryVerificationStatus` local variable, timer se `verified` | KYC/GPS proof + admin verification |
 | Delivery request timer | Local `setInterval` (42s) → toast "auto-assigned" | Server-side timeout + reassignment |

@@ -27,6 +27,21 @@ describe('demo build configuration', () => {
     expect(DEMO_MODE_ENABLED).toBe(true);
   });
 
+  it('uses the configured live API URL for the demo APK', () => {
+    global.__DEV__ = false;
+    jest.doMock('react-native-config', () => ({
+      __esModule: true,
+      default: {
+        DEMO_BUILD: 'true',
+        EXPO_PUBLIC_API_URL: 'https://gravityapp.onrender.com',
+      },
+    }));
+
+    const { API_URL } = require('../config/apiConfig');
+
+    expect(API_URL).toBe('https://gravityapp.onrender.com');
+  });
+
   it('keeps ordinary release builds on the live HTTPS API without demo mode', () => {
     global.__DEV__ = false;
     jest.doMock('react-native-config', () => ({

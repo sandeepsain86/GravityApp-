@@ -205,12 +205,9 @@ module.exports = async function marketplaceCases({ partnerA, partnerB }) {
     targetRole: 'service_partner',
   });
   const serviceView = await JobService.listOpenJobs(partnerA);
-  check('unassigned service request hides the customer name', serviceView[0].customerName === 'Hidden');
+  check('service partner cannot see the customer name before assignment', serviceView[0].customerName === 'Hidden');
   check('service partner cannot receive the raw customer phone', serviceView[0].customerPhone === null);
-  check('unassigned service request hides the customer phone', serviceView[0].customerPhoneMasked === null);
-  check('unassigned service request hides the exact site location', serviceView[0].siteAddress === ''
-    && serviceView[0].siteLatitude === null
-    && serviceView[0].siteLongitude === null);
+  check('service partner cannot see the customer phone before assignment', serviceView[0].customerPhoneMasked === null);
   check('service job is the open one', serviceView[0].id === serviceJob.id);
 
   return { partnerA, partnerB };

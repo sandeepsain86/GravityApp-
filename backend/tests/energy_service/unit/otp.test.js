@@ -16,6 +16,7 @@ test('returns OTP only for development mailbox or allowlisted demo accounts', as
   const originalConsoleInfo = console.info;
   const otpLogs = [];
   let smsDeliveries = 0;
+  let otpCreates = 0;
   const originalMethods = {
     findLatest: otpModel.findLatest,
     countRecentSends: otpModel.countRecentSends,
@@ -28,7 +29,7 @@ test('returns OTP only for development mailbox or allowlisted demo accounts', as
   otpModel.findLatest = async () => null;
   otpModel.countRecentSends = async () => 0;
   otpModel.invalidateActive = async () => {};
-  otpModel.create = async () => {};
+  otpModel.create = async () => { otpCreates += 1; };
   smsService.sendOtp = async () => { smsDeliveries += 1; };
   auditService.createAuditLog = async () => {};
   console.info = (...args) => otpLogs.push(args.join(' '));
@@ -74,13 +75,25 @@ test('returns OTP only for development mailbox or allowlisted demo accounts', as
     assert.match(allowlistedDemo.devOtp, /^\d{6}$/);
     assert.equal(smsDeliveries, deliveriesBeforeDemo);
 
-    const nonAllowlistedDemo = await otpService.sendOtp({
-      identifier: '9000000002',
+    const completionOtp = await otpService.sendOtp({
+      identifier: '+91 90000 00001',
       channel: 'sms',
-      purpose: 'login',
+      purpose: 'svc_completion:QS-2026-000123',
     });
-    assert.equal(nonAllowlistedDemo.devOtp, undefined);
-    assert.equal(smsDeliveries, deliveriesBeforeDemo + 1);
+    assert.match(completionOtp.devOtp, /^\d{6}$/);
+    assert.equal(smsDeliveries, deliveriesBeforeDemo);
+
+    const createsBeforeUnlisted = otpCreates;
+    await assert.rejects(
+      otpService.sendOtp({
+        identifier: '9000000002',
+        channel: 'sms',
+        purpose: 'login',
+      }),
+      { statusCode: 403, code: 'DEMO_OTP_NOT_ALLOWLISTED' },
+    );
+    assert.equal(smsDeliveries, deliveriesBeforeDemo);
+    assert.equal(otpCreates, createsBeforeUnlisted);
   } finally {
     Object.assign(env, originalEnv);
     console.info = originalConsoleInfo;

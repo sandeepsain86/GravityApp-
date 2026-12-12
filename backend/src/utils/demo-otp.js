@@ -1,4 +1,5 @@
 const ALLOWED_PURPOSES = new Set(['login', 'signup', 'registration']);
+const SERVICE_COMPLETION_PURPOSE = /^svc_completion:QS-\d{4}-\d{6}$/i;
 
 function normalizeDemoIdentifier(identifier) {
   const value = String(identifier || '').trim();
@@ -18,7 +19,10 @@ function parseDemoOtpAllowlist(value) {
 }
 
 function isDemoOtpAllowed({ enabled, allowlist, identifier, purpose }) {
-  if (enabled !== true || !ALLOWED_PURPOSES.has(String(purpose || '').toLowerCase())) {
+  const normalizedPurpose = String(purpose || '').toLowerCase();
+  const allowedPurpose = ALLOWED_PURPOSES.has(normalizedPurpose)
+    || SERVICE_COMPLETION_PURPOSE.test(String(purpose || ''));
+  if (enabled !== true || !allowedPurpose) {
     return false;
   }
 

@@ -14,19 +14,18 @@ const job = {
   target_role: 'service_partner',
   job_type: 'service',
   site_area: 'Pune',
-  title: 'Electrical repair',
   latitude: 18.52,
   longitude: 73.85,
 };
 
-function partner(id, latitude, longitude, travelRadiusKm = 0) {
+function partner(id, latitude, longitude, travelRadiusKm = 0, serviceAreas = 'Pune') {
   return {
     id,
     role: 'service_partner',
     status: 'approved',
     is_online: true,
     is_busy: false,
-    service_areas: 'Pune',
+    service_areas: serviceAreas,
     current_latitude: latitude,
     current_longitude: longitude,
     location_accuracy_m: 10,
@@ -41,39 +40,41 @@ test('service-area matching remains case-insensitive', () => {
   assert.equal(isWithinServiceArea({ service_areas: '' }, { site_area: 'Pune' }), true);
 });
 
-test('nearest eligible partner ranking retains its geographic constraints', () => {
+test('nearby ranking uses real coordinates, service areas, and configured radius', () => {
   const nearest = partner(2, 18.52, 73.851, 5);
   const tied = partner(1, 18.52, 73.851, 5);
   const outsideRadius = partner(3, 18.52, 74, 5);
   const outsideDispatchLimit = partner(5, 18.62, 73.85);
-  const wrongArea = { ...partner(4, 18.52, 73.8501), service_areas: 'Mumbai' };
+  const wrongArea = partner(4, 18.52, 73.8501, 5, 'Mumbai');
+
   assert.ok(distanceKm(18.52, 73.85, 18.52, 73.851) > 0);
   assert.deepEqual(
     rankPartnersForJob([nearest, tied, outsideRadius, outsideDispatchLimit, wrongArea], job)
       .map((item) => item.id),
     [1, 2],
   );
-  assert.deepEqual(rankPartnersForJob([partner(5, 18.52, 73.85)], { ...job, latitude: null }), []);
+  assert.deepEqual(rankPartnersForJob([partner(6, 18.52, 73.85)], { ...job, latitude: null }), []);
 });
 
-test('nearby customer map data is anonymous and includes only eligible locations', async () => {
+test('nearby map returns anonymous approximate coordinates for eligible partners only', async () => {
   const partners = [
     partner(1, 18.52, 73.86),
     partner(2, 18.526, 73.851),
   ];
   const dispatch = createServiceOfferDispatch({
     jobModel: {
-      findById: async () => job,
+      findById: async (jobId) => String(jobId) === String(job.id) ? job : null,
     },
     userModel: {
       findAvailableWithFreshLocation: async () => partners,
     },
-    listEligibleJobs: async () => [{ id: job.id }],
+    listEligibleJobs: async (candidate) =>
+      candidate.id === 1 ? [{ id: job.id }] : [],
   });
 
   const nearby = await dispatch.listNearbyCandidatesForJob(job.id);
-  assert.equal(nearby.length, 2);
+  assert.equal(nearby.length, 1);
   assert.deepEqual(Object.keys(nearby[0]), ['markerId', 'latitude', 'longitude', 'distanceKm']);
-  assert.equal(nearby[0].latitude, 18.53);
-  assert.ok(nearby[0].distanceKm < nearby[1].distanceKm);
+  assert.equal(nearby[0].latitude, 18.52);
+  assert.ok(nearby[0].distanceKm > 0);
 });

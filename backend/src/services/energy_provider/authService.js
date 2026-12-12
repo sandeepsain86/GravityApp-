@@ -113,6 +113,9 @@ const AuthService = {
         identifier: mobile,
         purpose,
       });
+      if (config.NODE_ENV === 'production' && config.DEMO_MODE_ENABLED && !demoOtpAllowed) {
+        throw ApiError.forbidden('This test environment only issues OTPs to allowlisted test accounts');
+      }
       if (!demoOtpAllowed) await deliverOtp(mobile, otp);
       const record = await OtpModel.create(mobile, {
         otp,

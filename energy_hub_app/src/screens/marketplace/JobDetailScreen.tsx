@@ -65,6 +65,11 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
       const response = await apiService.getJob(jobId);
       setJob(response.data);
     } catch (loadError: any) {
+      if (loadError.response?.status === 403) {
+        setJob(null);
+        setError('This request is assigned to another partner or is no longer available.');
+        return;
+      }
       setError(loadError.response?.data?.message || 'Could not load this job.');
     } finally {
       if (!silent) setLoading(false);
@@ -101,7 +106,7 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   const accept = async () => {
     if (!job || !canAcceptJob(job)) {
       await loadJob(true);
-      setError('This request is no longer available to accept.');
+      setError('This request is no longer available. Refreshing the job list.');
       return;
     }
     setWorking(true);
@@ -160,10 +165,7 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   }
 
   const isOpen = job.status === 'open';
-  const serviceRequestUnavailable = isOpen
-    && job.jobType === 'service'
-    && !canAcceptJob(job);
-  const canNavigate = !isOpen || job.jobType !== 'service';
+  const canNavigate = !(isOpen && job.jobType === 'service');
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -228,18 +230,20 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
         {!isOpen && job.jobType === 'service' ? (
           <JobSchedulePanel jobId={jobId} enabled />
         ) : null}
-        {serviceRequestUnavailable ? (
+        {isOpen && job.jobType === 'service' ? (
           <View style={styles.waitingCard}>
-            <Text style={styles.waitingTitle}>Request unavailable</Text>
-            <Text style={styles.waitingCopy}>Refresh Open Requests to check the latest job availability.</Text>
+            <Text style={styles.waitingTitle}>Open service request</Text>
+            <Text style={styles.waitingCopy}>
+              The first eligible partner to accept gets assigned. Customer contact and exact site details appear after assignment.
+            </Text>
           </View>
-        ) : isOpen ? (
+        ) : null}
+        {isOpen && canAcceptJob(job) ? (
           <>
-            {job.jobType === 'service' ? (
-              <Text style={styles.waitingCopy}>First eligible partner to accept gets assigned. There is no offer timer.</Text>
-            ) : null}
             <AppButton title="Accept request" onPress={accept} loading={working} style={styles.primaryAction} />
           </>
+        ) : isOpen ? (
+          <Text style={styles.waitingCopy}>This request is unavailable to your account. Refresh the job list.</Text>
         ) : (
           <FieldWorkflowScreen
             embedded

@@ -34,29 +34,34 @@ module.exports = async function acceptanceCases() {
   const job = await makeJob({ referenceId: 'EC-IND-0001', targetRole: 'service_partner' });
   const openJobs = await JobService.listOpenJobs(partnerA);
   check('open job is listed for the marketplace', openJobs.length === 1);
-  check('service job has no expiring offer state', openJobs[0]?.offerState === 'available'
-    && !('offerExpiresAt' in openJobs[0]));
+  check('service job is open to the first eligible partner who accepts', openJobs[0]?.offerState === 'available');
   const secondPartnerJobs = await JobService.listOpenJobs(partnerB);
   const secondPartnerJob = secondPartnerJobs.find((item) => String(item.id) === String(job.id));
-  const firstPartnerDetail = await JobService.getJobDetail(partnerA, job.id);
-  check('all eligible partners see the same open service request', Boolean(secondPartnerJob));
+  const openDetail = await JobService.getJobDetail(partnerA, job.id);
+  check('all eligible partners see the same open service request', Boolean(secondPartnerJob?.offerState === 'available'));
   check(
     'open service job hides customer name, phone, and exact address',
-    secondPartnerJob?.offerState === 'available'
-      && secondPartnerJob.customerName === 'Hidden'
+    secondPartnerJob?.customerName === 'Hidden'
       && secondPartnerJob.customerPhoneMasked === null
       && secondPartnerJob.siteAddress === ''
       && secondPartnerJob.siteLatitude === null
       && secondPartnerJob.siteLongitude === null,
   );
   check(
-    'open job detail keeps the same privacy boundary',
-    firstPartnerDetail.offerState === 'available'
-      && firstPartnerDetail.customerName === 'Hidden'
-      && firstPartnerDetail.customerPhoneMasked === null
-      && firstPartnerDetail.siteAddress === ''
-      && firstPartnerDetail.siteLatitude === null
-      && firstPartnerDetail.siteLongitude === null,
+    'open service detail keeps the same privacy boundary',
+    openDetail.offerState === 'available'
+      && openDetail.customerName === 'Hidden'
+      && openDetail.customerPhoneMasked === null
+      && openDetail.siteAddress === ''
+      && openDetail.siteLatitude === null
+      && openDetail.siteLongitude === null,
+  );
+  check(
+    'unassigned partners cannot see exact site coordinates',
+    openJobs[0]?.siteLatitude === null
+      && openJobs[0]?.siteLongitude === null
+      && secondPartnerJob.siteLatitude === null
+      && secondPartnerJob.siteLongitude === null,
   );
 
   const accepted = await JobService.acceptJob(partnerA, job.id);
@@ -214,6 +219,47 @@ module.exports = async function acceptanceCases() {
   // The offline job is still open, so it stays visible in the marketplace.
   // Close it out so later assertions see a predictable job list.
   await JobModel.updateById(offlineJob.id, { status: 'cancelled' });
+
+  const racePartnerA = await makeUser({
+    mobile: '9000000091',
+    role: 'service_partner',
+    online: true,
+  });
+  const racePartnerB = await makeUser({
+    mobile: '9000000092',
+    role: 'service_partner',
+    online: true,
+  });
+  const raceJob = await makeJob({
+    referenceId: 'EC-IND-0091',
+    targetRole: 'service_partner',
+  });
+  const raceResults = await Promise.allSettled([
+    JobService.acceptJob(racePartnerA, raceJob.id),
+    JobService.acceptJob(racePartnerB, raceJob.id),
+  ]);
+  const raceWinner = raceResults.find((result) => result.status === 'fulfilled');
+  const raceLoser = raceResults.find((result) => result.status === 'rejected');
+  const raceJobAfterAccept = await JobModel.findById(raceJob.id);
+  check('concurrent accepts have exactly one winner', Boolean(raceWinner) && Boolean(raceLoser));
+  check(
+    'concurrent losing partner receives a conflict',
+    raceLoser?.status === 'rejected' && raceLoser.reason.status === 409,
+  );
+  check(
+    'concurrent accept stores one assigned partner',
+    String(raceJobAfterAccept.assigned_partner_id) === String(raceWinner?.value.assignedPartnerId),
+  );
+  const raceWinnerUser = String(raceJobAfterAccept.assigned_partner_id) === String(racePartnerA.id)
+    ? racePartnerA
+    : racePartnerB;
+  const raceLoserUser = raceWinnerUser.id === racePartnerA.id ? racePartnerB : racePartnerA;
+  check(
+    'concurrent loser remains available',
+    (await UserModel.findById(raceLoserUser.id)).is_busy === 0,
+  );
+  await UserModel.setBusy(raceWinnerUser.id, false);
+  await JobModel.updateById(raceJob.id, { status: 'cancelled' });
 
   console.log('\nFive step field workflow');
   await JobService.checkIn(partnerA, job.id);

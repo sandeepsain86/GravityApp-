@@ -6,6 +6,8 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const OtpModel = require('../../models/energy_provider/OtpModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const { AuditLogModel } = require('../../models/energy_provider/MarketplaceModels');
+const config = require('../../config/energy_provider/env');
+const identityRoleGuard = require('../identityRoleGuard');
 const jwt = require('../../utils/energy_provider/jwt');
 
 const originalJwt = {
@@ -87,5 +89,61 @@ test('login continues to a pending application when no partner role is approved'
     RegistrationModel.findUnsubmittedByMobile = originals.findUnsubmittedByMobile;
     RegistrationModel.findLatestByUser = originals.findLatestByUser;
     AuditLogModel.create = originals.createAudit;
+  }
+});
+
+test('production demo partner OTPs are shown only for allowlisted test accounts', async () => {
+  const originalConfig = {
+    nodeEnv: config.NODE_ENV,
+    demoModeEnabled: config.DEMO_MODE_ENABLED,
+    demoOtpAllowlist: config.DEMO_OTP_ALLOWLIST,
+  };
+  const originalMethods = {
+    assertMobileNotCustomer: identityRoleGuard.assertMobileNotCustomer,
+    findLatestForMobile: OtpModel.findLatestForMobile,
+    create: OtpModel.create,
+  };
+  const originalFetch = global.fetch;
+  let otpRecordsCreated = 0;
+  let providerCalls = 0;
+
+  try {
+    config.NODE_ENV = 'production';
+    config.DEMO_MODE_ENABLED = true;
+    config.DEMO_OTP_ALLOWLIST = ['9000000001'];
+    identityRoleGuard.assertMobileNotCustomer = async () => {};
+    OtpModel.findLatestForMobile = async () => null;
+    OtpModel.create = async () => {
+      otpRecordsCreated += 1;
+      return { expires_at: new Date(Date.now() + 60_000).toISOString() };
+    };
+    global.fetch = async () => {
+      providerCalls += 1;
+      throw new Error('Production demo OTPs must not call an SMS provider');
+    };
+
+    const allowed = await AuthService.requestOtp({ mobile: '9000000001' });
+    assert.match(allowed.devOtp, /^\d{6}$/);
+    assert.equal(otpRecordsCreated, 1);
+    assert.equal(providerCalls, 0);
+
+    await assert.rejects(
+      AuthService.requestOtp({ mobile: '9000000002' }),
+      /allowlisted test accounts/,
+    );
+    assert.equal(otpRecordsCreated, 1);
+    assert.equal(providerCalls, 0);
+  } finally {
+    Object.assign(config, {
+      NODE_ENV: originalConfig.nodeEnv,
+      DEMO_MODE_ENABLED: originalConfig.demoModeEnabled,
+      DEMO_OTP_ALLOWLIST: originalConfig.demoOtpAllowlist,
+    });
+    Object.assign(OtpModel, {
+      findLatestForMobile: originalMethods.findLatestForMobile,
+      create: originalMethods.create,
+    });
+    identityRoleGuard.assertMobileNotCustomer = originalMethods.assertMobileNotCustomer;
+    global.fetch = originalFetch;
   }
 });

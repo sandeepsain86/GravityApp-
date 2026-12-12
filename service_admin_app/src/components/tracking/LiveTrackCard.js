@@ -122,9 +122,7 @@ export function LiveTrackCard({
             <Text style={[type.small, { color: colors.textTertiary }]}>
               {liveLocationStale
                 ? 'Last partner location (stale)'
-                : liveLabel === 'SIMULATED LOCATION'
-                  ? 'Partner location is simulated for demo'
-                  : 'Partner live location'}
+                : 'Partner live location'}
             </Text>
             <Text style={[type.small, { color: colors.textSecondary }]}>
               Updated {new Date(liveLocationUpdatedAt).toLocaleTimeString()}

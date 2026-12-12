@@ -1,8 +1,5 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
-import { DEMO_MODE_ENABLED } from '../config/demoMode';
-
-const DEMO_LOCATION = { latitude: 28.6139, longitude: 77.2090 };
 
 function loadGeolocation() {
   try {
@@ -40,10 +37,6 @@ async function requestAndroidPermission() {
 }
 
 export async function captureCurrentLocation() {
-  if (DEMO_MODE_ENABLED) {
-    return { status: 'granted', ...DEMO_LOCATION, demo: true };
-  }
-
   try {
     if (Platform.OS === 'android') {
       const granted = await requestAndroidPermission();
@@ -59,11 +52,14 @@ export async function captureCurrentLocation() {
 
     return new Promise((resolve) => {
       let settled = false;
+      let timeout;
       const done = (value) => {
         if (settled) return;
         settled = true;
+        if (timeout) clearTimeout(timeout);
         resolve(value);
       };
+      timeout = setTimeout(() => done(unavailable('GPS timed out. Enter the coordinates instead.')), 20000);
       try {
         geo.getCurrentPosition(
           (position) => {
@@ -84,8 +80,6 @@ export async function captureCurrentLocation() {
           },
           { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
         );
-        // Safety net: native callback kabhi na aaye to hang nahi hoga.
-        setTimeout(() => done(unavailable('GPS timed out. Enter the coordinates instead.')), 20000);
       } catch (_error) {
         done(unavailable());
       }

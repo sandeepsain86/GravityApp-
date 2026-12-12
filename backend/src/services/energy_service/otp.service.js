@@ -66,6 +66,20 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
   const otp = generateOtp(identifier);
   const expiresAt = new Date(Date.now() + env.otpTtlSeconds * 1000);
 
+  const demoOtpAllowed = isDemoOtpAllowed({
+    enabled: env.demoModeEnabled,
+    allowlist: env.demoOtpAllowlist,
+    identifier,
+    purpose: normalizedPurpose,
+  });
+  if (env.nodeEnv === 'production' && env.demoModeEnabled && !demoOtpAllowed) {
+    throw new AppError(
+      'This test environment only issues OTPs to allowlisted test accounts.',
+      403,
+      'DEMO_OTP_NOT_ALLOWLISTED',
+    );
+  }
+
   await otpModel.invalidateActive(identifier, normalizedPurpose);
   await otpModel.create({
     userId,
@@ -76,12 +90,6 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
     maxAttempts: env.otpMaxAttempts,
   });
 
-  const demoOtpAllowed = isDemoOtpAllowed({
-    enabled: env.demoModeEnabled,
-    allowlist: env.demoOtpAllowlist,
-    identifier,
-    purpose: normalizedPurpose,
-  });
   if (!demoOtpAllowed) {
     if (channel === 'email') {
       await emailService.sendOtp({ to: identifier, otp });

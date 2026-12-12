@@ -28,6 +28,8 @@ const baseEnvironment = {
   TWILIO_AUTH_TOKEN: 'audit-twilio-auth-token',
   TWILIO_FROM_NUMBER: '+14155552671',
   ENABLE_DEV_MAILBOX: 'false',
+  DEMO_MODE_ENABLED: 'false',
+  DEMO_OTP_ALLOWLIST: '',
 };
 
 function loadProductionConfig(overrides = {}) {
@@ -143,6 +145,26 @@ test('production configuration rejects a missing SMS provider', () => {
 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /SMS_PROVIDER=twilio is required in production/);
+});
+
+test('production demo configuration needs test identities but no mail or SMS provider', () => {
+  const missingAllowlist = loadProductionConfig({
+    DEMO_MODE_ENABLED: 'true',
+    DEMO_OTP_ALLOWLIST: '',
+    SMS_PROVIDER: '',
+    SMTP_HOST: '',
+  });
+  assert.notEqual(missingAllowlist.status, 0);
+  assert.match(missingAllowlist.stderr, /DEMO_OTP_ALLOWLIST must contain test identities/);
+
+  const demo = loadProductionConfig({
+    DEMO_MODE_ENABLED: 'true',
+    DEMO_OTP_ALLOWLIST: '9000000001,test@example.test',
+    SMS_PROVIDER: '',
+    SMTP_HOST: '',
+  });
+  assert.equal(demo.status, 0, demo.stderr);
+  assert.match(demo.stdout, /dev/);
 });
 
 test('production configuration rejects a missing or reused OTP hash secret', () => {

@@ -23,7 +23,6 @@ const { ApiError, maskPhone } = require('../../utils/energy_provider/apiError');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const { FIELD_WORKFLOW_STEPS, ISSUE_TAGS } = require('../../utils/energy_provider/constants');
 const { isWithinServiceArea } = require('./serviceOfferDispatch');
-const { isDemoModeEnabled } = require('../../utils/demo-mode');
 
 const JobService = {
   /** Open requests filtered by role and approved expertise, if configured. */
@@ -39,7 +38,7 @@ const JobService = {
       const declined = new Set(responses.filter((response) => response.response === 'declined').map((response) => String(response.job_id)));
       return jobs.filter((job) =>
         !declined.has(String(job.id)) &&
-        (isDemoModeEnabled() || isWithinServiceArea(user, job)),
+        isWithinServiceArea(user, job),
       ).map((job) => {
         const api = JobModel.toApi(job, { includePii: this.canSeePii(user) });
         api.customerPhoneMasked = maskPhone(job.customer_phone);
@@ -55,23 +54,6 @@ const JobService = {
     const activeApplication = activeApplicationRow ? RegistrationModel.toApi(activeApplicationRow) : null;
     if (activeApplication?.status === 'suspended') return [];
     if (activeApplication?.reverificationRequired) return [];
-    if (isDemoModeEnabled()) {
-      if (user.status !== 'approved' && activeApplication?.status !== 'approved') return [];
-      const [jobs, responses] = await Promise.all([
-        JobModel.findOpenForRole(user.role),
-        PartnerResponseModel.findByPartner(user.id),
-      ]);
-      const declined = new Set(
-        responses.filter((response) => response.response === 'declined').map((response) => String(response.job_id)),
-      );
-      return jobs
-        .filter((job) => !declined.has(String(job.id)))
-        .map((job) => {
-          const api = JobModel.toApi(job, { includePii: this.canSeePii(user) });
-          api.customerPhoneMasked = maskPhone(job.customer_phone);
-          return api;
-        });
-    }
     const rawSpecializations = activeApplication?.specializations || {};
     const decodedSpecializations = typeof rawSpecializations === 'string' ? JSON.parse(rawSpecializations) : rawSpecializations;
 
@@ -190,9 +172,6 @@ const JobService = {
   async listOpenJobs(user) {
     const eligibleJobs = await this.listEligibleOpenJobs(user);
     if (user.role !== 'service_partner') return eligibleJobs;
-    const serviceJobs = eligibleJobs.filter((job) => job.jobType === 'service');
-    if (!serviceJobs.length) return eligibleJobs;
-
     return eligibleJobs.map((job) => {
       if (job.jobType !== 'service') return job;
       return {
@@ -293,9 +272,7 @@ const JobService = {
       note: entry.note,
       createdAt: entry.created_at,
     }));
-    api.customerPhoneMasked = openServiceRequest
-      ? null
-      : maskPhone(job.customer_phone);
+    api.customerPhoneMasked = openServiceRequest ? null : maskPhone(job.customer_phone);
     api.issueTagOptions = ISSUE_TAGS;
 
     return api;

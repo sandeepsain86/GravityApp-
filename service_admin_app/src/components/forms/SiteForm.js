@@ -11,7 +11,6 @@ import { Banner } from '../Banner';
 import { Button } from '../Button';
 import { Select } from '../ui/Select';
 import { TextField } from '../TextField';
-import { DEMO_MODE_ENABLED } from '../../config/demoMode';
 
 const EMPTY = {
   siteName: '',
@@ -63,9 +62,7 @@ export function SiteForm({
       if (result.status === 'granted') {
         setField('latitude', String(result.latitude));
         setField('longitude', String(result.longitude));
-        setLocationNote(result.demo
-          ? `Demo location pinned (not device GPS): ${formatCoordinate(result.latitude)}, ${formatCoordinate(result.longitude)}.`
-          : `Pinned at ${formatCoordinate(result.latitude)}, ${formatCoordinate(result.longitude)}.`);
+        setLocationNote(`Pinned at ${formatCoordinate(result.latitude)}, ${formatCoordinate(result.longitude)}.`);
         return;
       }
       if (result.status === 'denied') {
@@ -131,9 +128,7 @@ export function SiteForm({
         detail={locationReady
           ? `${formatCoordinate(values.latitude)}, ${formatCoordinate(values.longitude)}`
           : ''}
-        actionLabel={DEMO_MODE_ENABLED
-          ? (locationReady ? 'Update demo location' : 'Use demo location')
-          : (locationReady ? 'Update GPS' : 'Use GPS')}
+        actionLabel={locationReady ? 'Update GPS' : 'Use GPS'}
         onPress={pinLocation}
       />
       <Pressable

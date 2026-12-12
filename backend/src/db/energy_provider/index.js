@@ -464,27 +464,30 @@ class Database {
       }
     }
 
-    // SQLite uses one connection, so concurrent async transaction scopes must be serialized.
     const previousTransaction = this.sqliteTransactionQueue;
     let releaseTransaction;
     this.sqliteTransactionQueue = new Promise((resolve) => {
       releaseTransaction = resolve;
     });
     await previousTransaction;
+
+    let transactionStarted = false;
     try {
       await this.run('BEGIN');
-      try {
-        const result = await fn(this);
-        await this.run('COMMIT');
-        return result;
-      } catch (err) {
+      transactionStarted = true;
+      const result = await fn(this);
+      await this.run('COMMIT');
+      transactionStarted = false;
+      return result;
+    } catch (err) {
+      if (transactionStarted) {
         try {
           await this.run('ROLLBACK');
         } catch (rollbackError) {
           console.error('Rollback failed:', rollbackError.message);
         }
-        throw err;
       }
+      throw err;
     } finally {
       releaseTransaction();
     }

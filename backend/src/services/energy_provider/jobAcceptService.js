@@ -2,7 +2,7 @@
  * Job acceptance / decline service.
  *
  * Acceptance is a transaction:
- *  1. lock the partner into "busy" so they cannot accept another job
+ *  1. lock the partner into "busy" so no second job can be assigned
  *  2. claim the job with a conditional UPDATE (`status = 'open'`)
  *  3. seed the five step field workflow
  *  4. write stage history, partner response and audit log
@@ -59,8 +59,9 @@ const JobAcceptService = {
     const eligibleJobs = await JobCoreService.listOpenJobs(user);
     const eligibleJob = eligibleJobs.find((eligible) => String(eligible.id) === String(job.id));
     if (!eligibleJob) {
-      throw ApiError.forbidden('This job does not match your approved expertise or is no longer available');
+      throw ApiError.forbidden('This job does not match your approved expertise or service area');
     }
+
     const firstStage = (JobModel.STAGE_FLOWS[job.job_type] || JobModel.STAGE_FLOWS.service)[0];
 
     await db.transaction(async (handle) => {
@@ -208,18 +209,16 @@ const JobAcceptService = {
     };
   },
 
-  /** Decline a job - the offer is not shown to this partner again. */
+  /** Decline an open job so it is hidden from this partner's feed. */
   async declineJob(user, jobId, { reason } = {}) {
     const job = await JobModel.findById(jobId);
     if (!job) throw ApiError.notFound('Job not found');
     if (job.target_role !== user.role) {
       throw ApiError.forbidden('This job is not published to your marketplace');
     }
-    if (job.job_type === 'service') {
-      const eligibleJobs = await JobCoreService.listOpenJobs(user);
-      if (!eligibleJobs.some((eligible) => String(eligible.id) === String(job.id))) {
-        throw ApiError.forbidden('This job does not match your approved expertise or is no longer available');
-      }
+    const eligibleJobs = await JobCoreService.listOpenJobs(user);
+    if (!eligibleJobs.some((eligible) => String(eligible.id) === String(job.id))) {
+      throw ApiError.forbidden('This job does not match your approved expertise or service area');
     }
 
     await db.transaction(async (handle) => {

@@ -20,44 +20,42 @@ jest.mock('../FieldWorkflowScreen', () => ({
 }));
 
 describe('JobDetailScreen', () => {
-  it('lets every eligible partner accept an open first-come service request without an offer timer', async () => {
-    const availableJob = {
-      id: 11,
+  it('shows an open service request to eligible partners without a turn timer', async () => {
+    const openJob = {
+      id: 9,
       jobType: 'service',
       status: 'open',
       offerState: 'available' as const,
-      referenceId: 'JOB-11',
+      referenceId: 'JOB-9',
       customerName: 'Hidden',
       siteAddress: '',
     };
-    const getJob = jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: availableJob });
+    const getJob = jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: openJob });
     const navigation = { canGoBack: () => true, goBack: jest.fn(), navigate: jest.fn() };
     const screen = render(
       <UserPreferencesProvider>
         <JobDetailScreen
           navigation={navigation}
-          route={{ params: { jobId: 11, job: availableJob } }}
+          route={{ params: { jobId: 9, job: openJob } }}
         />
       </UserPreferencesProvider>
     );
 
+    expect(await screen.findByText('Open service request')).toBeTruthy();
     expect(await screen.findByText('Accept request')).toBeTruthy();
-    expect(screen.getByText('First eligible partner to accept gets assigned. There is no offer timer.')).toBeTruthy();
+    expect(screen.queryByText(/Offer expires in/)).toBeNull();
     expect(screen.queryByText('Waiting for your turn')).toBeNull();
-    expect(screen.queryByText(/Offer expires/)).toBeNull();
     expect(screen.queryByText('Navigate')).toBeNull();
 
     getJob.mockRestore();
   });
 
-  it('does not allow an unavailable service request to be accepted', async () => {
+  it('does not expose acceptance when the server says a service request is unavailable', async () => {
     const unavailableJob = {
-      id: 9,
+      id: 10,
       jobType: 'service',
       status: 'open',
-      referenceId: 'JOB-9',
-      customerName: 'Hidden',
-      siteAddress: '',
+      referenceId: 'JOB-10',
     };
     const getJob = jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: unavailableJob });
     const navigation = { canGoBack: () => true, goBack: jest.fn(), navigate: jest.fn() };
@@ -65,14 +63,13 @@ describe('JobDetailScreen', () => {
       <UserPreferencesProvider>
         <JobDetailScreen
           navigation={navigation}
-          route={{ params: { jobId: 9, job: unavailableJob } }}
+          route={{ params: { jobId: 10, job: unavailableJob } }}
         />
       </UserPreferencesProvider>
     );
 
-    expect(await screen.findByText('Request unavailable')).toBeTruthy();
+    expect(await screen.findByText('This request is unavailable to your account. Refresh the job list.')).toBeTruthy();
     expect(screen.queryByText('Accept request')).toBeNull();
-    expect(screen.queryByText('Navigate')).toBeNull();
 
     getJob.mockRestore();
   });

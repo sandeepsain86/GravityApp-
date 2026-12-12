@@ -104,7 +104,6 @@ const setOnlineStatus = asyncHandler(async (req, res) => {
     isOnline: !!user.is_online,
     isBusy: !!user.is_busy,
     offerDispatchStatus: user.role === 'service_partner' ? 'marketplace_open' : 'not_applicable',
-    offeredJobs: 0,
   });
 });
 
@@ -140,7 +139,10 @@ const updateMatchingLocation = asyncHandler(async (req, res) => {
   });
   if (!user) throw ApiError.conflict('Your availability changed; refresh and try again');
 
-  return ok(res, 'Matching location updated', { locationUpdated: true });
+  return ok(res, 'Matching location updated', {
+    locationUpdated: true,
+    offerDispatchStatus: 'marketplace_open',
+  });
 });
 
 const switchRoleAccount = asyncHandler(async (req, res) => {

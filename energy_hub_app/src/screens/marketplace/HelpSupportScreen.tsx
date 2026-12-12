@@ -57,7 +57,7 @@ const FAQ_GROUPS: Array<{ group: string; icon: keyof typeof SECTION_ICONS; items
       },
       {
         q: 'Why did a request disappear from my feed?',
-        a: 'Every request has a response window shown by the countdown ring. If the window ends before you accept, the job is offered to the next available partner.',
+        a: 'Quick Service requests are open to every eligible partner. Accepting first assigns the job to you; exact customer and site details appear after assignment.',
       },
       {
         q: 'What does the urgency colour mean?',

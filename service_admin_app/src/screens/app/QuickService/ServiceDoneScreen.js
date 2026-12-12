@@ -398,13 +398,7 @@ export function ServiceDoneScreen() {
         </Text>
       ) : null}
       {confirmation.offerDispatchStatus === 'marketplace_open' ? (
-        <Text style={type.muted}>This request is open to eligible Energy Hub partners. The first partner to accept gets assigned.</Text>
-      ) : confirmation.offerDispatchStatus === 'offers_created' ? (
-        <Text style={type.muted}>Matching online specialists have been notified about this request.</Text>
-      ) : confirmation.offerDispatchStatus === 'no_matching_online_partners' ? (
-        <Text style={type.muted}>No matching online specialist has accepted yet. This request remains in the service queue, and eligible specialists will be notified when they come online.</Text>
-      ) : confirmation.offerDispatchStatus === 'failed' ? (
-        <Text style={type.muted}>The request was saved, but partner offers could not be sent yet. It remains visible in the service queue.</Text>
+        <Text style={type.muted}>This request is live for eligible specialists. The first one to accept gets assigned; there is no turn timer.</Text>
       ) : null}
       <StatusBadge label={request.statusLabel || request.status} status={request.status} />
       {['searching', 'assigned', 'scheduled', 'in_progress'].includes(request.status) ? (
