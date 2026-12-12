@@ -349,7 +349,10 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
         : mode === 'mine'
             ? await apiService.listMyJobs()
             : await apiService.listOpenJobs();
-      const nextJobs = response.data || [];
+      const responseJobs = response.data || [];
+      const nextJobs = mode === 'open'
+        ? responseJobs.filter((job: Job) => job.status === 'open')
+        : responseJobs;
       if (mode === 'open' && DEMO_MODE_ENABLED && feedInitialized.current) {
         const nextArrival = firstNewOpenJob<Job>(nextJobs, previousOpenIds.current);
         if (nextArrival) {

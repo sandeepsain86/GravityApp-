@@ -23,6 +23,7 @@ const { ApiError, maskPhone } = require('../../utils/energy_provider/apiError');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const { FIELD_WORKFLOW_STEPS, ISSUE_TAGS } = require('../../utils/energy_provider/constants');
 const { isWithinServiceArea } = require('./serviceOfferDispatch');
+const { isDemoModeEnabled } = require('../../utils/demo-mode');
 
 const JobService = {
   /** Open requests filtered by role and approved expertise, if configured. */
@@ -30,6 +31,26 @@ const JobService = {
     const registrations = await RegistrationModel.findByMobile(user.mobile);
     const application = registrations.find((record) => record.partner_role === user.role && record.status !== 'draft')
       || await RegistrationModel.findLatestByUserAndRole(user.id, user.role);
+    if (isDemoModeEnabled()
+      && user.role === 'service_partner'
+      && user.status === 'approved') {
+      const [jobs, responses] = await Promise.all([
+        JobModel.findOpenForRole(user.role),
+        PartnerResponseModel.findByPartner(user.id),
+      ]);
+      const declined = new Set(
+        responses
+          .filter((response) => response.response === 'declined')
+          .map((response) => String(response.job_id))
+      );
+      return jobs
+        .filter((job) => !declined.has(String(job.id)))
+        .map((job) => {
+          const api = JobModel.toApi(job, { includePii: this.canSeePii(user) });
+          api.customerPhoneMasked = maskPhone(job.customer_phone);
+          return api;
+        });
+    }
     if (!application && user.role === 'service_partner' && user.status === 'approved') {
       const [jobs, responses] = await Promise.all([
         JobModel.findOpenForRole(user.role),

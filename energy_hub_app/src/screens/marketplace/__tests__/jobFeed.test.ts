@@ -23,6 +23,7 @@ describe('firstNewOpenJob', () => {
       expect(canAcceptJob({ jobType: 'service' })).toBe(false);
       expect(canAcceptJob({ jobType: 'repair' })).toBe(true);
     });
+
   });
 
   it('ignores existing and non-open jobs', () => {

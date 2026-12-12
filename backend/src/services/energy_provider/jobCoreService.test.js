@@ -4,8 +4,7 @@ const JobCoreService = require('./jobCoreService');
 
 test('open service jobs are available to every eligible partner without exposing customer details', async (t) => {
   const originalListEligibleJobs = JobCoreService.listEligibleOpenJobs;
-
-  JobCoreService.listEligibleOpenJobs = async () => [
+  const jobs = [
     {
       id: 21,
       jobType: 'service',
@@ -29,6 +28,7 @@ test('open service jobs are available to every eligible partner without exposing
       siteLongitude: 73.86,
     },
   ];
+  JobCoreService.listEligibleOpenJobs = async () => jobs;
 
   t.after(() => {
     JobCoreService.listEligibleOpenJobs = originalListEligibleJobs;
@@ -39,8 +39,8 @@ test('open service jobs are available to every eligible partner without exposing
     role: 'service_partner',
   });
 
-  assert.equal(jobs.length, 2);
-  for (const job of jobs) {
+  assert.equal(firstPartnerJobs.length, 2);
+  for (const job of firstPartnerJobs) {
     assert.equal(job.offerState, 'available');
     assert.equal(job.customerName, 'Hidden');
     assert.equal(job.customerCompany, 'Hidden');
