@@ -7,8 +7,8 @@ export function Header({ title, onBack, actionLabel, onAction, right, tone = 'li
   const { colors, type } = useTheme();
   const light = tone === 'light';
   const fg = light ? colors.text : colors.onAccent;
-  const bg = light ? colors.background : colors.primary;
-  const border = light ? colors.border : colors.primaryDark;
+  const bg = light ? colors.background : 'rgba(7, 31, 53, 0.96)';
+  const border = light ? 'rgba(184, 244, 255, 0.16)' : colors.primaryDark;
   let action = <View style={styles.side} />;
   if (right) action = <View style={[styles.side, styles.end]}>{right}</View>;
   else if (onAction) {

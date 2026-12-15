@@ -14,6 +14,20 @@ export type LocationCapture =
   | { status: 'denied' | 'unavailable'; location: null };
 
 async function requestForegroundPermission(): Promise<boolean> {
+  if (Platform.OS === 'ios') {
+    Geolocation.setRNConfiguration({
+      skipPermissionRequests: false,
+      authorizationLevel: 'whenInUse',
+      enableBackgroundLocationUpdates: false,
+    });
+    return new Promise((resolve) => {
+      Geolocation.requestAuthorization(
+        () => resolve(true),
+        () => resolve(false),
+      );
+    });
+  }
+
   if (Platform.OS !== 'android') return true;
 
   const permission = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;

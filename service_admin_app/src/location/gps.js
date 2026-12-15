@@ -43,6 +43,26 @@ export async function captureCurrentLocation() {
       if (!granted) {
         return { status: 'denied' };
       }
+    } else if (Platform.OS === 'ios') {
+      const geoAuth = loadGeolocation();
+      if (geoAuth && typeof geoAuth.requestAuthorization === 'function') {
+        const allowed = await new Promise((resolve) => {
+          try {
+            geoAuth.setRNConfiguration?.({
+              skipPermissionRequests: false,
+              authorizationLevel: 'whenInUse',
+              enableBackgroundLocationUpdates: false,
+            });
+            geoAuth.requestAuthorization(
+              () => resolve(true),
+              () => resolve(false),
+            );
+          } catch (_error) {
+            resolve(true);
+          }
+        });
+        if (!allowed) return { status: 'denied' };
+      }
     }
 
     const geo = loadGeolocation();

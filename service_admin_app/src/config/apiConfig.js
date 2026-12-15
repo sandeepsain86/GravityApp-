@@ -7,4 +7,4 @@ export const API_URL = __DEV__
   : demoBuild
     ? (Config.EXPO_PUBLIC_API_URL || 'https://gravityapp.onrender.com')
     : 'https://gravityapp.onrender.com';
-// export const JWT_SECRET = Config.JWT_SECRET;
+

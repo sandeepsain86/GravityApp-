@@ -18,10 +18,10 @@ const FALLBACK_URLS = (Config.EXPO_PUBLIC_API_FALLBACK_URLS || '')
   .map((u) => u.trim())
   .filter(Boolean);
 
-function apiLog(method, url, status, body) {
+function apiLog(method, url, status) {
   if (!DEBUG) return;
   try {
-    console.log(`[API] ${method} ${url} -> ${status || 'NETWORK_ERROR'}`, body ? { body } : '');
+    console.log(`[API] ${method} ${url} -> ${status || 'NETWORK_ERROR'}`);
   } catch (_e) {
     // ignore logging errors
   }
@@ -189,11 +189,11 @@ export async function request(path, options = {}) {
   }
 
   if (!response) {
-    apiLog(method, primaryUrl, 'NETWORK_ERROR', body);
+    apiLog(method, primaryUrl, 'NETWORK_ERROR');
     // Frontend-only offline fallback: jab backend connect na ho,
     // toh mock data return kare taaki app crash na kare aur dashboard chal rahe rahe.
     const mock = getMockForPath(path);
-    if (mock) {
+    if (DEMO_MODE_ENABLED && mock) {
       return { ...mock.data, __offline: true };
     }
     throw new ApiError(
@@ -204,7 +204,7 @@ export async function request(path, options = {}) {
     );
   }
 
-  apiLog(method, primaryUrl, response.status, body);
+  apiLog(method, primaryUrl, response.status);
 
   if (response.status === 401 && auth && retry && !SKIP_REFRESH.has(path)) {
     const refreshed = await refreshAccessToken();

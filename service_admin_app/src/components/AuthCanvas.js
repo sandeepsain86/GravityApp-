@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { BrandMark } from './BrandMark';
@@ -8,7 +8,7 @@ import { FormNavigationProvider } from './forms/FormNavigation';
 
 const HERO = require('../assets/hero-plant.jpg');
 const WELCOME_HERO = require('../assets/welcome-industrial-hero.jpg');
-const SKYLINE_BUILDINGS = [34, 52, 72, 45, 88, 62, 42, 100, 58, 76, 48, 91, 56, 70, 38, 64];
+const SKYLINE_BUILDINGS = require('../assets/skyline-buildings.png');
 
 export function AuthCanvas({
   headline,
@@ -20,7 +20,11 @@ export function AuthCanvas({
   onBack,
 }) {
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const {
+    height: windowHeight,
+    width: windowWidth,
+    fontScale,
+  } = useWindowDimensions();
   const formScrollRef = useRef(null);
   const formScrollOffsetRef = useRef(0);
   const { colors, radius, scheme } = useTheme();
@@ -28,7 +32,15 @@ export function AuthCanvas({
   const welcomeHeadline = (headline || 'Service\nAdmin').split('\n');
   const welcomeDetail = detail
     || 'Manage Services.\nBuild a Better Society.';
-  const skylineHeight = Math.min(58, Math.max(38, windowHeight * 0.07));
+  const skylineHeight = Math.min((windowWidth - 44) / 3, windowHeight * 0.14);
+  const welcomeButtonFontSize = Math.round(Math.max(17, Math.min(21, windowWidth * 0.05)));
+  const welcomeButtonHeight = Math.max(
+    Math.round(Math.max(54, Math.min(64, windowWidth * 0.15))),
+    Math.ceil(welcomeButtonFontSize * fontScale * 1.4 + 24),
+  );
+  const welcomeSheetHeight = 17 + welcomeButtonHeight + 14 + 24
+    + Math.ceil(20 * fontScale) + skylineHeight + Math.max(insets.bottom, 8);
+  const welcomeHeadlineSize = Math.round(Math.max(36, Math.min(48, windowHeight * 0.06)));
 
   return (
     <View style={[styles.root, { backgroundColor: welcome ? colors.background : colors.deepSurface }]}>
@@ -38,16 +50,14 @@ export function AuthCanvas({
         translucent={welcome}
       />
       {welcome ? (
-        <View style={styles.welcomeBackground}>
-          <View style={styles.welcomeHero}>
-            <Image
-              source={WELCOME_HERO}
-              resizeMode="cover"
-              style={[StyleSheet.absoluteFillObject, styles.welcomeImage]}
-              pointerEvents="none"
-              accessible={false}
-            />
-            <View pointerEvents="none" style={styles.welcomeVeil} />
+        <View style={[styles.welcomeBackground, { backgroundColor: colors.background }]}>
+          <ImageBackground
+            source={WELCOME_HERO}
+            resizeMode="cover"
+            style={styles.welcomeHero}
+            accessible={false}
+          >
+            <View pointerEvents="none" style={[styles.welcomeVeil, { backgroundColor: colors.overlay }]} />
             <View
               style={[
                 styles.welcomeContent,
@@ -57,45 +67,58 @@ export function AuthCanvas({
                 },
               ]}
             >
-              {onBack ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Go back"
-                  onPress={onBack}
-                  style={styles.welcomeBack}
-                >
-                  <Glyph name="back" color={colors.onAccent} size={24} />
-                </Pressable>
-              ) : null}
-              <View
-                style={[
-                  styles.welcomeOverlayCopy,
-                  { top: insets.top + 30 },
-                ]}
-              >
-                <Text
-                  style={[styles.headline, styles.welcomeHeadline, { color: colors.onAccent }]}
-                  accessibilityRole="header"
-                >
-                  {welcomeHeadline[0]}
-                  {welcomeHeadline.length > 1 ? (
-                    <Text style={styles.welcomeHeadlineAccent}>
-                      {'\n'}
-                      {welcomeHeadline.slice(1).join('\n')}
-                    </Text>
-                  ) : null}
-                </Text>
-                <Text style={[styles.detail, styles.welcomeDetail, { color: colors.onAccent }]}>
-                  {welcomeDetail}
-                </Text>
+              <View style={styles.welcomeTopRow}>
+                {onBack ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Go back"
+                    onPress={onBack}
+                    style={styles.welcomeBack}
+                  >
+                    <Glyph name="back" color={colors.onAccent} size={24} />
+                  </Pressable>
+                ) : <View style={styles.welcomeBackSpacer} />}
+                <View style={styles.welcomeBrandRow}>
+                  <BrandMark size="sm" />
+                </View>
+              </View>
+              <View style={styles.welcomeCopy}>
+                <View style={styles.welcomeOverlayCopy}>
+                  <Text
+                    style={[
+                      styles.headline,
+                      styles.welcomeHeadline,
+                      {
+                        color: colors.onAccent,
+                        fontSize: welcomeHeadlineSize,
+                        lineHeight: Math.round(welcomeHeadlineSize * 1.1),
+                      },
+                    ]}
+                    accessibilityRole="header"
+                  >
+                    {welcomeHeadline[0]}
+                    {welcomeHeadline.length > 1 ? (
+                      <Text style={[styles.welcomeHeadlineAccent, { color: colors.accentText }]}>
+                        {'\n'}
+                        {welcomeHeadline.slice(1).join('\n')}
+                      </Text>
+                    ) : null}
+                  </Text>
+                  <Text style={[styles.detail, styles.welcomeDetail, { color: colors.onAccent }]}>
+                    {welcomeDetail}
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
+          </ImageBackground>
           <View
             style={[
               styles.welcomeSheet,
               {
+                height: welcomeSheetHeight,
                 paddingBottom: Math.max(insets.bottom, 8),
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
               },
             ]}
           >
@@ -189,34 +212,13 @@ export function AuthCanvas({
 
 function Skyline({ height }) {
   return (
-    <View
+    <Image
+      source={SKYLINE_BUILDINGS}
+      resizeMode="contain"
       accessible={false}
       pointerEvents="none"
       style={[styles.skyline, { height }]}
-    >
-      <View style={styles.skylineWaveBack} />
-      <View style={styles.skylineWaveFront} />
-      <View style={styles.skylineBuildings}>
-        {SKYLINE_BUILDINGS.map((building, index) => (
-          <View
-            key={`building-${index}`}
-            style={[
-              styles.skylineBuilding,
-              {
-                height: `${building}%`,
-                backgroundColor: index % 3 === 0 ? '#CFE2FF' : '#DCEBFF',
-              },
-            ]}
-          >
-            <View style={styles.skylineWindows}>
-              {[0, 1, 2, 3].map((window) => (
-                <View key={`window-${window}`} style={styles.skylineWindow} />
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-    </View>
+    />
   );
 }
 
@@ -300,8 +302,6 @@ const styles = StyleSheet.create({
   },
   welcomeContent: {
     flex: 1,
-    zIndex: 2,
-    position: 'relative',
     paddingHorizontal: 24,
     paddingBottom: 18,
   },
@@ -310,13 +310,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#071A36',
   },
   welcomeHero: {
-    height: '70%',
+    flex: 1,
     minHeight: 0,
     position: 'relative',
     overflow: 'hidden',
-  },
-  welcomeImage: {
-    zIndex: 0,
   },
   welcomeBack: {
     width: 44,
@@ -324,33 +321,66 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  welcomeBackSpacer: {
+    width: 44,
+    height: 44,
+  },
   welcomeVeil: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.12)',
+    backgroundColor: 'rgba(6, 24, 39, 0.58)',
     zIndex: 1,
   },
+  welcomeTopRow: {
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  welcomeBrandRow: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(184, 244, 255, 0.48)',
+    backgroundColor: 'rgba(7, 31, 53, 0.72)',
+    shadowColor: '#19A7FF',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    elevation: 8,
+  },
   welcomeCopy: {
+    flex: 1,
+    width: '100%',
     gap: 8,
-    maxWidth: 350,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   welcomeOverlayCopy: {
-    position: 'absolute',
-    left: 24,
-    right: 24,
-    zIndex: 3,
-    gap: 8,
+    width: '100%',
     maxWidth: 350,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 18,
-    backgroundColor: 'rgba(7, 26, 54, 0.58)',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(184, 244, 255, 0.34)',
+    backgroundColor: 'rgba(7, 31, 53, 0.74)',
+    shadowColor: '#19A7FF',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 22,
+    elevation: 10,
   },
   welcomeHeadline: {
     fontSize: 48,
     lineHeight: 52,
-    maxWidth: 350,
+    width: '100%',
     marginTop: 0,
     fontWeight: '800',
+    textAlign: 'center',
     textShadowColor: 'rgba(0, 0, 0, 0.25)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 5,
@@ -364,81 +394,31 @@ const styles = StyleSheet.create({
     maxWidth: 320,
     fontWeight: '500',
     opacity: 1,
+    textAlign: 'center',
     textShadowColor: 'rgba(0, 0, 0, 0.3)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
   welcomeSheet: {
-    height: '30%',
-    minHeight: 0,
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderColor: '#DCEBFF',
+    borderColor: 'rgba(184, 244, 255, 0.42)',
     borderTopLeftRadius: 36,
     borderTopRightRadius: 36,
     paddingTop: 16,
     paddingHorizontal: 22,
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
+    backgroundColor: 'rgba(7, 31, 53, 0.96)',
+    shadowColor: '#43E6F5',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
   },
   welcomeActions: {
+    width: '100%',
     gap: 14,
   },
   skyline: {
     width: '100%',
-    position: 'relative',
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-  skylineWaveBack: {
-    position: 'absolute',
-    bottom: -34,
-    left: -40,
-    width: '120%',
-    height: 66,
-    borderTopLeftRadius: 100,
-    borderTopRightRadius: 150,
-    backgroundColor: '#E8F2FF',
-  },
-  skylineWaveFront: {
-    position: 'absolute',
-    bottom: -43,
-    right: -80,
-    width: '82%',
-    height: 70,
-    borderTopLeftRadius: 120,
-    borderTopRightRadius: 100,
-    backgroundColor: '#D4E7FF',
-  },
-  skylineBuildings: {
-    height: '82%',
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    zIndex: 1,
-  },
-  skylineBuilding: {
-    flex: 1,
-    marginHorizontal: 1,
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 2,
-    alignItems: 'center',
-  },
-  skylineWindows: {
-    flex: 1,
-    width: '100%',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignContent: 'flex-start',
-    gap: 3,
-    paddingTop: 5,
-  },
-  skylineWindow: {
-    width: 3,
-    height: 3,
-    backgroundColor: '#B5D3FA',
   },
   veil: {
     ...StyleSheet.absoluteFillObject,

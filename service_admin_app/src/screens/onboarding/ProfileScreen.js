@@ -35,7 +35,7 @@ export function ProfileScreen() {
     logout,
     newCompanyRegistration,
   } = useAuth();
-  const { colors, space, type } = useTheme();
+  const { colors, space, type, scheme } = useTheme();
   useCatalog('account_role');
   const { sites } = useCompanySites();
   const [photoError, setPhotoError] = useState('');
@@ -118,7 +118,7 @@ export function ProfileScreen() {
     return (
       <Screen
         header={(
-          <View style={[styles.profileHeader, { backgroundColor: colors.deepSurface }]}> 
+          <View style={[styles.profileHeader, { backgroundColor: colors.deepSurface, borderBottomColor: colors.border }]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Go back"
@@ -140,7 +140,7 @@ export function ProfileScreen() {
           </View>
         )}
         headerColor={colors.background}
-        statusBarStyle="dark-content"
+        statusBarStyle={scheme === 'dark' ? 'light-content' : 'dark-content'}
         contentGap={space.lg * 0.7}
       >
         <ImagePreviewModal

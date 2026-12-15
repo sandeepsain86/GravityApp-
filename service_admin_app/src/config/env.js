@@ -67,6 +67,9 @@ function resolveApiBaseUrl() {
   if (!url) {
     throw new Error('API_URL must be set in service_admin_app/src/config/apiConfig.js.');
   }
+  if (!__DEV__ && demoBuild && !/^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(url)) {
+    throw new Error('Demo mode must use a local/private-network API and cannot be enabled for a production API.');
+  }
   if (!__DEV__ && !demoBuild && !url.startsWith('https://')) {
     throw new Error('Production API URL must use HTTPS.');
   }

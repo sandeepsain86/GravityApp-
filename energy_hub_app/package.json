@@ -6,6 +6,7 @@
     "start": "react-native start --host 0.0.0.0",
     "android": "node run_android.js",
     "android:wifi": "node run_android.js",
+    "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "test": "jest"
   },
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@react-native-community/cli": "^20.2.0",
     "@react-native-community/cli-platform-android": "^20.2.0",
+    "@react-native-community/cli-platform-ios": "^20.2.0",
     "@react-native/babel-preset": "^0.88.1",
     "@react-native/jest-preset": "^0.88.0",
     "@react-native/metro-config": "^0.88.1",

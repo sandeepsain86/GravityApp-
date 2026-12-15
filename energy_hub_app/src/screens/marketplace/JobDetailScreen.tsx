@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { registerThemeStyles, theme } from '../../components/theme';
@@ -96,8 +96,8 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   };
 
   useEffect(() => {
-    void loadJob();
-  }, [loadJob]);
+    void loadJob(Boolean(route.params.job));
+  }, [loadJob, route.params.job]);
 
   useEffect(() => {
     if (job?.status !== 'open' || job.jobType !== 'service') return undefined;
@@ -188,7 +188,8 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <AppHeader title="Job Details" subtitle={job.referenceId || `Job ${job.id}`} onBack={() => goBackOrHome(navigation)} />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.heading}>
           <Text style={styles.title}>{job.title || job.equipment || 'Service request'}</Text>
           <Text style={styles.status}>{String(job.stage || job.status || 'Open').replaceAll('_', ' ')}</Text>
@@ -278,6 +279,7 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
           />
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
       <Modal
         visible={disputeModalOpen}
         transparent

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, TouchableOpacity } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { describe, expect, it, jest } from '@jest/globals';
 import { apiService } from '../../services/api';
 import { AuthProvider, useAuth } from '../AuthProvider';
@@ -55,17 +55,16 @@ describe('AuthProvider', () => {
       </AuthProvider>
     );
 
-    await act(async () => {
-      fireEvent.press(screen.getByText('Sign in'));
-    });
+    fireEvent.press(screen.getByText('Sign in'));
+    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+    expect(apiService.setToken).toHaveBeenCalledWith('access-token');
 
     expect(apiService.setToken).toHaveBeenCalledWith('access-token');
     expect(screen.getByText('9000000099')).toBeTruthy();
     expect(screen.getByText('Home')).toBeTruthy();
 
-    await act(async () => {
-      fireEvent.press(screen.getByText('Clear route'));
-    });
+    fireEvent.press(screen.getByText('Clear route'));
+    await Promise.resolve();
 
     expect(screen.getByText('No post-login route')).toBeTruthy();
   });

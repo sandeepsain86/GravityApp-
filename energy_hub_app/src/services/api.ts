@@ -37,6 +37,7 @@ if (__DEV__) {
 export class ApiService {
   private client: AxiosInstance;
   private authToken: string | null = null;
+  private sessionExpiredHandler: (() => void | Promise<void>) | null = null;
 
   constructor() {
     this.client = axios.create({
@@ -79,6 +80,7 @@ export class ApiService {
             }
           } catch (refreshError) {
             this.clearToken();
+            void this.notifySessionExpired();
             return Promise.reject(refreshError);
           }
         }
@@ -103,6 +105,17 @@ export class ApiService {
     this.authToken = null;
     await secureStorage.removeItem('token');
     await secureStorage.removeItem('refreshToken');
+  }
+
+  setSessionExpiredHandler(handler: (() => void | Promise<void>) | null) {
+    this.sessionExpiredHandler = handler;
+  }
+
+  private async notifySessionExpired() {
+    await secureStorage.removeItem('user');
+    if (this.sessionExpiredHandler) {
+      await this.sessionExpiredHandler();
+    }
   }
 
   async initialize() {

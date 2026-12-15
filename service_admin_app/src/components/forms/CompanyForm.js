@@ -71,6 +71,9 @@ export function CompanyForm({ initial, submitLabel, onSubmit, onBack }) {
         value={values.industry}
         placeholder="Select industry..."
         options={industries}
+        searchable
+        searchPlaceholder="Search industries..."
+        searchAccessibilityLabel="Search industries"
         onChange={(value) => setField('industry', value)}
         error={errors.industry}
         helper={industries.length ? undefined : 'Unable to load industries right now.'}

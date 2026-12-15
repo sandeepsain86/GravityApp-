@@ -10,6 +10,7 @@ export function Button({
   accessibilityLabel,
   loadingLabel,
   pill = false,
+  image,
 }) {
   const { colors, radius, type } = useTheme();
   const isDisabled = disabled || loading;
@@ -38,13 +39,18 @@ export function Button({
         { borderRadius: pill ? radius.pill : radius.button, minHeight: 54 },
         variant === 'primary' && {
           backgroundColor: pressed ? colors.primaryDark : colors.primary,
-          borderColor: colors.primary,
+          borderColor: pressed ? colors.accent : colors.borderStrong,
           borderWidth: 1.5,
+          shadowColor: colors.primary,
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: pressed ? 0.20 : 0.34,
+          shadowRadius: 16,
+          elevation: 6,
         },
         variant === 'secondary' && {
-          backgroundColor: pressed ? colors.surfaceSecondary : colors.surface,
+          backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted,
           borderWidth: 1.5,
-          borderColor: colors.borderStrong,
+          borderColor: colors.border,
         },
         variant === 'outline' && {
           backgroundColor: pressed ? colors.primaryLight : 'transparent',
@@ -87,9 +93,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
+    paddingVertical: 14,
   },
   label: {
-    includeFontPadding: false,
     fontWeight: '700',
     letterSpacing: 0.2,
   },

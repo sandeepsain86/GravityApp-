@@ -4,7 +4,7 @@ import * as Keychain from 'react-native-keychain';
 const SERVICE = 'com.service_admin_app.preferences';
 
 const DEFAULTS = {
-  scheme: 'light',
+  scheme: 'dark',
   deviceId: null,
 };
 

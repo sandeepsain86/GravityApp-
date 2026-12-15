@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { fieldApi } from '../../../api/resources';
 import { AppBar } from '../../../components/AppBar';
@@ -81,6 +81,8 @@ export function JobsScreen() {
   const route = useRoute();
   const initialTab = route.params ? route.params.initialTab : undefined;
   const { colors, space } = useTheme();
+  const { width } = useWindowDimensions();
+  const tabletLayout = width >= 600;
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -128,7 +130,7 @@ export function JobsScreen() {
       onRefresh={() => { setLoading(true); load(); }}
       contentGap={space.section}
     >
-      <View style={styles.metrics}>
+      <View style={[styles.metrics, tabletLayout && { gap: 12 }]}>
         <HistoryMetric glyph="calendar" label="This year" value={String(thisYear)} tone="transit" />
         <HistoryMetric
           glyph="spark"
@@ -156,23 +158,36 @@ export function JobsScreen() {
           message="Book a service or raise an emergency to see jobs here."
           action={<Button title="Request service" onPress={() => navigation.navigate('QuickServices')} />}
         />
-      ) : visible.map((job) => (
-        <JobCard
-          key={job.id}
-          title={job.title}
-          code={[job.code, job.priority, job.category].filter(Boolean).join(' · ')}
-          status={job.status}
-          statusLabel={jobStatusLabel(job.status)}
-          technician={[job.engineerName, job.engineerTrade, job.estimateAmount ? `₹${job.estimateAmount}` : ''].filter(Boolean).join(' · ')}
-          location={job.location}
-          onPress={() => navigation.navigate('JobDetail', { jobId: job.id, job })}
-        />
-      ))}
+      ) : (
+        <View style={tabletLayout ? styles.tabletJobGrid : undefined}>
+          {visible.map((job) => (
+            <JobCard
+              key={job.id}
+              style={tabletLayout ? styles.tabletJobCard : undefined}
+              title={job.title}
+              code={[job.code, job.priority, job.category].filter(Boolean).join(' · ')}
+              status={job.status}
+              statusLabel={jobStatusLabel(job.status)}
+              technician={[job.engineerName, job.engineerTrade, job.estimateAmount ? `₹${job.estimateAmount}` : ''].filter(Boolean).join(' · ')}
+              location={job.location}
+              onPress={() => navigation.navigate('JobDetail', { jobId: job.id, job })}
+            />
+          ))}
+        </View>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  tabletJobGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  tabletJobCard: {
+    width: '48%',
+  },
   metrics: {
     flexDirection: 'row',
     gap: 8,

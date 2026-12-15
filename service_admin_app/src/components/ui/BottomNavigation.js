@@ -10,9 +10,14 @@ export function BottomNavigation({ items, active, onChange }) {
       style={[
         styles.card,
         {
-          backgroundColor: colors.dockSurface,
+          backgroundColor: colors.dockBackground,
           borderColor: colors.dockBorder,
           borderRadius: radius.card,
+          shadowColor: colors.primary,
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.28,
+          shadowRadius: 18,
+          elevation: 12,
         },
       ]}
     >
@@ -32,9 +37,15 @@ export function BottomNavigation({ items, active, onChange }) {
             <View
               style={[
                 isCenter ? styles.centerFab : styles.iconWrap,
+                selected && {
+                  ...styles.activeIcon,
+                  backgroundColor: colors.dockSelected,
+                  shadowColor: colors.dockActive,
+                },
                 isCenter && {
                   borderRadius: radius.pill,
-                  borderColor: colors.dockBorder,
+                  borderColor: selected ? colors.dockActive : colors.dockBorder,
+                  backgroundColor: colors.dockSelected,
                 },
               ]}
             >
@@ -96,6 +107,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'transparent',
+  },
+  activeIcon: {
+    borderRadius: 12,
+    backgroundColor: 'rgba(25, 167, 255, 0.12)',
+    shadowColor: '#19A7FF',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.42,
+    shadowRadius: 10,
   },
   label: {
     fontSize: 10,

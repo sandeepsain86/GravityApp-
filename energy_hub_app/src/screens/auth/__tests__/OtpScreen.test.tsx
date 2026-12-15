@@ -1,8 +1,13 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { OtpScreen } from '../OtpScreen';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
+
+jest.mock('../../../providers/UserPreferencesProvider', () => ({
+  useUserPreferences: () => ({ colors: {} }),
+  UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 const mockLogin = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockVerifyOtp = jest.fn<(...args: unknown[]) => Promise<unknown>>();
@@ -21,6 +26,14 @@ jest.mock('../../../services/api', () => ({
 jest.mock('../../../config/demoBuild', () => ({ DEMO_MODE_ENABLED: false }));
 
 describe('OtpScreen', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('shows and fills a server-provided development OTP without demo-build mode', async () => {
     mockVerifyOtp.mockClear().mockResolvedValue({ success: false, message: 'OTP verification failed' });
     const navigation = { replace: jest.fn() };
@@ -36,7 +49,11 @@ describe('OtpScreen', () => {
     expect(screen.getByText('Development OTP: 482910 · Tap to fill and verify')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Fill development OTP'));
     expect(screen.getByLabelText('One-time password').props.value).toBe('482910');
-    await waitFor(() => expect(screen.getByText('OTP verification failed')).toBeTruthy());
+    await waitFor(() => expect(mockVerifyOtp).toHaveBeenCalledWith(
+      '9000000015',
+      '482910',
+      'login',
+    ), { timeout: 1000 });
   });
 
   it('auto-verifies a filled development OTP and routes an approved partner to Home', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../theme/ThemeContext';
 import { useFormNavigationField } from '../forms/FormNavigation';
 import { Glyph } from '../Glyph';
@@ -15,13 +15,27 @@ export function Select({
   helper,
   loading = false,
   emptyMessage,
+  searchable = false,
+  searchPlaceholder = 'Search options...',
+  searchAccessibilityLabel,
 }) {
   const { colors, radius, type } = useTheme();
   const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const fieldRef = useRef(null);
   const selected = options.find((option) => option.value === value);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleOptions = normalizedQuery
+    ? options.filter((option) => (
+      `${option.label || ''} ${option.value || ''}`.toLowerCase().includes(normalizedQuery)
+    ))
+    : options;
+  const searchLabel = searchAccessibilityLabel || `Search ${label || 'options'}`;
   const focusField = useCallback(() => {
-    if (options.length) setOpen(true);
+    if (options.length) {
+      setSearchQuery('');
+      setOpen(true);
+    }
   }, [options.length]);
   const formField = useFormNavigationField(focusField, options.length > 0, fieldRef);
 
@@ -35,6 +49,7 @@ export function Select({
         disabled={options.length === 0}
         onPress={() => {
           formField.activate();
+          setSearchQuery('');
           setOpen(true);
         }}
         style={[
@@ -42,7 +57,7 @@ export function Select({
           {
             borderColor: error ? colors.danger : colors.border,
             borderRadius: radius.input,
-            backgroundColor: error ? colors.dangerSurface : colors.surfaceSecondary,
+            backgroundColor: error ? colors.dangerSurface : 'rgba(255, 255, 255, 0.06)',
           },
         ]}
       >
@@ -64,8 +79,55 @@ export function Select({
       ) : helper ? (
         <Text style={type.small}>{helper}</Text>
       ) : null}
-      <BottomSheet visible={open} title={label || placeholder} onClose={() => setOpen(false)}>
-        {options.map((option) => {
+      <BottomSheet
+        visible={open}
+        title={label || placeholder}
+        onClose={() => {
+          setOpen(false);
+          setSearchQuery('');
+        }}
+        headerContent={searchable ? (
+          <View
+            style={[
+              styles.searchField,
+              {
+                borderColor: colors.border,
+                borderRadius: radius.input,
+                backgroundColor: colors.surfaceSecondary,
+              },
+            ]}
+          >
+            <Glyph name="search" color={colors.textTertiary} size={18} />
+            <TextInput
+              accessibilityLabel={searchLabel}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={searchPlaceholder}
+              placeholderTextColor={colors.placeholder}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              style={[styles.searchInput, { color: colors.text }]}
+            />
+            {searchQuery ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => setSearchQuery('')}
+                style={styles.clearSearch}
+              >
+                <Glyph name="close" color={colors.textTertiary} size={18} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      >
+        {visibleOptions.length === 0 ? (
+          <Text style={[styles.noResults, { color: colors.textTertiary }]}>
+            No matching options.
+          </Text>
+        ) : null}
+        {visibleOptions.map((option) => {
           const active = option.value === value;
           return (
             <Pressable
@@ -81,6 +143,7 @@ export function Select({
             >
               <Text style={[
                 type.body,
+                styles.optionLabel,
                 active ? styles.selectedOption : styles.optionText,
                 { color: active ? colors.primary : colors.text },
               ]}>
@@ -109,7 +172,30 @@ const styles = StyleSheet.create({
   },
   value: {
     flex: 1,
+    minWidth: 0,
     fontSize: 14,
+  },
+  searchField: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 14,
+    paddingRight: 4,
+    borderWidth: 1,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  clearSearch: {
+    width: 40,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyMessage: {
     fontSize: 12,
@@ -121,12 +207,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  optionLabel: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 8,
   },
   optionText: {
     fontWeight: '400',
   },
   selectedOption: {
     fontWeight: '600',
+  },
+  noResults: {
+    paddingVertical: 16,
+    textAlign: 'center',
   },
 });

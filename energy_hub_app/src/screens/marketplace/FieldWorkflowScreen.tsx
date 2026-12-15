@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 import { isAxiosError } from 'axios';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
@@ -724,9 +723,11 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <AppHeader title="Job Details" subtitle={job?.referenceId || `Job ${jobId}`} onBack={() => goBackOrHome(navigation)} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {workflowContent}
-      </ScrollView>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {workflowContent}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 };

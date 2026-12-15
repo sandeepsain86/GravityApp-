@@ -8,7 +8,11 @@ import { RootNavigator } from '../navigation/RootNavigator';
 
 const AppStatusBar: React.FC = () => {
   const { appearance } = useUserPreferences();
-  return <StatusBar barStyle={appearance === 'dark' ? 'light-content' : 'dark-content'} />;
+  return (
+    <StatusBar
+      barStyle={appearance === 'dark' ? 'light-content' : 'dark-content'}
+    />
+  );
 };
 
 export default function App() {

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { siteApi } from '../../api/resources';
 import { AppBar } from '../../components/AppBar';
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
+import { BrandMark } from '../../components/BrandMark';
 import { EmptyState } from '../../components/EmptyState';
 import { SiteForm } from '../../components/forms/SiteForm';
 import { ProgressHeader } from '../../components/ProgressHeader';
@@ -25,6 +26,14 @@ function typeLabel(value) {
   return match ? match.label : value;
 }
 
+function newSiteDraft(company, siteCount) {
+  return {
+    isNew: true,
+    city: (company && company.city) || '',
+    isPrimary: siteCount === 0,
+  };
+}
+
 export function SitesScreen() {
   const navigation = useNavigation();
   const route = useRoute();
@@ -32,7 +41,9 @@ export function SitesScreen() {
   const {
     company, onboardingStatus, refreshAccount, user, newCompanyRegistration,
   } = useAuth();
-  const { colors, radius, type } = useTheme();
+  const { colors, radius, type, reduceMotion } = useTheme();
+  const entrance = useRef(new Animated.Value(0)).current;
+  const autoOpenedCompanyRef = useRef(null);
   const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -41,11 +52,7 @@ export function SitesScreen() {
   const [pendingRemove, setPendingRemove] = useState(null);
 
   function openNewSite() {
-    setEditor({
-      isNew: true,
-      city: (company && company.city) || '',
-      isPrimary: sites.length === 0,
-    });
+    setEditor(newSiteDraft(company, sites.length));
   }
 
   const load = useCallback(async () => {
@@ -59,17 +66,40 @@ export function SitesScreen() {
     setError('');
     try {
       const data = await siteApi.list(company.id);
-      setSites(data.sites || []);
+      if (!data || !Array.isArray(data.sites)) {
+        throw new Error('The sites service returned an invalid response.');
+      }
+      setSites(data.sites);
+      if (
+        !manage
+        && data.sites.length === 0
+        && autoOpenedCompanyRef.current !== company.id
+      ) {
+        autoOpenedCompanyRef.current = company.id;
+        setEditor(newSiteDraft(company, 0));
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [company]);
+  }, [company, manage]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      entrance.setValue(1);
+      return;
+    }
+    Animated.timing(entrance, {
+      toValue: 1,
+      duration: 480,
+      useNativeDriver: true,
+    }).start();
+  }, [entrance, reduceMotion]);
 
   async function saveSite(payload) {
     if (!company || !company.id) {
@@ -168,17 +198,39 @@ export function SitesScreen() {
         </View>
       ) : null}
     >
-      {manage ? null : (
-        <ProgressHeader
-          status={newCompanyRegistration ? ONBOARDING.SITES_PENDING : onboardingStatus}
-        />
-      )}
-      <Text style={type.display} accessibilityRole="header">
-        {manage ? 'Saved sites' : 'Factory / Sites'}
-      </Text>
-      <Text style={type.muted}>
-        GPS location helps a partner navigate exactly to your site.
-      </Text>
+      <Animated.View
+        style={[
+          styles.page,
+          {
+            opacity: entrance,
+            transform: [{
+              translateY: entrance.interpolate({
+                inputRange: [0, 1],
+                outputRange: [18, 0],
+              }),
+            }],
+          },
+        ]}
+      >
+        {manage ? null : (
+          <ProgressHeader
+            status={newCompanyRegistration ? ONBOARDING.SITES_PENDING : onboardingStatus}
+          />
+        )}
+        <View style={[styles.heroCard, { backgroundColor: colors.primaryLight, borderColor: colors.border, shadowColor: colors.primary }]}>
+          <View style={[styles.brandSeal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <BrandMark size="sm" />
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={[styles.eyebrow, { color: colors.accentText }]}>LOCATION SETUP</Text>
+            <Text style={type.display} accessibilityRole="header">
+              {manage ? 'Saved sites' : 'Factory / Sites'}
+            </Text>
+            <Text style={styles.heroDetail}>
+              GPS location helps a partner navigate exactly to your site.
+            </Text>
+          </View>
+        </View>
       {newCompanyRegistration ? (
         <Text style={type.muted}>
           Your saved sites were copied. Changes here affect only this new company.
@@ -196,7 +248,7 @@ export function SitesScreen() {
       {sites.map((site, index) => (
         <View
           key={site.id}
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}
+          style={[styles.card, { backgroundColor: colors.cardSoft, borderColor: colors.border, borderRadius: radius.card }]}
         >
           <View style={styles.cardHead}>
             <Text style={type.heading}>Site {index + 1}</Text>
@@ -255,6 +307,7 @@ export function SitesScreen() {
           onCancel={() => setEditor(null)}
         />
       ) : null}
+      </Animated.View>
       <ConfirmDialog
         visible={Boolean(pendingRemove)}
         title="Remove site"
@@ -270,10 +323,61 @@ export function SitesScreen() {
 }
 
 const styles = StyleSheet.create({
+  page: {
+    gap: 16,
+  },
+  heroCard: {
+    minHeight: 118,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(184, 244, 255, 0.26)',
+    backgroundColor: 'rgba(18, 100, 216, 0.10)',
+    shadowColor: '#19A7FF',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 22,
+  },
+  brandSeal: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(67, 230, 245, 0.34)',
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+  },
+  heroCopy: {
+    flex: 1,
+  },
+  eyebrow: {
+    color: '#43E6F5',
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 1.8,
+    marginBottom: 4,
+  },
+  heroDetail: {
+    marginTop: 4,
+    color: '#C4E5F2',
+    fontSize: 13,
+    lineHeight: 18,
+  },
   card: {
     borderWidth: 1,
     padding: 16,
     gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.055)',
+    shadowColor: '#19A7FF',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.10,
+    shadowRadius: 18,
   },
   cardHead: {
     flexDirection: 'row',
@@ -300,6 +404,7 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(25, 167, 255, 0.10)',
   },
   actions: {
     flexDirection: 'row',

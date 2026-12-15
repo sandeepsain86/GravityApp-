@@ -83,11 +83,13 @@ const styles = StyleSheet.create({
   },
   steps: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 4,
+    gap: 5,
   },
   label: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 9,
     fontWeight: '700',
+    textAlign: 'center',
   },
 });

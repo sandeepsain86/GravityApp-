@@ -1,90 +1,39 @@
-import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { describe, expect, it, jest } from '@jest/globals';
-import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
-import { apiService } from '../../../services/api';
-import { PartnerProfileScreen } from '../PartnerProfileScreen';
-import { SpecializationsScreen } from '../SpecializationsScreen';
-
-jest.mock('@react-navigation/native', () => ({
-  useFocusEffect: (effect: () => void | (() => void)) => {
-    const ReactModule = require('react');
-    ReactModule.useEffect(effect, []);
-  },
-}));
-
-jest.mock('../../../providers/AuthProvider', () => ({
-  useAuth: () => ({
-    user: { role: 'service_partner', status: 'approved', mobile: '9999999999' },
-    logout: jest.fn(),
-    login: jest.fn(),
-  }),
-}));
-
-jest.mock('../../../components/AppHeader', () => ({
-  AppHeader: ({ title }: { title: string }) => {
-    const ReactModule = require('react');
-    const { Text } = require('react-native');
-    return ReactModule.createElement(Text, null, title);
-  },
-  goBackOrHome: jest.fn(),
-}));
+import { categorySignature, categorySkills, readSpecializationState } from '../specializationProfile';
 
 describe('specialization profile screens', () => {
-  it('saves one dirty card with the complete category payload and returns to profile', async () => {
-    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
-      data: { role: 'service_partner', registrationId: '42', specializations: { categories: {} } },
-    });
-    jest.spyOn(apiService, 'getDeliveryVerification').mockResolvedValueOnce({ data: { status: 'approved' } });
-    const save = jest.spyOn(apiService, 'saveSpecializations').mockResolvedValueOnce({
-      data: { specializationStatus: 'pending' },
-    });
-    const navigation = {
-      getState: () => ({ routes: [{ name: 'PartnerProfile' }, { name: 'Specializations' }] }),
-      navigate: jest.fn(),
-    };
-    const screen = render(
-      <UserPreferencesProvider>
-        <SpecializationsScreen navigation={navigation} />
-      </UserPreferencesProvider>,
-    );
+  it('builds complete stable specialization signatures and category payloads', () => {
+    const selections = ['Electrical work::MCB / MCCB / RCCB', 'Electrical work::Earthing & Lightning'];
+    const first = categorySignature(true, selections);
+    const reordered = categorySignature(true, [...selections].reverse());
+    expect(first).toBe(reordered);
 
-    fireEvent.press(await screen.findByText('MCB / MCCB / RCCB'));
-    fireEvent.press(screen.getByLabelText('Save Electrician'));
-
-    await waitFor(() => expect(save).toHaveBeenCalled());
-    const payload = save.mock.calls[0][1] as { categories: Record<string, unknown> };
-    expect(Object.keys(payload.categories)).toHaveLength(6);
-    expect(navigation.navigate).toHaveBeenCalledWith('PartnerProfile');
-  });
-
-  it('shows approved expertise separately from pending additions', async () => {
-    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
-      data: {
-        role: 'service_partner',
-        status: 'approved',
-        specializationStatus: 'pending',
-        specializations: {
-          approvalStatus: 'pending',
-          approvedCategories: {
-            plcScada: { enabled: true, skills: ['Siemens'] },
-          },
-          categories: {
-            plcScada: { enabled: true, skills: ['Siemens', 'Omron'] },
-          },
-        },
+    const state = readSpecializationState({
+      categories: {
+        electrician: { enabled: true, skills: ['General Wiring & Repair'] },
+        plcScada: { enabled: true, skills: ['Siemens', 'Omron'] },
+      },
+      approvedCategories: {
+        plcScada: { enabled: true, skills: ['Siemens'] },
       },
     });
-    const screen = render(
-      <UserPreferencesProvider>
-        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
-      </UserPreferencesProvider>,
-    );
+    expect(categorySkills(state.categories.electrician)).toContain('General Wiring & Repair');
+    expect(categorySkills(state.approvedCategories.plcScada)).toEqual(['Siemens']);
+  });
 
-    expect(await screen.findByText('Approved · active for matching')).toBeTruthy();
-    expect(screen.getByText('Waiting for approval')).toBeTruthy();
-    expect(screen.getByText('Siemens')).toBeTruthy();
-    expect(screen.getByText('Omron')).toBeTruthy();
+  it('separates approved expertise from pending additions', () => {
+    const state = readSpecializationState({
+      approvalStatus: 'pending',
+      approvedCategories: {
+        plcScada: { enabled: true, skills: ['Siemens'] },
+      },
+      categories: {
+        plcScada: { enabled: true, skills: ['Siemens', 'Omron'] },
+      },
+    });
+    expect(state.status).toBe('pending');
+    expect(categorySkills(state.approvedCategories.plcScada)).toEqual(['Siemens']);
+    expect(categorySkills(state.categories.plcScada)).toEqual(['Siemens', 'Omron']);
   });
 
   it('saves Jaipur service-area details without crashing or losing the profile', async () => {

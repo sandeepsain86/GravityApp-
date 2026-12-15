@@ -5,13 +5,17 @@ import { Glyph } from '../Glyph';
 
 export function cardChrome(colors, radius, accentTone) {
   return {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
+    backgroundColor: colors.cardSoft,
+    borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.card,
     padding: 16,
     minHeight: 72,
     overflow: 'hidden',
+    shadowColor: colors.shadow || colors.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
     ...(accentTone ? { borderTopWidth: 3, borderTopColor: accentTone } : {}),
   };
 }

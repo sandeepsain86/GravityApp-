@@ -1,5 +1,5 @@
 import { useUserPreferences } from '../providers/UserPreferencesProvider';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { StyleSheet, View, Text, TextInput, Pressable } from 'react-native';
 import { registerThemeStyles, theme } from './theme';
 
@@ -18,15 +18,9 @@ export const OtpInput: React.FC<OtpInputProps> = ({
 }) => {
   useUserPreferences();
 
-  const [digits, setDigits] = useState<string[]>(Array(length).fill(''));
   const inputRef = useRef<any>(null);
-
-  useEffect(() => {
-    const next = value.replace(/\D/g, '').slice(0, length).split('');
-    const padded = Array(length).fill('');
-    next.forEach((d, i) => (padded[i] = d));
-    setDigits(padded);
-  }, [value, length]);
+  const normalizedDigits = value.replace(/\D/g, '').slice(0, length).split('');
+  const digits = Array.from({ length }, (_item, index) => normalizedDigits[index] || '');
 
   return (
     <View style={styles.container}>

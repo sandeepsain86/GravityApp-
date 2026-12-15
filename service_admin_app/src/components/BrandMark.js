@@ -2,7 +2,7 @@ import { Image, StyleSheet } from 'react-native';
 
 /* App icon (atom mark only) — used in headers/auth chrome.
  * Full "GRAVITY HUB" lockup (logo.png) is only for the splash. */
-const ICON = require('../assets/images/fave-ican.png');
+const ICON = require('../assets/images/fave-ican-transparent.png');
 
 export function BrandMark({ size = 'md' }) {
   const compact = size === 'sm';

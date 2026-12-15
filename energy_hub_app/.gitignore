@@ -8,6 +8,9 @@ android/app/build/
 .android/
 .gradle-user-home/
 android/.energyhub-gradle-home
+ios/Pods/
+ios/.xcode.env.local
+ios/tmp.xcconfig
 .env
 !.env.demo
 .DS_Store

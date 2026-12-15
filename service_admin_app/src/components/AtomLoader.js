@@ -48,7 +48,7 @@ function Ring({ color, size, borderWidth, transform }) {
   );
 }
 
-export function AtomLoader({ showText = true, duration = 12000 }) {
+export function AtomLoader({ showText = true, duration = 12000, ringColors }) {
   const { width } = useWindowDimensions();
   const spin = useRef(new Animated.Value(0)).current;
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -98,6 +98,7 @@ export function AtomLoader({ showText = true, duration = 12000 }) {
     () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
     [spin],
   );
+  const ringPalette = ringColors || RINGS.map((ring) => ring.color);
 
   return (
     <View
@@ -108,10 +109,10 @@ export function AtomLoader({ showText = true, duration = 12000 }) {
       <Animated.View
         style={[styles.atom, { width: atomSize, height: atomSize, transform: [{ rotate }] }]}
       >
-        {RINGS.map((ring) => (
+        {RINGS.map((ring, index) => (
           <Ring
             key={ring.key}
-            color={ring.color}
+            color={ringPalette[index]}
             size={atomSize}
             borderWidth={ringBorder}
             transform={ring.transform}

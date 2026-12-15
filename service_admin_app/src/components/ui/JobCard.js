@@ -23,6 +23,7 @@ export function JobCard({
   meta,
   onPress,
   compact = true,
+  style,
 }) {
   const { colors, radius, type } = useTheme();
   const ink = toneInk(colors, toneForStatus(status));
@@ -37,6 +38,7 @@ export function JobCard({
         style={[
           cardChrome(colors, radius),
           compact ? styles.compact : styles.card,
+          style,
         ]}
       >
         <View style={[styles.statusIcon, { backgroundColor: ink.bg, borderRadius: radius.chip }]}>

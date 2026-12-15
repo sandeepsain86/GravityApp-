@@ -4,6 +4,11 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { LoginScreen } from '../LoginScreen';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 
+jest.mock('../../../providers/UserPreferencesProvider', () => ({
+  useUserPreferences: () => ({ colors: {} }),
+  UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 const mockLoginRequestOtp = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 jest.mock('../../../providers/AuthProvider', () => ({
@@ -34,10 +39,11 @@ describe('LoginScreen development OTP', () => {
     fireEvent.changeText(screen.getByLabelText('Mobile Number'), '9000000015');
     fireEvent.press(screen.getByText('Send OTP'));
 
-    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Otp', {
+    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+    expect(navigation.navigate).toHaveBeenCalledWith('Otp', {
       mobile: '9000000015',
       purpose: 'login',
       devOtp: '482910',
-    }));
+    });
   });
 });

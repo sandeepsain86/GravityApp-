@@ -2,7 +2,14 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
 
-export function BottomSheet({ visible, title, onClose, children, footer }) {
+export function BottomSheet({
+  visible,
+  title,
+  onClose,
+  children,
+  footer,
+  headerContent = null,
+}) {
   const { colors, radius, type } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -30,11 +37,18 @@ export function BottomSheet({ visible, title, onClose, children, footer }) {
               borderTopLeftRadius: radius.modal,
               borderTopRightRadius: radius.modal,
               paddingBottom: Math.max(insets.bottom, 16),
+              borderTopWidth: 1,
+              borderColor: colors.borderStrong,
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: -10 },
+              shadowOpacity: 0.22,
+              shadowRadius: 24,
             },
           ]}
         >
           <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
           {title ? <Text style={type.section} accessibilityRole="header">{title}</Text> : null}
+          {headerContent}
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
             {children}
           </ScrollView>
@@ -72,5 +86,7 @@ const styles = StyleSheet.create({
   },
   list: {
     flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
   },
 });

@@ -12,6 +12,8 @@ jest.mock('../../../services/api', () => ({
   apiService: { loginRequestOtp: jest.fn() },
 }));
 
+jest.mock('../../../config/demoBuild', () => ({ DEMO_MODE_ENABLED: true }));
+
 describe('LoginScreen', () => {
   const renderLogin = (navigation: { navigate: jest.Mock }) => render(
     <UserPreferencesProvider>

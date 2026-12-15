@@ -9,6 +9,22 @@ import { RegistrationProvider } from '../../../providers/RegistrationProvider';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 
+jest.mock('../../../providers/UserPreferencesProvider', () => ({
+  useUserPreferences: () => ({ colors: { background: '#ffffff' } }),
+  UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock('../../../providers/RegistrationProvider', () => ({
+  useRegistration: () => ({
+    draft: null,
+    isReady: true,
+    saveDraft: jest.fn(async () => undefined),
+    loadDraft: jest.fn(async () => null),
+    clearDraft: jest.fn(async () => undefined),
+  }),
+  RegistrationProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 const mockSavePersonalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSaveProfessionalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
@@ -44,7 +60,7 @@ describe('RegistrationFlowScreen', () => {
   it('shows registration sections with stepper matching example.html', async () => {
     const screen = renderFlow();
 
-    await waitFor(() => expect(screen.getAllByText(/Personal/).length).toBeGreaterThan(0));
+    expect(screen.getByText('Full Name')).toBeTruthy();
     expect(screen.getAllByText(/Professional/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Documents/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Review/).length).toBeGreaterThan(0);

@@ -45,7 +45,13 @@ export function Modal({
             {
               backgroundColor: colors.surface,
               borderRadius: radius.modal,
+              borderWidth: 1,
+              borderColor: colors.borderStrong,
               maxHeight: Math.max(220, height - insets.top - insets.bottom - 32),
+              shadowColor: colors.primary,
+              shadowOffset: { width: 0, height: 18 },
+              shadowOpacity: 0.26,
+              shadowRadius: 32,
             },
           ]}
         >

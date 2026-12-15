@@ -3,12 +3,13 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
+    "ios": "npx react-native run-ios",
     "android": "npx react-native run-android",
     "android:wifi": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/install-android-wifi.ps1",
     "android:emu": "npm run emulator && npx react-native run-android",
     "emulator": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/start-emulator.ps1",
     "lint": "eslint .",
-    "test": "jest --runInBand src/flows",
+    "test": "jest --runInBand",
     "start": "npx react-native start --host 0.0.0.0",
     "typecheck": "tsc --noEmit"
   },

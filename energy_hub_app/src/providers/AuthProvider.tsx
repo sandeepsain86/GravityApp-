@@ -35,10 +35,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [previewRole, setPreviewRole] = useState<UserRole | null>(null);
   const [postLoginRoute, setPostLoginRoute] = useState<AuthPostLoginRoute | null>(null);
 
-  useEffect(() => {
-    void restoreSession();
-  }, []);
-
   const restoreSession = useCallback(async () => {
     try {
       // These independent secure-storage reads can run together, avoiding
@@ -60,6 +56,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setIsLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    apiService.setSessionExpiredHandler?.(() => {
+      setUser(null);
+      setPreviewRole(null);
+      setPostLoginRoute(null);
+    });
+    void restoreSession();
+    return () => apiService.setSessionExpiredHandler?.(null);
+  }, [restoreSession]);
 
   const login = useCallback(async (token: string, userData: AuthUser, route?: AuthPostLoginRoute) => {
     setPreviewRole(null);

@@ -4,6 +4,14 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { RootNavigator } from '../RootNavigator';
 import { UserPreferencesProvider } from '../../providers/UserPreferencesProvider';
 
+jest.mock('../../providers/UserPreferencesProvider', () => ({
+  useUserPreferences: () => ({
+    appearance: 'light',
+    colors: require('../../components/theme').createThemeColors('light', 'ocean'),
+  }),
+  UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 const mockAuthState = {
   isLoading: true,
   isAuthenticated: false,

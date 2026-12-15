@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 import { apiService } from '../../../services/api';
@@ -25,6 +25,13 @@ jest.mock('../../../components/SignaturePad', () => ({
 jest.mock('../../../services/jobLocation', () => ({
   captureJobLocation: jest.fn(),
   watchActiveJobLocation: jest.fn(),
+}));
+
+jest.mock('../../../config/demoBuild', () => ({ DEMO_MODE_ENABLED: true }));
+
+jest.mock('../../../providers/UserPreferencesProvider', () => ({
+  useUserPreferences: () => ({ colors: {} }),
+  UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 const partsUsedJob = {
@@ -70,9 +77,17 @@ describe('FieldWorkflowScreen demo photo step', () => {
       .mockResolvedValue({ data: { status: 'due', amount: 1234 } });
 
     const screen = renderScreen();
-    fireEvent.press(await screen.findByText('Continue to sign-off (demo)'));
+    const continueButton = await screen.findByText('Continue to sign-off (demo)');
+    await act(async () => {
+      fireEvent.press(continueButton);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
-    await waitFor(() => expect(savePhotos).toHaveBeenCalledWith(31, [
+    await waitFor(() => {
+      expect(savePhotos).toHaveBeenCalled();
+    });
+    expect(savePhotos).toHaveBeenCalledWith(31, [
       {
         type: 'before',
         fileName: 'demo-before-photo-not-uploaded.jpg',
@@ -83,7 +98,7 @@ describe('FieldWorkflowScreen demo photo step', () => {
         fileName: 'demo-after-photo-not-uploaded.jpg',
         fileRef: 'demo://not-uploaded/after',
       },
-    ]));
+    ]);
     expect(await screen.findByText('Send customer sign-off OTP')).toBeTruthy();
     expect(await screen.findByText(/Customer payment: due/)).toBeTruthy();
   });

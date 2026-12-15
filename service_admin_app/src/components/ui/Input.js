@@ -40,7 +40,7 @@ export function Input({
     }
   }, []);
   const formField = useFormNavigationField(focusField, editable, fieldRef);
-  const borderColor = error ? colors.danger : focused ? colors.primary : colors.borderStrong;
+  const borderColor = error ? colors.danger : focused ? colors.focusedBorder : colors.border;
   const help = error ? '' : (hint || helper || '');
 
   return (
@@ -56,7 +56,11 @@ export function Input({
           multiline && styles.multiline,
           {
             borderColor,
-            backgroundColor: error ? colors.dangerSurface : focused ? colors.surface : colors.surfaceSecondary,
+            backgroundColor: error
+              ? colors.dangerSurface
+              : focused
+                ? colors.primaryLight
+                : colors.surfaceMuted,
             borderRadius: radius.input,
           },
         ]}

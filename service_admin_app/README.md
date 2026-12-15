@@ -180,4 +180,4 @@ Shared UI lives in `src/components`: `Screen` (keyboard-safe scroll and sticky a
 
 ## Validation
 
-`npm test` runs the flow unit tests; `npm run lint` runs ESLint for the app. Verify phone, dark mode, and keyboard layouts on a device with `npm run android` against the local API.
+`npm test` runs the complete Jest suite; `npm run lint` runs ESLint and `npm run typecheck` runs TypeScript validation. Verify phone, dark mode, and keyboard layouts on a device with `npm run android` against the local API.

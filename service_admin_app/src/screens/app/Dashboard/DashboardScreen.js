@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { dashboardApi, notificationApi } from '../../../api/resources';
 import { Banner } from '../../../components/Banner';
@@ -77,6 +77,9 @@ export function DashboardScreen() {
   const navigation = useNavigation();
   const { user, refreshAccount } = useAuth();
   const { colors, type, radius, space, scheme, setScheme } = useTheme();
+  const { width } = useWindowDimensions();
+  const compactHeader = width <= 360;
+  const tabletLayout = width >= 600;
   useCatalog('account_role');
   const [snapshot, setSnapshot] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -209,7 +212,7 @@ export function DashboardScreen() {
               Your operations at a glance
             </Text>
           </View>
-          <View style={styles.headerActions}>
+          <View style={[styles.headerActions, compactHeader && { gap: 5 }]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
@@ -231,7 +234,8 @@ export function DashboardScreen() {
                 </View>
               ) : null}
             </Pressable>
-            <View style={[styles.themeModeGroup, { borderColor: 'rgba(255,255,255,0.38)' }]}>
+            {!compactHeader ? (
+              <View style={[styles.themeModeGroup, { borderColor: 'rgba(255,255,255,0.38)' }]}>
               {[
               { mode: 'light', glyph: 'sun', label: 'Light theme' },
               { mode: 'dark', glyph: 'moon', label: 'Dark theme' },
@@ -254,7 +258,8 @@ export function DashboardScreen() {
                 </Pressable>
               );
               })}
-            </View>
+              </View>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={user ? `Profile: ${user.fullName || user.name || 'Account'}` : 'Profile'}
@@ -306,7 +311,7 @@ export function DashboardScreen() {
           {visibleServices.length ? (
             <View style={styles.searchResults}>
               <SectionHeader title="Service results" />
-              <View style={styles.categoryGrid}>
+              <View style={[styles.categoryGrid, tabletLayout && styles.tabletCategoryGrid]}>
                 {visibleServices.map((service) => {
                   const categoryCode = SERVICE_CATEGORY_LINK[String(service.code || '').toLowerCase()] || '';
                   const slug = categoryCode || String(service.id || '').toLowerCase();
@@ -395,7 +400,7 @@ export function DashboardScreen() {
               <View style={styles.metricHeader}>
                 <Text style={[type.heading, { color: colors.text }]}>Status overview</Text>
               </View>
-              <View style={styles.metricGrid}>
+              <View style={[styles.metricGrid, tabletLayout && styles.tabletMetricGrid]}>
                 {metrics.map((metric) => {
                   const ink = toneInk(colors, metric.tone || 'primary');
                   return (
@@ -503,7 +508,7 @@ export function DashboardScreen() {
               <Glyph name="chevron" color={colors.warning} size={17} />
             </Pressable>
 
-            <View style={styles.actionCardRow}>
+            <View style={[styles.actionCardRow, tabletLayout && styles.tabletActionCardRow]}>
               <MiniCard
                 style={styles.actionCell}
                 glyph="hammer"
@@ -841,6 +846,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  tabletCategoryGrid: {
+    gap: 12,
+  },
   categoryCell: {
     width: '48%',
     minWidth: 148,
@@ -877,6 +885,9 @@ const styles = StyleSheet.create({
   metricGrid: {
     flexDirection: 'row',
     gap: 6,
+  },
+  tabletMetricGrid: {
+    gap: 12,
   },
   metricCard: {
     flex: 1,
@@ -1016,6 +1027,9 @@ const styles = StyleSheet.create({
   actionCardRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  tabletActionCardRow: {
+    gap: 12,
   },
   actionCell: {
     minWidth: 0,

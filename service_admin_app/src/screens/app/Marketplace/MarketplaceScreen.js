@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
 import { marketplaceApi } from '../../../api/resources';
@@ -42,6 +42,8 @@ export function MarketplaceScreen() {
   const navigation = useNavigation();
   const { user } = useAuth();
   const { colors, type } = useTheme();
+  const { width } = useWindowDimensions();
+  const tabletLayout = width >= 600;
   const { sites, loading: sitesLoading, error: sitesError } = useCompanySites();
   const [stage, setStage] = useState(STAGES.CATALOG);
   const [catalog, setCatalog] = useState({ categories: [], products: [] });
@@ -258,8 +260,10 @@ export function MarketplaceScreen() {
               title="No products in the catalog"
               message="The live database catalog is empty. In development, seed clearly labelled demo products to test the cart and demo checkout."
             />
-          ) : catalog.products.map((product) => (
-            <Card key={product.id} style={styles.productCard}>
+          ) : (
+            <View style={tabletLayout ? styles.tabletProductGrid : undefined}>
+            {catalog.products.map((product) => (
+            <Card key={product.id} style={[styles.productCard, tabletLayout && styles.tabletProductCard]}>
               <View style={styles.productHead}>
                 <View style={[styles.productIcon, { backgroundColor: colors.warningSurface }]}>
                   <Glyph name="box" color={colors.warning} size={20} />
@@ -292,7 +296,9 @@ export function MarketplaceScreen() {
                 />
               </View>
             </Card>
-          ))}
+            ))}
+            </View>
+          )}
         </>
       ) : null}
 
@@ -531,6 +537,11 @@ function CategoryChip({ label, active, onPress }) {
 }
 
 const styles = StyleSheet.create({
+  tabletProductGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
   topActions: {
     flexDirection: 'row',
     gap: 8,
@@ -548,6 +559,9 @@ const styles = StyleSheet.create({
   },
   productCard: {
     gap: 12,
+  },
+  tabletProductCard: {
+    width: '48%',
   },
   productHead: {
     flexDirection: 'row',

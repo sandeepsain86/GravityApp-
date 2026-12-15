@@ -8,7 +8,7 @@ import {
 const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
-  const [scheme, setSchemeState] = useState('light');
+  const [scheme, setSchemeState] = useState('dark');
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
