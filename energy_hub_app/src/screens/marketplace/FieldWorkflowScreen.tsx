@@ -4,7 +4,6 @@ import { ActivityIndicator, AppState, Image, KeyboardAvoidingView, Platform, Pre
 import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
-import { SignaturePad } from '../../components/SignaturePad';
 import { registerThemeStyles, theme } from '../../components/theme';
 import { apiService } from '../../services/api';
 import { captureJobLocation, watchActiveJobLocation } from '../../services/jobLocation';
@@ -61,7 +60,6 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   const [customerOtp, setCustomerOtp] = useState('');
   const [otpDeliveryMessage, setOtpDeliveryMessage] = useState('');
   const [developmentOtp, setDevelopmentOtp] = useState('');
-  const [customerSigned, setCustomerSigned] = useState(false);
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(!route.params.job);
   const [working, setWorking] = useState(false);
@@ -363,10 +361,6 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   };
 
   const complete = async () => {
-    if (!customerSigned) {
-      setError('Ask the customer to sign in the signature box to confirm the completed work.');
-      return;
-    }
     if (!/^\d{6}$/.test(customerOtp)) {
       setError('Enter the 6-digit customer sign-off OTP.');
       return;
@@ -702,9 +696,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                       </Pressable>
                     ))}
                     <AppTextInput label="Customer OTP" value={customerOtp} onChangeText={(value) => setCustomerOtp(value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit OTP" keyboardType="number-pad" maxLength={6} />
-                    <Text style={styles.sigLabel}>Customer signature</Text>
-                    <SignaturePad onChange={setCustomerSigned} />
-                    <AppButton title="Complete job" onPress={complete} loading={working} disabled={!active || ( /^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || '')) && customerPayment?.status !== 'paid') || !customerOtp || !customerSigned || CHECKLIST.some((item) => !checklist[item.id])} />
+                    <AppButton title="Complete job" onPress={complete} loading={working} disabled={!active || ( /^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || '')) && customerPayment?.status !== 'paid') || !customerOtp || CHECKLIST.some((item) => !checklist[item.id])} />
                   </>
                 ) : null}
                 {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -787,7 +779,6 @@ const build_styles = () => StyleSheet.create({
   body: { color: theme.colors.secondaryText, fontSize: 14, lineHeight: 21, marginBottom: 14 },
   notice: { color: theme.colors.infoDark, backgroundColor: theme.colors.infoLight, borderRadius: theme.borderRadius.sm, padding: theme.spacing.sm, fontSize: 12, lineHeight: 18, marginBottom: theme.spacing.md },
   bodySmall: { color: theme.colors.secondaryText, fontSize: 12, marginTop: 4 },
-  sigLabel: { color: theme.colors.mainText, fontSize: 13, fontWeight: '700', marginTop: theme.spacing.md, marginBottom: theme.spacing.sm },
   fieldLabel: { color: theme.colors.mainText, fontSize: 13, fontWeight: '700', marginBottom: 9 },
   multiline: { minHeight: 110, textAlignVertical: 'top' },
   tagGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },

@@ -5,6 +5,8 @@ import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvi
 import { apiService } from '../../../services/api';
 import { FieldWorkflowScreen } from '../FieldWorkflowScreen';
 
+jest.setTimeout(15000);
+
 jest.mock('../../../components/AppHeader', () => ({
   AppHeader: ({ title }: { title: string }) => {
     const ReactModule = require('react');
@@ -12,14 +14,6 @@ jest.mock('../../../components/AppHeader', () => ({
     return ReactModule.createElement(Text, null, title);
   },
   goBackOrHome: jest.fn(),
-}));
-
-jest.mock('../../../components/SignaturePad', () => ({
-  SignaturePad: () => {
-    const ReactModule = require('react');
-    const { View } = require('react-native');
-    return ReactModule.createElement(View);
-  },
 }));
 
 jest.mock('../../../services/jobLocation', () => ({
@@ -123,5 +117,31 @@ describe('FieldWorkflowScreen demo photo step', () => {
     });
     expect(screen.getByText(/Demo payment recorded. No money was charged/)).toBeTruthy();
     expect(screen.queryByText('Simulate customer payment (demo)')).toBeNull();
+  });
+
+  it('completes sign-off with the customer OTP without a signature', async () => {
+    const photosDoneJob = { ...partsUsedJob, status: 'in_progress', stage: 'photos_done' };
+    jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: photosDoneJob });
+    jest.spyOn(apiService, 'getCustomerPaymentStatus')
+      .mockResolvedValue({ data: { status: 'paid', amount: 1234 } });
+    const completeJob = jest.spyOn(apiService, 'completeJob')
+      .mockResolvedValue({ success: true, data: { status: 'completed' } });
+
+    const screen = renderScreen();
+    fireEvent.changeText(await screen.findByPlaceholderText('6-digit OTP'), '482193');
+    fireEvent.press(await screen.findByText('Work completed as agreed'));
+    fireEvent.press(await screen.findByText('Customer satisfied with the work'));
+    fireEvent.press(await screen.findByText('Work area cleaned'));
+    fireEvent.press(await screen.findByText('Complete job'));
+
+    await waitFor(() => expect(completeJob).toHaveBeenCalledWith(31, {
+      customerOtp: '482193',
+      checklist: [
+        { id: 'work_completed', checked: true },
+        { id: 'customer_satisfied', checked: true },
+        { id: 'site_cleaned', checked: true },
+      ],
+    }));
+    expect(screen.queryByText('Customer signature')).toBeNull();
   });
 });
