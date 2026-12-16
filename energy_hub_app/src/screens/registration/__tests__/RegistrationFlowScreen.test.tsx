@@ -18,7 +18,7 @@ jest.mock('../../../providers/RegistrationProvider', () => ({
   useRegistration: () => ({
     draft: null,
     isReady: true,
-    saveDraft: jest.fn(async () => undefined),
+    saveDraft: mockSaveDraft,
     loadDraft: jest.fn(async () => null),
     clearDraft: jest.fn(async () => undefined),
   }),
@@ -27,12 +27,16 @@ jest.mock('../../../providers/RegistrationProvider', () => ({
 
 const mockSavePersonalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSaveProfessionalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
+const mockGetDocumentChecklist = jest.fn(() => Promise.resolve({ data: [] as Array<{ type: string; uploaded?: boolean }> }));
 
 jest.mock('../../../services/api', () => ({
   apiService: {
-    getDocumentChecklist: () => Promise.resolve({ data: [] as Array<{ type: string; uploaded?: boolean }> }),
+    getDocumentChecklist: () => mockGetDocumentChecklist(),
     savePersonalDetails: (...args: unknown[]) => mockSavePersonalDetails(...args),
     saveProfessionalDetails: (...args: unknown[]) => mockSaveProfessionalDetails(...args),
+    saveBankDetails: () => Promise.resolve({}),
+    saveServiceArea: () => Promise.resolve({}),
   },
 }));
 
@@ -70,6 +74,18 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.getByText('Emergency Contact Phone')).toBeTruthy();
     expect(screen.getByText('Add profile photo')).toBeTruthy();
     expect(screen.getByText('Tell us about yourself')).toBeTruthy();
+  });
+
+  it('does not show a document-checklist loading error on the initial personal-details section', async () => {
+    mockGetDocumentChecklist.mockRejectedValueOnce(new Error('Could not load the document checklist.'));
+    const screen = renderFlow('service_partner');
+
+    expect(await screen.findByText('Current Address')).toBeTruthy();
+    expect(screen.queryByText('Could not load the document checklist.')).toBeNull();
+    expect(screen.queryByText('Please correct the highlighted personal details.')).toBeNull();
+
+    fireEvent.press(screen.getByText('Save personal details'));
+    expect(await screen.findByText('Please correct the highlighted personal details.')).toBeTruthy();
   });
 
   it('returns to Home when onboarding has no previous navigation route', async () => {
@@ -113,7 +129,7 @@ describe('RegistrationFlowScreen', () => {
     expect(mockSavePersonalDetails).not.toHaveBeenCalled();
   });
 
-  it('lets a partner select experience and qualification without saving before final submission', async () => {
+  it('saves validated details after each registration section is continued', async () => {
     mockSavePersonalDetails.mockResolvedValue({});
     mockSaveProfessionalDetails.mockResolvedValue({});
     const screen = renderFlow('service_partner');
@@ -126,6 +142,8 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Phone'), '9876543210');
     fireEvent.press(screen.getByText('Save personal details'));
     await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
+    expect(mockSavePersonalDetails).toHaveBeenCalledTimes(1);
+    expect(mockSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ currentStep: 2 }));
 
     fireEvent.press(screen.getByLabelText('Electrician'));
     fireEvent.press(screen.getByLabelText('PLC / SCADA'));
@@ -136,6 +154,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.press(screen.getByText('Save professional details'));
 
     await waitFor(() => expect(screen.getByText('Documents 3')).toBeTruthy());
-    expect(mockSaveProfessionalDetails).not.toHaveBeenCalled();
+    expect(mockSaveProfessionalDetails).toHaveBeenCalledTimes(1);
+    expect(mockSaveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ currentStep: 3 }));
   });
 });

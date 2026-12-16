@@ -17,6 +17,10 @@ import { formatWhen } from '../../../utils/format';
 import { REPAIR_STEPS } from './repairFlow';
 
 function bookingDateTime(summary, ticket) {
+  if (summary && summary.repairUrgency === 'critical') return 'Critical — no date or time required';
+  if (summary && summary.repairUrgency === 'urgent') {
+    return `Urgent — within ${summary.requestedWithinHours || 2} hours`;
+  }
   if (ticket && ticket.priority === 'urgent') return 'Immediate — Emergency / Urgent';
   const selected = [summary && summary.preferredDate, summary && summary.preferredTime]
     .filter(Boolean)
@@ -130,8 +134,19 @@ export function RepairTicketScreen() {
               { label: 'Service', value: service },
               { label: 'Site', value: summarySite },
               { label: 'Pickup / Drop Address', value: bookingSummary.address },
+              ...(bookingSummary.repairUrgency
+                ? [
+                  { label: 'Priority', value: bookingSummary.repairUrgency },
+                  {
+                    label: 'Priority offer',
+                    value: bookingSummary.repairUrgency === 'standard'
+                      ? '₹0 — no extra charge'
+                      : `₹${bookingSummary.priorityOffer}`,
+                  },
+                ]
+                : []),
               { label: 'GST Invoice', value: 'Provided after repair completion' },
-              { label: 'Date', value: summaryDate },
+              { label: 'Requested timing', value: summaryDate },
             ]} />
           </Card>
         </>

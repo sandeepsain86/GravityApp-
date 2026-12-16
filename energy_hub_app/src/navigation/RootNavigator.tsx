@@ -2,6 +2,7 @@ import React from 'react';
 import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { useAuth } from '../providers/AuthProvider';
+import { getRegistrationSection, useRegistration } from '../providers/RegistrationProvider';
 import { SplashScreen } from '../screens/splash/SplashScreen';
 import { RoleBasedDashboard } from '../screens/dashboard/RoleBasedDashboard';
 import { GetStartedScreen } from '../screens/auth/GetStartedScreen';
@@ -49,7 +50,7 @@ export type RootStackParamList = {
     mobile: string;
     email: string;
     partnerRole?: UserRole;
-    initialSection?: 'personal' | 'professional' | 'documents' | 'serviceArea';
+    initialSection?: 'personal' | 'professional' | 'documents' | 'serviceArea' | 'review';
     resumeFromProfile?: boolean;
   } | undefined;
   Status: { registrationId: string; status: ApplicationStatus; message?: string; partnerName?: string };
@@ -155,6 +156,7 @@ export const RootNavigator: React.FC = () => {
     postLoginRoute,
     clearPostLoginRoute,
   } = useAuth();
+  const { draft: registrationDraft } = useRegistration();
   const activeRole = previewRole || user?.role;
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const [currentRoute, setCurrentRoute] = React.useState<{ name: string; params?: object } | null>(null);
@@ -177,10 +179,34 @@ export const RootNavigator: React.FC = () => {
     }
 
     const shouldOpenAdmin = activeRole === 'admin';
+    const shouldResumeRegistration = Boolean(
+      registrationDraft?.registrationId
+      && (user?.status === 'pending' || user?.status === 'needs_information')
+      && user?.role !== 'admin'
+      && (!registrationDraft.partnerRole || registrationDraft.partnerRole === user?.role)
+    );
+    const resumeSection = getRegistrationSection(
+      registrationDraft?.currentStep || 1,
+      registrationDraft?.partnerRole
+    );
     const currentIsAdmin = currentRoute?.name === 'AdminSchedule';
     const roleChanged = previousRole.current !== activeRole;
     if (navigationRef.isReady() && (!wasAuthenticated.current || roleChanged || currentIsAdmin !== shouldOpenAdmin)) {
-      const initialRoute = postLoginRoute || (shouldOpenAdmin ? { name: 'AdminSchedule' as const } : roleLandingRoute());
+      const initialRoute = postLoginRoute || (shouldOpenAdmin
+        ? { name: 'AdminSchedule' as const }
+        : shouldResumeRegistration
+          ? {
+            name: 'PersonalInfo' as const,
+            params: {
+              registrationId: registrationDraft.registrationId,
+              mobile: registrationDraft.mobile || user?.mobile || '',
+              email: registrationDraft.email || user?.email || '',
+              partnerRole: registrationDraft.partnerRole,
+              initialSection: resumeSection,
+              resumeFromProfile: true,
+            },
+          }
+          : roleLandingRoute());
       navigationRef.reset({
         index: 0,
         routes: [initialRoute],
@@ -191,7 +217,7 @@ export const RootNavigator: React.FC = () => {
 
     wasAuthenticated.current = true;
     previousRole.current = activeRole;
-  }, [isLoading, isAuthenticated, activeRole, currentRoute?.name, postLoginRoute, clearPostLoginRoute]);
+  }, [isLoading, isAuthenticated, activeRole, currentRoute?.name, postLoginRoute, clearPostLoginRoute, registrationDraft, user]);
 
   const { appearance, colors } = useUserPreferences();
   const navigationTheme = {

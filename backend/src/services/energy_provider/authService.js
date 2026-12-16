@@ -93,6 +93,13 @@ const AuthService = {
       throw error;
     }
 
+    if (purpose === 'login') {
+      const existingUser = await UserModel.findByMobile(mobile);
+      if (!existingUser) {
+        throw ApiError.notFound('No partner account is registered with this mobile number. Please register first.');
+      }
+    }
+
     return withOtpRequestLock(mobile, async () => {
       const existing = await OtpModel.findLatestForMobile(mobile);
       if (
@@ -177,6 +184,9 @@ const AuthService = {
     let registrationId = null;
     let requiresRegistration = false;
 
+    if (!user && purpose === 'login') {
+      throw ApiError.notFound('No partner account is registered with this mobile number. Please register first.');
+    }
     if (!user) {
       try {
         await identityRoleGuard.assertMobileNotCustomer(mobile);

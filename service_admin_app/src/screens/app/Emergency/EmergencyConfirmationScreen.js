@@ -26,6 +26,11 @@ export function EmergencyConfirmationScreen() {
     jobId = '',
     job = null,
     responseSla: slaParam = '',
+    priorityLevel = '',
+    priorityOffer = 0,
+    requestedWithinHours = null,
+    preferredDate = '',
+    preferredTime = '',
     location = '',
     issue = 'Emergency request',
   } = route.params || {};
@@ -65,7 +70,26 @@ export function EmergencyConfirmationScreen() {
         styles.summary,
         { borderColor: colors.successSurface, borderRadius: radius.card },
       ]}>
+        <SummaryRow
+          label="Priority"
+          value={priorityLevel ? `${priorityLevel.charAt(0).toUpperCase()}${priorityLevel.slice(1)}` : ''}
+          colors={colors}
+        />
+        <SummaryRow
+          label="Priority offer"
+          value={priorityLevel === 'standard' ? '₹0 — no extra charge' : priorityOffer ? `₹${priorityOffer}` : '—'}
+          colors={colors}
+        />
         <SummaryRow label="Response SLA" value={responseSla} colors={colors} />
+        <SummaryRow
+          label="Requested timing"
+          value={priorityLevel === 'urgent'
+            ? `Within ${requestedWithinHours || 2} hours`
+            : priorityLevel === 'critical'
+              ? 'No date or time required'
+              : [preferredDate, preferredTime].filter(Boolean).join(' · ') || 'No date or time selected'}
+          colors={colors}
+        />
         <SummaryRow label="Location" value={location} colors={colors} />
         <SummaryRow label="Nearest specialist" value={specialist} colors={colors} last />
       </Card>
@@ -79,6 +103,11 @@ export function EmergencyConfirmationScreen() {
           jobId,
           job,
           responseSla,
+          priorityLevel,
+          priorityOffer,
+          requestedWithinHours,
+          preferredDate,
+          preferredTime,
           location,
           issue,
         })}

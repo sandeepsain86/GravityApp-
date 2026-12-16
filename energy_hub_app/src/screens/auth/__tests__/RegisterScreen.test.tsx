@@ -8,9 +8,17 @@ import { isValidIndianMobile, normalizeIndianMobileInput } from '../../../compon
 const mockLogin = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockRegisterStart = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockVerifyOtp = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
 
 jest.mock('../../../providers/AuthProvider', () => ({
   useAuth: () => ({ login: mockLogin }),
+}));
+
+jest.mock('../../../providers/RegistrationProvider', () => ({
+  useRegistration: () => ({
+    draft: null,
+    saveDraft: mockSaveDraft,
+  }),
 }));
 
 jest.mock('../../../services/api', () => ({
@@ -86,6 +94,7 @@ describe('RegisterScreen', () => {
           mobile: '6377595936',
           email: 'partner@example.com',
           partnerRole: 'service_partner',
+          resumeFromProfile: true,
         },
       },
     ));

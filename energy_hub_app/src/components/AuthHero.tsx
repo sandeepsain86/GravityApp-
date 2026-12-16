@@ -7,17 +7,19 @@ interface AuthHeroProps {
   eyebrow?: string;
   title: string;
   subtitle: string;
+  compact?: boolean;
 }
 
 export const AuthHero: React.FC<AuthHeroProps> = ({
   eyebrow = 'ENERGY HUB',
   title,
   subtitle,
+  compact: compactLayout = false,
 }) => {
   useUserPreferences();
 
   const { width } = useWindowDimensions();
-  const compact = width < 380;
+  const compact = compactLayout || width < 380;
 
   return (
   <View style={[styles.container, compact && styles.containerCompact]}>

@@ -38,10 +38,66 @@ const createSignalSchema = requestSchema(z.object({
   errorCode: z.string().trim().min(1).max(80).optional(),
   riskNote: z.string().trim().min(2).max(400).optional(),
   scopeCosts: scopeCosts.optional(),
-  etaMinutes: z.number().int().min(1).max(240).optional(),
+  etaMinutes: z.number().int().min(1).max(300).optional(),
+  priorityLevel: z.enum(['critical', 'urgent', 'standard']).optional(),
+  priorityOffer: z.number().int().min(0).max(700).optional(),
+  requestedWithinHours: z.union([z.literal(2), z.literal(5)]).optional(),
+  preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  preferredTime: z.string().trim().min(1).max(24).optional(),
   attachmentIds: z.array(z.string().uuid()).max(5).optional(),
   attachments: z.array(z.string().uuid()).max(5).optional(),
 }).strict().superRefine((body, ctx) => {
+  const hasPriorityDetails = body.priorityLevel !== undefined
+    || body.priorityOffer !== undefined
+    || body.requestedWithinHours !== undefined
+    || body.preferredDate !== undefined
+    || body.preferredTime !== undefined;
+  if (hasPriorityDetails && body.kind !== 'emergency') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['kind'],
+      message: 'Priority offer details can only be set on an emergency request.',
+    });
+  }
+  if (hasPriorityDetails && body.priorityLevel === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['priorityLevel'],
+      message: 'Choose a priority level before setting offer or scheduling details.',
+    });
+  }
+  if (body.priorityLevel) {
+    if (body.priorityOffer === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Choose a priority offer amount.' });
+    } else if (body.priorityLevel === 'critical') {
+      if (body.priorityOffer < 200 || (body.priorityOffer !== 700 && (body.priorityOffer - 200) % 30 !== 0)) {
+        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Critical offers must start at 200 and increase by 30 up to 700.' });
+      }
+      if (body.requestedWithinHours !== undefined || body.preferredDate || body.preferredTime) {
+        ctx.addIssue({ code: 'custom', path: ['priorityLevel'], message: 'Critical requests cannot include scheduling details.' });
+      }
+    } else if (body.priorityLevel === 'urgent') {
+      if (body.priorityOffer < 120 || (body.priorityOffer !== 700 && (body.priorityOffer - 120) % 30 !== 0)) {
+        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Urgent offers must start at 120 and increase by 30 up to 700.' });
+      }
+      if (body.requestedWithinHours === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['requestedWithinHours'], message: 'Choose a 2-hour or 5-hour response window.' });
+      }
+      if (body.preferredDate || body.preferredTime) {
+        ctx.addIssue({ code: 'custom', path: ['priorityLevel'], message: 'Urgent requests use a response window, not a date or time.' });
+      }
+    } else {
+      if (body.priorityOffer !== 0) {
+        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Standard requests have no extra priority charge.' });
+      }
+      if (body.requestedWithinHours !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['requestedWithinHours'], message: 'Standard requests use a preferred date and time.' });
+      }
+      if (body.etaMinutes !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['etaMinutes'], message: 'Standard requests must use scheduling details instead of an emergency ETA.' });
+      }
+    }
+  }
   if (body.attachmentIds && body.attachments) {
     ctx.addIssue({
       code: 'custom',

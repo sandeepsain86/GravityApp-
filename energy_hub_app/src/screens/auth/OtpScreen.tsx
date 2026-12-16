@@ -10,6 +10,8 @@ import { AppButton } from '../../components/AppButton';
 import { OtpInput } from '../../components/OtpInput';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingOverlay } from '../../components/LoadingOverlay';
+import { AuthBackButton } from '../../components/AuthBackButton';
+import { getRegistrationSection, useRegistration } from '../../providers/RegistrationProvider';
 
 interface OtpScreenProps {
   route: { params: { mobile: string; purpose: 'login' | 'registration'; devOtp?: string } };
@@ -31,6 +33,7 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
   const lastAutoSubmittedOtp = useRef('');
 
   const { login } = useAuth();
+  const { draft, saveDraft } = useRegistration();
 
   useEffect(() => {
     if (resendTimer > 0) {
@@ -65,6 +68,11 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
       }
 
       const { token, refreshToken, user, requiresRegistration, registrationId, requiresRoleSelection, roleSelectionToken, availableRoles } = response.data || {};
+      const registrationDraft = draft?.mobile === mobile ? draft : null;
+      const initialSection = getRegistrationSection(
+        registrationDraft?.currentStep || 1,
+        registrationDraft?.partnerRole
+      );
 
       if (requiresRoleSelection) {
         if (roleSelectionToken && Array.isArray(availableRoles) && availableRoles.length) {
@@ -96,6 +104,9 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
               registrationId: String(registrationId),
               mobile,
               email: user.email || '',
+              partnerRole: registrationDraft?.partnerRole,
+              initialSection,
+              resumeFromProfile: true,
             },
           }
         : user.role !== 'admin' && user.status !== 'approved'
@@ -107,6 +118,16 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
               },
             }
           : { name: user.role === 'admin' ? 'AdminSchedule' as const : 'Home' as const };
+
+      if (requiresRegistration) {
+        await saveDraft({
+          registrationId: String(registrationId),
+          mobile,
+          email: user.email || registrationDraft?.email || '',
+          ...(registrationDraft?.partnerRole ? { partnerRole: registrationDraft.partnerRole } : {}),
+          currentStep: registrationDraft?.currentStep || 1,
+        });
+      }
 
       await login(token, {
         id: user.id,
@@ -226,6 +247,7 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <AuthBackButton navigation={navigation} />
       <LoadingOverlay visible={loading} text="Verifying OTP..." />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView style={styles.scrollContent} contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

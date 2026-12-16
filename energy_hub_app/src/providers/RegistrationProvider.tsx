@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiService } from '../services/api';
+import { UserRole } from '../types';
 
 const STORAGE_KEY = '@energyhub/registration';
 
@@ -8,6 +9,7 @@ export interface RegistrationDraft {
   registrationId: string;
   mobile: string;
   email: string;
+  partnerRole?: UserRole;
   currentStep: number;
   personalDetails?: any;
   professionalDetails?: any;
@@ -16,6 +18,16 @@ export interface RegistrationDraft {
   serviceArea?: string;
   travelRadiusKm?: number;
 }
+
+export type RegistrationSection = 'personal' | 'professional' | 'documents' | 'serviceArea' | 'review';
+
+export const getRegistrationSection = (step: number, partnerRole?: UserRole): RegistrationSection => {
+  if (step <= 1) return 'personal';
+  if (step === 2) return 'professional';
+  if (step === 3) return 'documents';
+  if (step === 4 && (partnerRole === 'service_partner' || partnerRole === 'repairing_partner')) return 'serviceArea';
+  return 'review';
+};
 
 interface RegistrationContextType {
   draft: RegistrationDraft | null;
@@ -40,6 +52,7 @@ export const RegistrationProvider = ({ children }: { children: React.ReactNode }
       const raw = await AsyncStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as RegistrationDraft;
+      if (!parsed || typeof parsed.registrationId !== 'string' || !parsed.registrationId) return null;
       setDraft(parsed);
       return parsed;
     } catch (e) {
@@ -54,13 +67,14 @@ export const RegistrationProvider = ({ children }: { children: React.ReactNode }
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         const existing: RegistrationDraft | null = raw ? JSON.parse(raw) : null;
         const merged: RegistrationDraft = {
-          ...(existing || {}),
+          ...(existing?.registrationId === partial.registrationId ? existing : {}),
           ...partial,
         } as RegistrationDraft;
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         setDraft(merged);
       } catch (e) {
         console.warn('Failed to save registration draft:', e);
+        throw e;
       }
     },
     []

@@ -165,11 +165,15 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   const { draft, saveDraft, clearDraft } = useRegistration();
   const { colors } = useUserPreferences();
   const [activeSection, setActiveSection] = useState<SectionId | null>(initialSection || 'personal');
-  const [completedSections, setCompletedSections] = useState<SectionId[]>([]);
+  const [completedSections, setCompletedSections] = useState<SectionId[]>(() => {
+    if (!initialSection) return [];
+    return SECTION_ORDER.slice(0, SECTION_ORDER.indexOf(initialSection));
+  });
   const [working, setWorking] = useState(false);
   const [loadingRegistration, setLoadingRegistration] = useState(Boolean(resumeFromProfile));
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [documentChecklistError, setDocumentChecklistError] = useState('');
   const [personal, setPersonal] = useState<PersonalDetails>({
     fullName: draft?.personalDetails?.fullName || '',
     dateOfBirth: draft?.personalDetails?.dateOfBirth || '',
@@ -297,16 +301,18 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
 
   useEffect(() => {
     if (!registrationId || !partnerType) return;
+    setDocumentChecklistError('');
     apiService.getDocumentChecklist(registrationId)
       .then((response) => {
         if (!Array.isArray(response.data)) return;
+        setDocumentChecklistError('');
         setDocuments((current) => current.map((document) => {
           const item = response.data.find((entry: { type: string; uploaded?: boolean }) => entry.type === document.id);
           return item?.uploaded ? { ...document, status: 'uploaded' } : document;
         }));
       })
       .catch((loadError: any) => {
-        setError(loadError.response?.data?.message || 'Could not load the document checklist.');
+        setDocumentChecklistError(loadError.response?.data?.message || 'Could not load the document checklist.');
       });
   }, [registrationId, partnerType]);
 
@@ -406,6 +412,33 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       setError('Please correct the highlighted personal details.');
       return false;
     }
+    const dateOfBirth = normalizeDateOfBirth(personal.dateOfBirth);
+    let encodedPhoto = photoBase64;
+    let mimeType = photoMimeType;
+    if (personal.profilePhoto && !encodedPhoto) {
+      encodedPhoto = await readFileAsBase64(personal.profilePhoto);
+      mimeType = personal.profilePhoto.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    }
+    const savedPersonal = {
+      ...personal,
+      fullName: personal.fullName.trim(),
+      dateOfBirth,
+      address: personal.address.trim(),
+      emergencyContactName: personal.emergencyContactName?.trim(),
+      emergencyContact: normalizeIndianMobileInput(personal.emergencyContact),
+    };
+    await apiService.savePersonalDetails(registrationId, {
+      ...savedPersonal,
+      ...(encodedPhoto ? { profilePhotoBase64: `data:${mimeType};base64,${encodedPhoto}` } : {}),
+    });
+    await saveDraft({
+      registrationId,
+      mobile,
+      email,
+      partnerRole: partnerType || partnerRole,
+      currentStep: SECTION_STEP.personal + 1,
+      personalDetails: savedPersonal,
+    });
     return true;
   };
 
@@ -416,6 +449,21 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       setError('Please correct the highlighted professional details.');
       return false;
     }
+    const savedProfessional = {
+      partnerType,
+      experience,
+      qualification,
+      categories: categories.filter((category) => CATEGORIES_BY_ROLE[partnerType as UserRole].options.includes(category)),
+    };
+    await apiService.saveProfessionalDetails(registrationId, savedProfessional);
+    await saveDraft({
+      registrationId,
+      mobile,
+      email,
+      partnerRole: partnerType || partnerRole,
+      currentStep: SECTION_STEP.professional + 1,
+      professionalDetails: savedProfessional,
+    });
     return true;
   };
 
@@ -483,6 +531,16 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       setError('Please complete the highlighted documents and payout details.');
       return false;
     }
+    await apiService.saveBankDetails(registrationId, bankDetails);
+    await saveDraft({
+      registrationId,
+      mobile,
+      email,
+      partnerRole: partnerType || partnerRole,
+      currentStep: SECTION_STEP.documents + 1,
+      bankDetails,
+      documents,
+    });
     return true;
   };
 
@@ -493,6 +551,16 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       setError('Please select at least one service area.');
       return false;
     }
+    await apiService.saveServiceArea(registrationId, serviceAreas, travelRadiusKm);
+    await saveDraft({
+      registrationId,
+      mobile,
+      email,
+      partnerRole: partnerType || partnerRole,
+      currentStep: SECTION_STEP.serviceArea + 1,
+      serviceArea: serviceAreas.join(', '),
+      travelRadiusKm,
+    });
     return true;
   };
 
@@ -851,6 +919,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           ) : (
             <>
               <Text style={styles.helper}>Upload the required documents for your role. PDF and image files are supported.</Text>
+              {documentChecklistError ? <ErrorMessage message={documentChecklistError} /> : null}
               {roleDocuments.map((item) => {
                 const document = documents.find((entry) => entry.id === item.id);
                 const status = document?.status || 'pending';

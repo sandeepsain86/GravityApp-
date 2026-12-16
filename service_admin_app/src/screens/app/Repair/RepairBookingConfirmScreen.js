@@ -21,6 +21,11 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { uploadPendingAttachments } from '../../../flows/uploadAttachments';
+import {
+  isValidPriorityOffer,
+  minimumPriorityOffer,
+  normalizeRepairUrgency,
+} from '../../../flows/priorityOffer';
 import { REPAIR_STEPS, REPAIR_WORKSHOP_ADDRESS } from './repairFlow';
 
 export function RepairBookingConfirmScreen() {
@@ -36,6 +41,12 @@ export function RepairBookingConfirmScreen() {
   const siteAddress = site && (site.fullAddress || [site.address, site.city, site.state].filter(Boolean).join(', '));
   const companyName = company && (company.companyName || company.name);
   const gstNumber = company && (company.gstNumber || company.gst);
+  const urgency = normalizeRepairUrgency(draft.repairUrgency || (
+    draft.priority === 'urgent' ? 'urgent' : 'standard'
+  ));
+  const priorityOffer = isValidPriorityOffer(urgency, draft.priorityOffer)
+    ? draft.priorityOffer
+    : minimumPriorityOffer(urgency);
 
   async function confirmBooking() {
     setError('');
@@ -119,6 +130,9 @@ export function RepairBookingConfirmScreen() {
       gst: company && (company.gstNumber || company.gst) || '',
       preferredDate: draft.preferredDate || '',
       preferredTime: draft.preferredTime || '',
+      repairUrgency: urgency,
+      priorityOffer,
+      requestedWithinHours: urgency === 'urgent' ? Number(draft.requestedWithinHours || 2) : null,
       recommendedRepairFlow: Boolean(draft.recommendedRepairFlow),
     };
     clear();
@@ -154,11 +168,18 @@ export function RepairBookingConfirmScreen() {
           { label: 'Pickup / drop-off address', value: siteAddress || REPAIR_WORKSHOP_ADDRESS },
           { label: 'Service scope', value: draft.repairScopeLabel },
           { label: 'Logistics', value: draft.repairLogisticsLabel || 'Full Service' },
-          ...(draft.priority === 'urgent'
-            ? [{ label: 'Urgency', value: draft.repairUrgency === 'emergency' ? 'Emergency — immediate' : 'Urgent — ASAP' }]
+          ...(urgency !== 'standard'
+            ? [
+              { label: 'Urgency', value: urgency === 'critical' ? 'Critical' : 'Urgent' },
+              ...(urgency === 'urgent'
+                ? [{ label: 'Requested within', value: `${Number(draft.requestedWithinHours || 2)} hours` }]
+                : []),
+              { label: 'Priority offer', value: `₹${priorityOffer}` },
+            ]
             : [
               { label: 'Preferred date', value: draft.preferredDate || 'No date selected' },
               { label: 'Preferred time', value: draft.preferredTime || 'No time selected' },
+              { label: 'Priority offer', value: '₹0 — no extra charge' },
             ]),
           { label: 'Company', value: companyName },
           { label: 'GSTIN', value: gstNumber },

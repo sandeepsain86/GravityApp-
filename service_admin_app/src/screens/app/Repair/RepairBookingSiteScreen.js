@@ -7,6 +7,7 @@ import { Button } from '../../../components/Button';
 import { DatePickerField } from '../../../components/DatePickerField';
 import { EmptyState } from '../../../components/EmptyState';
 import { FlowScreen } from '../../../components/FlowScreen';
+import { PriorityOfferSlider } from '../../../components/PriorityOfferSlider';
 import { SkeletonStack } from '../../../components/Skeleton';
 import { Card } from '../../../components/ui/Card';
 import { useAuth } from '../../../hooks/useAuth';
@@ -14,14 +15,20 @@ import { useFlowDraft } from '../../../flows/FlowDraft';
 import { useCompanySites } from '../../../flows/useCompanySites';
 import { useTheme } from '../../../theme/ThemeContext';
 import { siteLabel } from '../../../flows/customerFlow';
+import {
+  isValidPriorityOffer,
+  minimumPriorityOffer,
+  normalizeRepairUrgency,
+} from '../../../flows/priorityOffer';
 import { REPAIR_STEPS } from './repairFlow';
 import { useFormNavigationField } from '../../../components/forms/FormNavigation';
 
 const TIMES = ['9:00 AM', '11:00 AM', '1:00 PM', '3:00 PM', '5:00 PM'];
+const URGENT_HOURS = [2, 5];
 const URGENCY_OPTIONS = [
-  { value: 'normal', label: 'Medium', detail: 'Standard repair queue' },
-  { value: 'urgent', label: 'Urgent', detail: 'As soon as possible' },
-  { value: 'emergency', label: 'Emergency', detail: 'Immediate help needed' },
+  { value: 'standard', label: 'Standard', detail: 'Choose a preferred date and time' },
+  { value: 'urgent', label: 'Urgent', detail: 'Request service within 2 or 5 hours' },
+  { value: 'critical', label: 'Critical', detail: 'Priority request; no date or time needed' },
 ];
 
 export function RepairBookingSiteScreen() {
@@ -34,10 +41,13 @@ export function RepairBookingSiteScreen() {
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const siteFieldRef = useRef(null);
   const firstSiteRef = useRef(null);
-  const immediatePriority = draft.priority === 'urgent'
-    || draft.repairUrgency === 'urgent'
-    || draft.repairUrgency === 'emergency';
-  const selectedUrgency = draft.repairUrgency || (immediatePriority ? 'urgent' : 'normal');
+  const selectedUrgency = normalizeRepairUrgency(draft.repairUrgency || (
+    draft.priority === 'urgent' ? 'urgent' : 'standard'
+  ));
+  const minimumOffer = minimumPriorityOffer(selectedUrgency);
+  const priorityOffer = isValidPriorityOffer(selectedUrgency, draft.priorityOffer)
+    ? draft.priorityOffer
+    : minimumOffer;
   const focusSiteField = useCallback(() => {
     const target = firstSiteRef.current && findNodeHandle(firstSiteRef.current);
     if (target != null) AccessibilityInfo.setAccessibilityFocus(target);
@@ -79,25 +89,22 @@ export function RepairBookingSiteScreen() {
       setSiteError('The selected site must match the registered device site.');
       return;
     }
+    if (selectedUrgency === 'urgent' && !URGENT_HOURS.includes(Number(draft.requestedWithinHours || 2))) {
+      setSiteError('Choose whether service is needed within 2 or 5 hours.');
+      return;
+    }
     setSiteError('');
     navigation.navigate('RepairBookingConfirm');
   }
 
   function selectUrgency(value) {
-    if (value === 'normal') {
-      patch({
-        repairUrgency: 'normal',
-        priority: 'normal',
-        preferredDate: '',
-        preferredTime: '',
-      });
-      return;
-    }
     patch({
       repairUrgency: value,
-      priority: 'urgent',
+      priority: value === 'standard' ? 'normal' : 'urgent',
+      priorityOffer: minimumPriorityOffer(value),
+      requestedWithinHours: value === 'urgent' ? 2 : '',
       preferredDate: '',
-      preferredTime: value === 'emergency' ? 'Emergency' : 'Urgent',
+      preferredTime: '',
     });
   }
 
@@ -195,7 +202,7 @@ export function RepairBookingSiteScreen() {
       </Card>
       <View style={[styles.divider, { backgroundColor: colors.border }]} />
       <Text style={type.heading}>Urgency</Text>
-      <View style={styles.urgencyGrid}>
+      <View style={styles.urgencyGrid} accessibilityRole="radiogroup" accessibilityLabel="Service priority">
         {URGENCY_OPTIONS.map((option) => {
           const selected = selectedUrgency === option.value;
           return (
@@ -208,18 +215,14 @@ export function RepairBookingSiteScreen() {
               style={[
                 styles.urgency,
                 {
-                  borderColor: selected
-                    ? (option.value === 'emergency' ? colors.danger : colors.primary)
-                    : colors.border,
-                  backgroundColor: selected
-                    ? (option.value === 'emergency' ? colors.dangerSurface : colors.primaryLight)
-                    : colors.surface,
+                  borderColor: selected ? (option.value === 'critical' ? colors.danger : colors.primary) : colors.border,
+                  backgroundColor: selected ? (option.value === 'critical' ? colors.dangerSurface : colors.primaryLight) : colors.surface,
                   borderRadius: radius.md,
                 },
               ]}
             >
               <Text style={[type.heading, { color: selected
-                ? (option.value === 'emergency' ? colors.danger : colors.primary)
+                ? (option.value === 'critical' ? colors.danger : colors.primary)
                 : colors.text }]}>
                 {option.label}
               </Text>
@@ -228,7 +231,7 @@ export function RepairBookingSiteScreen() {
           );
         })}
       </View>
-      {selectedUrgency === 'normal' ? (
+      {selectedUrgency === 'standard' ? (
         <>
           <Text style={type.heading}>Date & Time</Text>
           <DatePickerField
@@ -264,17 +267,54 @@ export function RepairBookingSiteScreen() {
         </>
       ) : (
         <Card style={[styles.company, {
-          backgroundColor: selectedUrgency === 'emergency' ? colors.dangerSurface : colors.primaryLight,
-          borderColor: selectedUrgency === 'emergency' ? colors.danger : colors.primary,
+          backgroundColor: selectedUrgency === 'critical' ? colors.dangerSurface : colors.primaryLight,
+          borderColor: selectedUrgency === 'critical' ? colors.danger : colors.primary,
         }]}>
-          <Text style={[type.heading, { color: selectedUrgency === 'emergency' ? colors.danger : colors.primary }]}>
-            {selectedUrgency === 'emergency' ? 'Emergency request selected' : 'Urgent request selected'}
+          <Text style={[type.heading, { color: selectedUrgency === 'critical' ? colors.danger : colors.primary }]}>
+            {selectedUrgency === 'critical' ? 'Critical request selected' : 'Urgent request selected'}
           </Text>
-          <Text style={type.small}>
-            Date and time are not required. A specialist will be contacted as soon as possible.
-          </Text>
+          {selectedUrgency === 'urgent' ? (
+            <>
+              <Text style={type.small}>When do you need service?</Text>
+              <View style={styles.timeGrid}>
+                {URGENT_HOURS.map((hours) => {
+                  const selected = Number(draft.requestedWithinHours || 2) === hours;
+                  return (
+                    <Pressable
+                      key={hours}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`Within ${hours} hours`}
+                      onPress={() => patch({ requestedWithinHours: hours })}
+                      style={[
+                        styles.time,
+                        {
+                          borderColor: selected ? colors.primary : colors.border,
+                          backgroundColor: selected ? colors.primaryLight : colors.surface,
+                          borderRadius: radius.md,
+                        },
+                      ]}
+                    >
+                      <Text style={[type.small, { color: selected ? colors.primary : colors.text }]}>
+                        Within {hours}h
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : (
+            <Text style={type.small}>No date or time is needed for a Critical request.</Text>
+          )}
         </Card>
       )}
+      {selectedUrgency !== 'standard' ? (
+        <PriorityOfferSlider
+          priority={selectedUrgency}
+          value={priorityOffer}
+          onChange={(value) => patch({ priorityOffer: value })}
+        />
+      ) : null}
       {draft.siteId ? (
         <Text style={type.muted}>Selected: {siteLabel(sites, draft.siteId)}</Text>
       ) : null}
@@ -310,7 +350,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   urgency: {
-    width: '48%',
+    flex: 1,
+    minWidth: '30%',
     minHeight: 78,
     justifyContent: 'center',
     paddingHorizontal: 12,

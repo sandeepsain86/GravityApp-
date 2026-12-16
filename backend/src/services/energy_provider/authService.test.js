@@ -60,6 +60,7 @@ test('login continues to a pending application when no partner role is approved'
       attempts: 0,
       code: '482910',
     });
+
     OtpModel.consume = async () => {};
     UserModel.findByMobile = async () => user;
     UserModel.findRoleAccounts = async () => accounts;
@@ -92,6 +93,25 @@ test('login continues to a pending application when no partner role is approved'
   }
 });
 
+test('login OTP rejects an unregistered partner mobile number', async () => {
+  const originals = {
+    assertMobileNotCustomer: identityRoleGuard.assertMobileNotCustomer,
+    findByMobile: UserModel.findByMobile,
+  };
+  try {
+    identityRoleGuard.assertMobileNotCustomer = async () => {};
+    UserModel.findByMobile = async () => null;
+    await assert.rejects(
+      AuthService.requestOtp({ mobile: '9000000020', purpose: 'login' }),
+      (error) => error.status === 404
+        && error.message.includes('Please register first'),
+    );
+  } finally {
+    identityRoleGuard.assertMobileNotCustomer = originals.assertMobileNotCustomer;
+    UserModel.findByMobile = originals.findByMobile;
+  }
+});
+
 test('production demo partner OTPs are shown only for allowlisted test accounts', async () => {
   const originalConfig = {
     nodeEnv: config.NODE_ENV,
@@ -100,6 +120,7 @@ test('production demo partner OTPs are shown only for allowlisted test accounts'
   };
   const originalMethods = {
     assertMobileNotCustomer: identityRoleGuard.assertMobileNotCustomer,
+    findByMobile: UserModel.findByMobile,
     findLatestForMobile: OtpModel.findLatestForMobile,
     create: OtpModel.create,
   };
@@ -112,6 +133,7 @@ test('production demo partner OTPs are shown only for allowlisted test accounts'
     config.DEMO_MODE_ENABLED = true;
     config.DEMO_OTP_ALLOWLIST = ['9000000001'];
     identityRoleGuard.assertMobileNotCustomer = async () => {};
+    UserModel.findByMobile = async () => ({ id: 1, mobile: '9000000001' });
     OtpModel.findLatestForMobile = async () => null;
     OtpModel.create = async () => {
       otpRecordsCreated += 1;
@@ -143,6 +165,7 @@ test('production demo partner OTPs are shown only for allowlisted test accounts'
       findLatestForMobile: originalMethods.findLatestForMobile,
       create: originalMethods.create,
     });
+    UserModel.findByMobile = originalMethods.findByMobile;
     identityRoleGuard.assertMobileNotCustomer = originalMethods.assertMobileNotCustomer;
     global.fetch = originalFetch;
   }

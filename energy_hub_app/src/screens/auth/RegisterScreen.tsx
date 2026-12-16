@@ -13,6 +13,8 @@ import { EmailInput } from '../../components/EmailInput';
 import { OtpInput } from '../../components/OtpInput';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingOverlay } from '../../components/LoadingOverlay';
+import { AuthBackButton } from '../../components/AuthBackButton';
+import { useRegistration } from '../../providers/RegistrationProvider';
 
 const PARTNER_ROLES = [
   { value: 'service_partner', label: 'Service Partner', description: 'On-site installation, maintenance and delivery work', icon: 'construct-outline', tint: '#155EEF', soft: '#EAF1FF' },
@@ -43,6 +45,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
   const [devOtp, setDevOtp] = useState('');
 
   const { login } = useAuth();
+  const { draft, saveDraft } = useRegistration();
 
   const handleRegisterStart = async () => {
     const normalizedMobile = normalizeIndianMobileInput(mobile);
@@ -60,7 +63,15 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
     try {
       const response = await apiService.registerStart(normalizedMobile, email, selectedRole);
       if (response.success && response.data) {
-        setRegistrationId(String(response.data.id));
+        const nextRegistrationId = String(response.data.id);
+        await saveDraft({
+          registrationId: nextRegistrationId,
+          mobile: normalizedMobile,
+          email,
+          partnerRole: selectedRole,
+          currentStep: 1,
+        });
+        setRegistrationId(nextRegistrationId);
         setDevOtp(response.data.devOtp ? String(response.data.devOtp) : '');
         setStep('otp');
       } else {
@@ -106,6 +117,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
               mobile,
               email: user.email || email,
               partnerRole: selectedRole,
+              resumeFromProfile: true,
             },
           }
         : user.role !== 'admin' && user.status !== 'approved'
@@ -117,6 +129,16 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
               },
             }
           : { name: user.role === 'admin' ? 'AdminSchedule' as const : 'Home' as const };
+
+      if (requiresRegistration) {
+        await saveDraft({
+          registrationId: String(resolvedRegistrationId),
+          mobile,
+          email: user.email || email,
+          partnerRole: selectedRole,
+          currentStep: draft?.currentStep || 1,
+        });
+      }
 
       await login(token, {
         id: user.id,
@@ -255,6 +277,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <AuthBackButton navigation={navigation} />
       <LoadingOverlay visible={loading} text="Processing..." />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView style={styles.scrollContent} contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

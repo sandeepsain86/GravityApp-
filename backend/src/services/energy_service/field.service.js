@@ -328,7 +328,7 @@ async function createJob(user, input, req, options = {}) {
       notes: input.notes,
     }, client);
     let signal = null;
-    if (priority === 'emergency') {
+    if (priority === 'emergency' || options.includeSignal) {
       signal = await fieldModel.insertSignal({
         companyId,
         siteId: input.siteId,
@@ -336,7 +336,7 @@ async function createJob(user, input, req, options = {}) {
         kind: 'emergency',
         title: input.title,
         detail: input.notes || 'Emergency visit requested.',
-        etaMinutes: emergencyMinutes,
+        etaMinutes: priority === 'emergency' ? emergencyMinutes : null,
         actorName: user.name || '',
       }, client);
     }
@@ -477,13 +477,23 @@ async function createSignal(user, input, req) {
     });
   }
   if (input.kind === 'emergency') {
+    const priorityDetails = [
+      input.priorityLevel ? `Priority: ${input.priorityLevel}` : '',
+      input.priorityOffer !== undefined ? `Priority offer: INR ${input.priorityOffer}` : '',
+      input.requestedWithinHours ? `Requested within: ${input.requestedWithinHours} hours` : '',
+      input.preferredDate ? `Preferred date: ${input.preferredDate}` : '',
+      input.preferredTime ? `Preferred time: ${input.preferredTime}` : '',
+    ].filter(Boolean);
+    const metadata = priorityDetails.join('\n');
+    const detailsLimit = Math.max(0, 499 - metadata.length);
+    const notes = [metadata, input.detail.slice(0, detailsLimit)].filter(Boolean).join('\n');
     const created = await createJob(user, {
       title: input.title,
-      notes: input.detail,
+      notes,
       siteId: input.siteId,
       category: 'job',
-      priority: 'emergency',
-      slaMinutes: input.etaMinutes,
+      priority: input.priorityLevel === 'standard' ? 'scheduled' : 'emergency',
+      slaMinutes: input.etaMinutes || (input.requestedWithinHours && input.requestedWithinHours * 60),
       attachmentIds: input.attachmentIds,
     }, req, { includeSignal: true });
     return { signal: created.signal, job: created.job };

@@ -1,3 +1,9 @@
+import {
+  isValidPriorityOffer,
+  minimumPriorityOffer,
+  normalizeRepairUrgency,
+} from './priorityOffer';
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -470,8 +476,13 @@ export function validateRepairIssue(values) {
 
 export function buildRepair(values) {
   const frequency = REPAIR_FAULT_FREQUENCIES.find((item) => item.value === values.faultFrequency);
-  const immediate = values.priority === 'urgent' || values.repairUrgency === 'urgent'
-    || values.repairUrgency === 'emergency';
+  const urgency = normalizeRepairUrgency(values.repairUrgency || (
+    values.priority === 'urgent' ? 'urgent' : 'standard'
+  ));
+  const immediate = urgency === 'critical' || urgency === 'urgent';
+  const priorityOffer = isValidPriorityOffer(urgency, values.priorityOffer)
+    ? values.priorityOffer
+    : minimumPriorityOffer(urgency);
   const faultDetails = [
     trimmed(values.faultInformation || values.faultDescription),
     values.faultErrorCode ? `Fault code: ${trimmed(values.faultErrorCode)}` : '',
@@ -489,11 +500,11 @@ export function buildRepair(values) {
     values.repairRecommendationScopeLabel
       ? `Recommended option: ${values.repairRecommendationScopeLabel}${values.repairRecommendationCost ? ` (${trimmed(values.repairRecommendationCost)})` : ''}`
       : '',
-    values.repairUrgency ? `Urgency: ${values.repairUrgency === 'emergency'
-      ? 'Emergency'
-      : values.repairUrgency === 'urgent'
-        ? 'Urgent'
-        : 'Medium / Standard'}` : '',
+    `Urgency: ${urgency === 'critical' ? 'Critical' : urgency === 'urgent' ? 'Urgent' : 'Standard'}`,
+    `Priority offer: INR ${priorityOffer}`,
+    urgency === 'urgent' && values.requestedWithinHours
+      ? `Requested within: ${trimmed(values.requestedWithinHours)} hours`
+      : '',
     !immediate && values.preferredDate ? `Preferred date: ${trimmed(values.preferredDate)}` : '',
     !immediate && values.preferredTime ? `Preferred time: ${trimmed(values.preferredTime)}` : '',
   ].filter(Boolean).join('\n').slice(0, 2000);

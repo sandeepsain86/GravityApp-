@@ -66,20 +66,7 @@ export function RegisterScreen() {
       });
     } catch (err) {
       if (err && err.code === 'ACCOUNT_EXISTS') {
-        try {
-          const result = await sendOtp({ ...parsed, purpose: 'login' });
-          navigation.navigate('OTPVerification', {
-            ...parsed,
-            purpose: 'login',
-            newCompanyRegistration: true,
-            expiresIn: result.expiresIn || 300,
-            cooldownSeconds: result.cooldownSeconds || 30,
-            ...(result.devOtp ? { devOtp: result.devOtp } : {}),
-          });
-          return;
-        } catch (loginErr) {
-          setError(getErrorMessage(loginErr));
-        }
+        setError('This account is already registered. Go to Sign In instead.');
       } else {
         setError(getErrorMessage(err));
       }
@@ -90,7 +77,7 @@ export function RegisterScreen() {
 
   return (
     <Screen
-      header={<AppBar title="Create account" />}
+      header={<AppBar title="Create account" onBack={() => navigation.goBack()} />}
       footer={(
         <Button title="Send OTP ›" loadingLabel="Sending..." onPress={onSubmit} loading={loading} />
       )}

@@ -11,6 +11,7 @@ import { ProfileAvatarButton } from '../../components/AppHeader';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { captureJobLocation, watchPartnerAvailabilityLocation } from '../../services/jobLocation';
+import { AvailabilityPopup } from './AvailabilityPopup';
 
 interface RoleBasedDashboardProps {
   navigation: any;
@@ -30,6 +31,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [roleAccounts, setRoleAccounts] = useState<Array<{ role: string; status: string; userId: number }>>([]);
   const [switchingRole, setSwitchingRole] = useState('');
   const [recommendedJobs, setRecommendedJobs] = useState<any[]>([]);
+  const [availabilityPopupCount, setAvailabilityPopupCount] = useState<number | null>(null);
 
   const loadDashboard = async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -189,6 +191,20 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     };
   }, [isOnline, profile.isBusy, role]);
 
+  useEffect(() => {
+    if (role !== 'service_partner' || !isOnline || profile.isBusy) return undefined;
+    const refreshOpenJobs = async () => {
+      try {
+        const response = await apiService.listOpenJobs();
+        setRecommendedJobs((response.data || []).filter((job: any) => job.status === 'open'));
+      } catch (pollError: any) {
+        setError(pollError.response?.data?.message || 'Could not refresh available jobs.');
+      }
+    };
+    const timer = setInterval(() => { void refreshOpenJobs(); }, 5000);
+    return () => clearInterval(timer);
+  }, [isOnline, profile.isBusy, role]);
+
   const toggleAvailability = async () => {
     if (previewRole && previewRole !== user?.role) {
       setError('Availability cannot be changed while previewing another role.');
@@ -213,7 +229,21 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         profile: { ...current?.profile, ...response.data },
       }));
       if (!isOnline && location?.status === 'granted') {
-        await apiService.updatePartnerMatchingLocation(location.location);
+        try {
+          await apiService.updatePartnerMatchingLocation(location.location);
+        } catch (_locationError) {
+          setError('You are online, but your matching location could not be updated.');
+        }
+      }
+      if (!isOnline && role === 'service_partner') {
+        try {
+          const jobs = await apiService.listOpenJobs();
+          const openJobs = (jobs.data || []).filter((job: any) => job.status === 'open');
+          setRecommendedJobs(openJobs);
+          setAvailabilityPopupCount(openJobs.length);
+        } catch (_jobsError) {
+          setError('You are online, but the available jobs count could not be loaded.');
+        }
       }
     } catch (statusError: any) {
       setError(statusError.response?.data?.message || 'Could not update availability.');
@@ -291,6 +321,16 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      {availabilityPopupCount !== null ? (
+        <AvailabilityPopup
+          count={availabilityPopupCount}
+          onDismiss={() => setAvailabilityPopupCount(null)}
+          onViewJobs={() => {
+            setAvailabilityPopupCount(null);
+            navigation.navigate('Jobs', { mode: 'open' });
+          }}
+        />
+      ) : null}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}

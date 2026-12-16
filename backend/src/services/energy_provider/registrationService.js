@@ -84,11 +84,19 @@ const RegistrationService = {
     }
 
     const roleApplications = role ? await RegistrationModel.findByMobile(mobile) : [];
-    const existingRoleApplication = roleApplications.find(
-      (item) => item.partner_role === role && ['draft', 'needs_information'].includes(item.status)
+    const submittedRoleApplication = roleApplications.find(
+      (item) => item.partner_role === role
+        && !['draft', 'needs_information'].includes(item.status)
     );
-    if (existingRoleApplication && existingRoleApplication.status !== 'draft'
-      && existingRoleApplication.status !== 'needs_information') {
+    if (submittedRoleApplication) {
+      throw ApiError.conflict('This partner role is already registered for this mobile number. Please log in instead.');
+    }
+    const existingRoleApplication = roleApplications.find(
+      (item) => item.partner_role === role
+        && ['draft', 'needs_information'].includes(item.status)
+    );
+    const existingRoleAccount = roleAccounts.find((account) => account.role === role);
+    if (existingRoleAccount && existingRoleAccount.status === 'approved') {
       throw ApiError.conflict('This partner role is already registered for this mobile number. Please log in instead.');
     }
 
@@ -99,7 +107,6 @@ const RegistrationService = {
     }
 
     if (!application) {
-      const existingRoleAccount = roleAccounts.find((account) => account.role === role);
       const userId = existingUser?.role && role && !existingRoleAccount
         ? await UserModel.nextAccountId()
         : existingUser?.id || null;

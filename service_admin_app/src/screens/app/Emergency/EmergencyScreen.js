@@ -8,6 +8,8 @@ import { dialPhone, supportPhoneFromEnv } from '../../../constants/supportContac
 import { AppBar } from '../../../components/AppBar';
 import { Banner } from '../../../components/Banner';
 import { Button } from '../../../components/Button';
+import { DatePickerField } from '../../../components/DatePickerField';
+import { PriorityOfferSlider } from '../../../components/PriorityOfferSlider';
 import { Screen } from '../../../components/Screen';
 import { TextField } from '../../../components/TextField';
 import { Glyph } from '../../../components/Glyph';
@@ -20,9 +22,17 @@ import { useTheme } from '../../../theme/ThemeContext';
 import { toneInk } from '../../../theme/tokens';
 import { getErrorMessage } from '../../../utils/errors';
 import { pickAttachmentPhotos } from '../../../utils/pickAttachments';
+import { minimumPriorityOffer } from '../../../flows/priorityOffer';
 import { useFormNavigationField } from '../../../components/forms/FormNavigation';
 
 const EMERGENCY_PHONE = supportPhoneFromEnv();
+const URGENT_HOURS = [2, 5];
+const STANDARD_TIMES = ['9:00 AM', '11:00 AM', '1:00 PM', '3:00 PM', '5:00 PM'];
+const PRIORITY_LABELS = {
+  critical: 'Critical',
+  urgent: 'Urgent',
+  standard: 'Standard',
+};
 
 export function EmergencyScreen() {
   const navigation = useNavigation();
@@ -39,6 +49,10 @@ export function EmergencyScreen() {
   const [otherProblem, setOtherProblem] = useState('');
   const [slaChoice, setSla] = useState('');
   const sla = slaChoice || (slaOptions[0] && slaOptions[0].code) || '';
+  const [priorityOffer, setPriorityOffer] = useState(200);
+  const [requestedWithinHours, setRequestedWithinHours] = useState(2);
+  const [preferredDate, setPreferredDate] = useState('');
+  const [preferredTime, setPreferredTime] = useState('');
   const isCustomProblem = Boolean(customProblem && problem === customProblem.label);
   const [detail, setDetail] = useState('');
   const [photos, setPhotos] = useState([]);
@@ -59,6 +73,16 @@ export function EmergencyScreen() {
     if (target != null) AccessibilityInfo.setAccessibilityFocus(target);
   }, []);
   const slaField = useFormNavigationField(focusSlaField, slaOptions.length > 0, slaFieldRef);
+
+  function selectPriority(value) {
+    setSla(value);
+    setPriorityOffer(minimumPriorityOffer(value));
+    setRequestedWithinHours(value === 'urgent' ? 2 : null);
+    if (value !== 'standard') {
+      setPreferredDate('');
+      setPreferredTime('');
+    }
+  }
 
   useFocusEffect(useCallback(() => {
     reloadSites();
@@ -107,7 +131,11 @@ export function EmergencyScreen() {
     }
     const selectedSla = slaOptions.find((option) => option.code === sla);
     if (!selectedSla) {
-      setError('Choose a response SLA.');
+      setError('Choose a service priority.');
+      return;
+    }
+    if (sla === 'urgent' && !URGENT_HOURS.includes(requestedWithinHours)) {
+      setError('Choose whether service is needed within 2 or 5 hours.');
       return;
     }
     setBusy(true);
@@ -117,7 +145,6 @@ export function EmergencyScreen() {
     const title = problemTitle || 'Emergency visit';
     const body = [
       exact.trim() ? `Location: ${exact.trim()}` : '',
-      `SLA: ${selectedSla.label}`,
       detail.trim(),
     ].filter(Boolean).join(' · ');
     try {
@@ -152,7 +179,21 @@ export function EmergencyScreen() {
         detail: body || title,
         siteId: site.id,
         attachmentIds,
-        etaMinutes: selectedSla.meta && selectedSla.meta.minutes,
+        priorityLevel: sla,
+        priorityOffer: sla === 'standard' ? 0 : priorityOffer,
+        ...(sla === 'urgent' ? { requestedWithinHours } : {}),
+        ...(sla === 'standard' ? {
+          ...(preferredDate ? { preferredDate } : {}),
+          ...(preferredTime ? { preferredTime } : {}),
+        } : {}),
+        ...((sla === 'critical' ? selectedSla.meta && selectedSla.meta.minutes
+          : sla === 'urgent' ? requestedWithinHours * 60 : null)
+          ? {
+            etaMinutes: sla === 'critical'
+              ? selectedSla.meta.minutes
+              : requestedWithinHours * 60,
+          }
+          : {}),
       });
       const signalId = result && result.signal && result.signal.id || '';
       const requestId = result && result.job && result.job.code || signalId;
@@ -164,8 +205,17 @@ export function EmergencyScreen() {
         signalId,
         jobId: result && result.job && result.job.id,
         job: result && result.job,
-        responseSla: `${selectedSla.summary} — ${selectedSla.label}`,
-        slaMinutes: selectedSla.meta && selectedSla.meta.minutes,
+        responseSla: sla === 'urgent'
+          ? `Within ${requestedWithinHours} hours`
+          : sla === 'critical'
+            ? `${selectedSla.meta && selectedSla.meta.minutes || 30} minute response target`
+            : 'Scheduled service',
+        priorityLevel: sla,
+        priorityOffer: sla === 'standard' ? 0 : priorityOffer,
+        requestedWithinHours: sla === 'urgent' ? requestedWithinHours : null,
+        preferredDate: sla === 'standard' ? preferredDate : '',
+        preferredTime: sla === 'standard' ? preferredTime : '',
+        slaMinutes: sla === 'critical' ? selectedSla.meta && selectedSla.meta.minutes : null,
         location: [exact.trim(), site.siteName, site.city].filter(Boolean).join(' — '),
         issue: title,
       });
@@ -188,14 +238,9 @@ export function EmergencyScreen() {
     >
       <View style={[styles.alert, { backgroundColor: colors.dangerSurface, borderRadius: radius.card }]}>
         <Text style={[type.heading, { color: colors.danger }]}>Production downtime = direct loss</Text>
-        {slaOptions.length ? (
-          <Text style={[type.small, { color: colors.danger }]}>
-            {slaOptions
-              .filter((option) => option.label.includes('+'))
-              .map((option, index) => `${option.summary}${index === 0 ? ' guaranteed' : ''} (${option.label.split(' +')[0]})`)
-              .join(' • ')}
-          </Text>
-        ) : null}
+        <Text style={[type.small, { color: colors.danger }]}>
+          Choose a response priority. Any priority offer is recorded with your request.
+        </Text>
       </View>
       <View style={[styles.directCall, { backgroundColor: colors.dangerSurface, borderColor: colors.danger, borderRadius: radius.card }]}>
         <View style={styles.directCallCopy}>
@@ -295,13 +340,19 @@ export function EmergencyScreen() {
         ref={slaFieldRef}
         collapsable={false}
         accessibilityRole="radiogroup"
-        accessibilityLabel="Response SLA"
+        accessibilityLabel="Service priority"
       >
-        <Text style={type.label}>Response SLA</Text>
+        <Text style={type.label}>Service priority</Text>
         <View style={styles.slaRow}>
           {slaOptions.map((option, index) => {
             const selected = sla === option.code;
             const ink = toneInk(colors, option.tone);
+            const label = PRIORITY_LABELS[option.code] || option.summary || option.label;
+            const detailLabel = option.code === 'critical'
+              ? 'No date or time'
+              : option.code === 'urgent'
+                ? 'Within 2h or 5h'
+                : 'Choose date and time';
             return (
               <Pressable
                 key={option.code}
@@ -309,7 +360,7 @@ export function EmergencyScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
                 onPress={() => {
-                  setSla(option.code);
+                  selectPriority(option.code);
                   slaField.advance();
                 }}
                 style={[
@@ -322,13 +373,94 @@ export function EmergencyScreen() {
                   },
                 ]}
               >
-                <Text style={[type.heading, { color: ink.fg }]}>{option.summary}</Text>
-                <Text style={[type.small, { color: ink.fg }]}>{option.label}</Text>
+                <Text style={[type.heading, { color: ink.fg }]}>{label}</Text>
+                <Text style={[type.small, { color: ink.fg }]}>{detailLabel}</Text>
               </Pressable>
             );
           })}
         </View>
       </View>
+      {sla === 'urgent' ? (
+        <View style={styles.timing}>
+          <Text style={type.label}>When do you need service?</Text>
+          <View style={styles.timeRow} accessibilityRole="radiogroup" accessibilityLabel="Urgent response time">
+            {URGENT_HOURS.map((hours) => {
+              const selected = requestedWithinHours === hours;
+              return (
+                <Pressable
+                  key={hours}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => setRequestedWithinHours(hours)}
+                  style={[
+                    styles.timeChoice,
+                    {
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected ? colors.primaryLight : colors.surface,
+                      borderRadius: radius.md,
+                    },
+                  ]}
+                >
+                  <Text style={[type.small, { color: selected ? colors.primary : colors.text }]}>
+                    Within {hours}h
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+      {sla === 'critical' ? (
+        <View style={[styles.priorityNote, { backgroundColor: colors.dangerSurface, borderRadius: radius.md }]}>
+          <Text style={[type.small, { color: colors.danger }]}>
+            Critical requests do not ask for a date or time.
+          </Text>
+        </View>
+      ) : null}
+      {sla === 'standard' ? (
+        <View style={styles.timing}>
+          <Text style={type.heading}>Date & Time</Text>
+          <DatePickerField
+            label="Preferred Date"
+            value={preferredDate}
+            onChange={setPreferredDate}
+            hint="Optional"
+          />
+          <Text style={type.label}>Preferred Time</Text>
+          <View style={styles.timeRow} accessibilityRole="radiogroup" accessibilityLabel="Preferred time">
+            {STANDARD_TIMES.map((time) => {
+              const selected = preferredTime === time;
+              return (
+                <Pressable
+                  key={time}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => setPreferredTime(time)}
+                  style={[
+                    styles.timeChoice,
+                    {
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected ? colors.primaryLight : colors.surface,
+                      borderRadius: radius.md,
+                    },
+                  ]}
+                >
+                  <Text style={[type.small, { color: selected ? colors.primary : colors.text }]}>
+                    {time}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+      {sla === 'critical' || sla === 'urgent' ? (
+        <PriorityOfferSlider
+          priority={sla}
+          value={priorityOffer}
+          onChange={setPriorityOffer}
+        />
+      ) : null}
       {!catalog.loading && catalog.error && !slaOptions.length ? (
         <Banner message={catalog.error} tone="warning" />
       ) : null}
@@ -447,6 +579,26 @@ const styles = StyleSheet.create({
   },
   slaSelected: {
     borderWidth: 2,
+  },
+  timing: {
+    gap: 8,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  timeChoice: {
+    flex: 1,
+    minWidth: '30%',
+    minHeight: 44,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  priorityNote: {
+    padding: 12,
   },
   photoCard: {
     gap: 12,

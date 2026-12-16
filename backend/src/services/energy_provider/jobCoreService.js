@@ -191,7 +191,8 @@ const JobService = {
 
   /** Service requests are open to every eligible partner; the first accept wins. */
   async listOpenJobs(user) {
-    const eligibleJobs = await this.listEligibleOpenJobs(user);
+    const eligibleJobs = (await this.listEligibleOpenJobs(user))
+      .filter((job) => job.status === 'open');
     if (user.role !== 'service_partner') return eligibleJobs;
 
     const filtered = [];

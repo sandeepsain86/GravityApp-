@@ -171,7 +171,7 @@ describe('project consultation selection', () => {
       expect(ticket.additionalRequirements).toContain('Preferred time: 9:00 AM');
     });
 
-    test('urgent and emergency repairs do not persist date or time scheduling', () => {
+    test('critical repairs do not persist date or time scheduling', () => {
       const urgent = buildRepair({
         siteId: 'site-1',
         deviceId: 'device-1',
@@ -187,7 +187,32 @@ describe('project consultation selection', () => {
       });
 
       expect(urgent.priority).toBe('urgent');
-      expect(urgent.additionalRequirements).toContain('Urgency: Emergency');
+      expect(urgent.additionalRequirements).toContain('Urgency: Critical');
+      expect(urgent.additionalRequirements).toContain('Priority offer: INR 200');
+      expect(urgent.additionalRequirements).not.toContain('Preferred date');
+      expect(urgent.additionalRequirements).not.toContain('Preferred time');
+    });
+
+    test('urgent repairs preserve the selected offer and requested service window', () => {
+      const urgent = buildRepair({
+        siteId: 'site-1',
+        deviceId: 'device-1',
+        repairScope: 'workshop',
+        serviceType: 'component_repair',
+        priority: 'urgent',
+        repairUrgency: 'urgent',
+        priorityOffer: 180,
+        requestedWithinHours: 5,
+        preferredDate: '2026-10-20',
+        preferredTime: '9:00 AM',
+        issueDescription: 'Production line stopped.',
+        symptoms: 'Device has no output',
+        faultInformation: 'Electrical fault.',
+      });
+
+      expect(urgent.additionalRequirements).toContain('Urgency: Urgent');
+      expect(urgent.additionalRequirements).toContain('Priority offer: INR 180');
+      expect(urgent.additionalRequirements).toContain('Requested within: 5 hours');
       expect(urgent.additionalRequirements).not.toContain('Preferred date');
       expect(urgent.additionalRequirements).not.toContain('Preferred time');
     });

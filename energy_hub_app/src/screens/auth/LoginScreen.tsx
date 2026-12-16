@@ -12,6 +12,7 @@ import { isValidIndianMobile, normalizeIndianMobileInput, PhoneNumberInput } fro
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingOverlay } from '../../components/LoadingOverlay';
 import { DEMO_MODE_ENABLED } from '../../config/demoBuild';
+import { AuthBackButton } from '../../components/AuthBackButton';
 
 interface LoginScreenProps {
   navigation: any;
@@ -77,9 +78,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
       backgroundColor: theme.colors.mainCard,
       borderRadius: 24,
       padding: theme.spacing.xl,
-      marginHorizontal: theme.spacing.md,
       marginTop: -18,
-      width: 'auto',
+      width: '92%',
       maxWidth: 560,
       alignSelf: 'center',
       ...theme.elevation.card,
@@ -156,7 +156,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
     },
     trustRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 18 },
     trustText: { color: theme.colors.secondaryText, fontSize: 12, fontWeight: '600' as const },
-    registerCard: { backgroundColor: '#EAF1FF', borderRadius: 18, padding: 16, marginHorizontal: 20, marginTop: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'auto', maxWidth: 560, alignSelf: 'center' },
+    registerCard: { backgroundColor: '#EAF1FF', borderRadius: 18, padding: 16, marginTop: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '92%', maxWidth: 560, alignSelf: 'center' },
     registerCopy: { flex: 1, paddingRight: 12 },
     registerTitle: { color: theme.colors.mainText, fontSize: 14, fontWeight: '700' as const },
     registerSubtitle: { color: theme.colors.secondaryText, fontSize: 12, marginTop: 4 },
@@ -165,10 +165,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <AuthBackButton navigation={navigation} />
       <LoadingOverlay visible={loading} text="Sending OTP..." />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView style={styles.scrollContent} contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <AuthHero title="Make every field visit count" subtitle="Sign in to manage matched work, service visits and payouts." />
+          <AuthHero compact title="Make every field visit count" subtitle="Sign in to manage matched work, service visits and payouts." />
           <View style={styles.card}>
             <Text style={styles.welcomeText}>Login</Text>
             <Text style={styles.subtitle}>
@@ -184,6 +185,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               title="Send OTP"
               onPress={handleSendOtp}
               loading={loading}
+              fullWidth
             />
             {DEMO_MODE_ENABLED ? (
               <View style={styles.demoSection}>

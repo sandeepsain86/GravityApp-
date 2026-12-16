@@ -77,9 +77,9 @@ VALUES
   ('emergency_problem', 'transformer', 'Transformer Issue', NULL, NULL, NULL, '{}', 7),
   ('emergency_problem', 'other', 'Other', NULL, NULL, NULL, '{"custom":true}', 8),
 
-  ('emergency_sla', 'critical', 'Critical +500', '30 min', NULL, 'emergency', '{"minutes":30}', 1),
-  ('emergency_sla', 'urgent', 'Urgent +250', '60 min', NULL, 'pending', '{"minutes":60}', 2),
-  ('emergency_sla', 'standard', 'Standard', '120 min', NULL, 'success', '{"minutes":120}', 3),
+  ('emergency_sla', 'critical', 'Critical', '30 min response target', NULL, 'emergency', '{"minutes":30,"minimumOffer":200,"maximumOffer":700,"increment":30}', 1),
+  ('emergency_sla', 'urgent', 'Urgent', 'Within 2h or 5h', NULL, 'pending', '{"minimumOffer":120,"maximumOffer":700,"increment":30}', 2),
+  ('emergency_sla', 'standard', 'Standard', 'Choose date and time', NULL, 'success', '{"minimumOffer":0,"maximumOffer":0}', 3),
 
   ('compliance_audit', 'is5216', 'IS 5216 Electrical Safety', 'Full electrical safety audit & certificate', 'cert', NULL, '{"query":"Electrical Safety Audit"}', 1),
   ('compliance_audit', 'fire', 'Fire NOC Compliance', 'Electrical compliance for fire NOC', 'cert', NULL, '{"query":"Electrical Safety Audit"}', 2),

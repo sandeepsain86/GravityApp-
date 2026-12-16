@@ -265,6 +265,80 @@ test('accepts up to five photo attachments on an emergency signal', () => {
   }).success, false);
 });
 
+test('validates emergency priority offers and the matching scheduling rules', () => {
+  const request = (body) => ({
+    body: { kind: 'emergency', title: 'Power failure', detail: 'Production line stopped', ...body },
+    query: {},
+    params: {},
+  });
+
+  const critical = createSignalSchema.safeParse(request({
+    priorityLevel: 'critical',
+    priorityOffer: 200,
+    etaMinutes: 30,
+  }));
+  assert.equal(critical.success, true);
+  assert.equal(createSignalSchema.safeParse(request({
+    priorityLevel: 'critical',
+    priorityOffer: 700,
+    etaMinutes: 30,
+  })).success, true);
+
+  const urgent = createSignalSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 150,
+    requestedWithinHours: 5,
+    etaMinutes: 300,
+  }));
+  assert.equal(urgent.success, true);
+  assert.equal(createSignalSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 700,
+    requestedWithinHours: 2,
+    etaMinutes: 120,
+  })).success, true);
+
+  const standard = createSignalSchema.safeParse(request({
+    priorityLevel: 'standard',
+    priorityOffer: 0,
+    preferredDate: '2026-12-20',
+    preferredTime: '9:00 AM',
+  }));
+  assert.equal(standard.success, true);
+
+  assert.equal(createSignalSchema.safeParse(request({
+    priorityLevel: 'critical',
+    priorityOffer: 230,
+    preferredDate: '2026-12-20',
+  })).success, false);
+  assert.equal(createSignalSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 700,
+  })).success, false);
+  assert.equal(createSignalSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 160,
+    requestedWithinHours: 2,
+  })).success, false);
+  assert.equal(createSignalSchema.safeParse(request({
+    priorityLevel: 'standard',
+    priorityOffer: 0,
+    etaMinutes: 120,
+  })).success, false);
+  assert.equal(createSignalSchema.safeParse({
+    body: {
+      kind: 'expert',
+      title: 'Expert call',
+      detail: 'Need advice.',
+      priorityLevel: 'urgent',
+      priorityOffer: 120,
+      requestedWithinHours: 2,
+    },
+    query: {},
+    params: {},
+  }).success, false);
+});
+
 test('requires recommendations to reference one registered device and recent job', () => {
   const recommendation = {
     kind: 'recommendation',

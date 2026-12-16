@@ -368,6 +368,9 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
       previousOpenIds.current = new Set(
         nextJobs.filter((job) => job.status === 'open').map((job) => String(job.id)),
       );
+      setIncomingJob((current) => current && !nextJobs.some((job) => String(job.id) === String(current.id))
+        ? null
+        : current);
       feedInitialized.current = true;
       setJobs(nextJobs);
       if (mode === 'mine') {
@@ -406,7 +409,7 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
     });
     const timer = setInterval(() => {
       if (appIsActive && screenFocused) void loadJobs(false, true);
-    }, 20000);
+    }, 5000);
     return () => {
       subscription.remove();
       clearInterval(timer);

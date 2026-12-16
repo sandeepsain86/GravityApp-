@@ -7,7 +7,13 @@ export type AuthPostLoginRoute =
   | { name: 'Home' | 'AdminSchedule' }
   | {
       name: 'PersonalInfo';
-      params: { registrationId: string; mobile: string; email: string; partnerRole?: UserRole };
+      params: {
+        registrationId: string;
+        mobile: string;
+        email: string;
+        partnerRole?: UserRole;
+        resumeFromProfile?: boolean;
+      };
     }
   | {
       name: 'Status';

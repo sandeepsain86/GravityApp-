@@ -29,6 +29,14 @@ test('open service jobs are available to every eligible partner without exposing
       siteLatitude: 18.53,
       siteLongitude: 73.86,
     },
+    {
+      id: 23,
+      jobType: 'service',
+      status: 'accepted',
+      customerName: 'Customer C',
+      customerCompany: 'Company C',
+      siteAddress: 'Exact address C',
+    },
   ];
   JobCoreService.listEligibleOpenJobs = async () => jobs;
   PartnerResponseModel.findByJob = async (jobId) => [{

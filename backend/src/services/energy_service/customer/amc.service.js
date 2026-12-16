@@ -98,7 +98,7 @@ async function createContract(user, body, req) {
       assertVisitWindow(startDate, endDate, nextVisitDate);
       const contractNumber = await amcModel.nextContractNumber(client);
       const row = await amcModel.insertContract({
-        customerId: customer.id,
+        customerId: customer.user_id,
         companyId,
         siteId: body.siteId,
         contractNumber,
@@ -235,7 +235,7 @@ async function createRequest(user, body, req) {
       await loadContract(companyId, body.existingContractId, body.siteId, client);
       const status = submit ? 'submitted' : 'draft';
       const row = await amcModel.insertRequest({
-        customerId: customer.id,
+        customerId: customer.user_id,
         companyId,
         siteId: body.siteId,
         existingContractId: body.existingContractId,
@@ -509,7 +509,7 @@ async function createReschedule(user, body, req) {
       const created = await amcModel.insertReschedule({
         amcRequestId: request && request.id,
         amcContractId: contract && contract.id,
-        customerId: customer.id,
+        customerId: customer.user_id,
         companyId,
         oldScheduledDate: body.oldScheduledDate,
         requestedNewDate: body.requestedNewDate,

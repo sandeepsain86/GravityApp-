@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RootNavigator } from '../RootNavigator';
 import { UserPreferencesProvider } from '../../providers/UserPreferencesProvider';
 
@@ -24,6 +24,7 @@ const mockAuthState = {
   }),
   logout: jest.fn(),
 };
+const mockRegistrationState = { draft: null as any };
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -90,6 +91,7 @@ jest.mock('../../services/api', () => ({
       data: { role: 'service_partner', fullName: 'Test Partner', isOnline: false, isBusy: false, jobsCompleted: 3, rating: 4.8, roleAccounts: [{ role: 'service_partner', status: 'approved', userId: 1 }] },
     }),
     getDocumentChecklist: () => Promise.resolve({ data: [] }),
+    getRegistration: () => Promise.resolve({ data: {} }),
   },
 }));
 
@@ -98,9 +100,16 @@ jest.mock('../../providers/AuthProvider', () => ({
 }));
 
 jest.mock('../../providers/RegistrationProvider', () => ({
+  getRegistrationSection: (step: number, partnerRole?: string) => {
+    if (step <= 1) return 'personal';
+    if (step === 2) return 'professional';
+    if (step === 3) return 'documents';
+    if (step === 4 && (partnerRole === 'service_partner' || partnerRole === 'repairing_partner')) return 'serviceArea';
+    return 'review';
+  },
   RegistrationProvider: ({ children }: { children: React.ReactNode }) => children,
   useRegistration: () => ({
-    draft: null,
+    draft: mockRegistrationState.draft,
     isReady: true,
     saveDraft: () => Promise.resolve(),
     loadDraft: () => Promise.resolve(null),
@@ -109,6 +118,10 @@ jest.mock('../../providers/RegistrationProvider', () => ({
 }));
 
 describe('RootNavigator', () => {
+  beforeEach(() => {
+    mockRegistrationState.draft = null;
+  });
+
   const renderNavigator = () => render(
     <UserPreferencesProvider>
       <RootNavigator />
@@ -182,6 +195,36 @@ describe('RootNavigator', () => {
     expect(await screen.findByText('Current Address')).toBeTruthy();
     expect(mockAuthState.clearPostLoginRoute).toHaveBeenCalledTimes(1);
     expect(mockAuthState.postLoginRoute).toBeNull();
+  });
+
+  it('resumes a pending registration from its persisted draft after session restoration', async () => {
+    mockAuthState.isLoading = true;
+    mockAuthState.isAuthenticated = false;
+    mockAuthState.user = null;
+    mockAuthState.postLoginRoute = null;
+    mockRegistrationState.draft = {
+      registrationId: 'reg-6',
+      mobile: '6377595936',
+      email: 'partner@example.com',
+      partnerRole: 'service_partner',
+      currentStep: 2,
+    };
+
+    const screen = renderNavigator();
+
+    await act(async () => {
+      mockAuthState.isLoading = false;
+      mockAuthState.isAuthenticated = true;
+      mockAuthState.user = { id: '12', mobile: '6377595936', email: 'partner@example.com', role: 'service_partner', status: 'pending' };
+      screen.rerender(
+        <UserPreferencesProvider>
+          <RootNavigator />
+        </UserPreferencesProvider>
+      );
+    });
+
+    expect(await screen.findByText('Years of Experience')).toBeTruthy();
+    expect(screen.queryByText('Good day,')).toBeNull();
   });
 
   it('routes a pre-provisioned admin to the dispatcher schedule module', async () => {

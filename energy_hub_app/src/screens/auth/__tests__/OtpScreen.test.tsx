@@ -11,9 +11,24 @@ jest.mock('../../../providers/UserPreferencesProvider', () => ({
 
 const mockLogin = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockVerifyOtp = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
 
 jest.mock('../../../providers/AuthProvider', () => ({
   useAuth: () => ({ login: mockLogin }),
+}));
+
+jest.mock('../../../providers/RegistrationProvider', () => ({
+  getRegistrationSection: (step: number, partnerRole?: string) => {
+    if (step <= 1) return 'personal';
+    if (step === 2) return 'professional';
+    if (step === 3) return 'documents';
+    if (step === 4 && (partnerRole === 'service_partner' || partnerRole === 'repairing_partner')) return 'serviceArea';
+    return 'review';
+  },
+  useRegistration: () => ({
+    draft: null,
+    saveDraft: mockSaveDraft,
+  }),
 }));
 
 jest.mock('../../../services/api', () => ({
@@ -28,6 +43,7 @@ jest.mock('../../../config/demoBuild', () => ({ DEMO_MODE_ENABLED: false }));
 describe('OtpScreen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    mockSaveDraft.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
