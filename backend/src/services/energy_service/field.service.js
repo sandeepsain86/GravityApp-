@@ -479,7 +479,7 @@ async function createSignal(user, input, req) {
   if (input.kind === 'emergency') {
     const priorityDetails = [
       input.priorityLevel ? `Priority: ${input.priorityLevel}` : '',
-      input.priorityOffer !== undefined ? `Priority offer: INR ${input.priorityOffer}` : '',
+      input.priorityOffer !== undefined ? `Priority extra charge: INR ${input.priorityOffer}` : '',
       input.requestedWithinHours ? `Requested within: ${input.requestedWithinHours} hours` : '',
       input.preferredDate ? `Preferred date: ${input.preferredDate}` : '',
       input.preferredTime ? `Preferred time: ${input.preferredTime}` : '',

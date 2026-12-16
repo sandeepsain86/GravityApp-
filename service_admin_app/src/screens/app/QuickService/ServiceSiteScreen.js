@@ -4,15 +4,19 @@ import {
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Button } from '../../../components/Button';
-import { DatePickerField } from '../../../components/DatePickerField';
 import { EmptyState } from '../../../components/EmptyState';
 import { FlowScreen } from '../../../components/FlowScreen';
 import { SkeletonStack } from '../../../components/Skeleton';
-import { Select } from '../../../components/ui/Select';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { useFlowDraft } from '../../../flows/FlowDraft';
 import { useCompanySites } from '../../../flows/useCompanySites';
-import { phaseProgress, SERVICE_TIME_SLOTS, siteErrors } from '../../../flows/serviceFlow';
+import { phaseProgress, siteErrors } from '../../../flows/serviceFlow';
+import {
+  isValidPriorityOffer,
+  minimumPriorityOffer,
+  normalizeRepairUrgency,
+} from '../../../flows/priorityOffer';
+import { ServicePriorityFields } from './ServicePriorityFields';
 import { useTheme } from '../../../theme/ThemeContext';
 import { useFormNavigationField } from '../../../components/forms/FormNavigation';
 
@@ -25,6 +29,10 @@ export function ServiceSiteScreen() {
   const siteFieldRef = useRef(null);
   const firstSiteRef = useRef(null);
   const progress = phaseProgress(draft.trail, 'site');
+  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
+    ? draft.priorityOffer
+    : minimumPriorityOffer(priorityLevel);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const focusSiteField = useCallback(() => {
     const target = firstSiteRef.current && findNodeHandle(firstSiteRef.current);
@@ -141,21 +149,23 @@ export function ServiceSiteScreen() {
         ) : null}
       </View>
       {errors.siteId ? <Text style={[type.small, { color: colors.danger }]}>{errors.siteId}</Text> : null}
-      <DatePickerField
-        label="Preferred date"
-        value={draft.preferredDate || ''}
-        onChange={(value) => patch({ preferredDate: value })}
-        hint="Optional"
-        error={errors.preferredDate}
-      />
-      <Select
-        label="Preferred time"
-        value={draft.preferredTime || ''}
-        onChange={(preferredTime) => patch({ preferredTime })}
-        options={SERVICE_TIME_SLOTS}
-        placeholder="Optional"
-        helper="Optional"
-        error={errors.preferredTime}
+      <ServicePriorityFields
+        priorityLevel={priorityLevel}
+        priorityOffer={priorityOffer}
+        requestedWithinHours={draft.requestedWithinHours}
+        preferredDate={draft.preferredDate}
+        preferredTime={draft.preferredTime}
+        onPriorityChange={(value) => patch({
+          priorityLevel: value,
+          priorityOffer: minimumPriorityOffer(value),
+          requestedWithinHours: value === 'urgent' ? 2 : null,
+          preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
+          preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
+        })}
+        onPriorityOfferChange={(value) => patch({ priorityOffer: value })}
+        onRequestedWithinHoursChange={(value) => patch({ requestedWithinHours: value })}
+        onPreferredDateChange={(value) => patch({ preferredDate: value })}
+        onPreferredTimeChange={(value) => patch({ preferredTime: value })}
       />
     </FlowScreen>
   );

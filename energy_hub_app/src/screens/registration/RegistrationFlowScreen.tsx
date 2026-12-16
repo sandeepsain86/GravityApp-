@@ -15,13 +15,14 @@ import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppButton } from '../../components/AppButton';
-import { AppHeader, goBackOrHome } from '../../components/AppHeader';
+import { AppHeader } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { isValidIndianMobile, normalizeIndianMobileInput, PhoneNumberInput } from '../../components/PhoneNumberInput';
 import { SelectionCard } from '../../components/SelectionCard';
 import { StepProgress } from '../../components/StepProgress';
 import { theme } from '../../components/theme';
+import { useAuth } from '../../providers/AuthProvider';
 import { useRegistration } from '../../providers/RegistrationProvider';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import { apiService } from '../../services/api';
@@ -162,6 +163,7 @@ interface RegistrationFlowProps {
 
 export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route, navigation }) => {
   const { registrationId, mobile, email, partnerRole, initialSection, resumeFromProfile } = route.params;
+  const { logout } = useAuth();
   const { draft, saveDraft, clearDraft } = useRegistration();
   const { colors } = useUserPreferences();
   const [activeSection, setActiveSection] = useState<SectionId | null>(initialSection || 'personal');
@@ -174,6 +176,13 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [documentChecklistError, setDocumentChecklistError] = useState('');
+  const handleBack = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+    void logout();
+  };
   const [personal, setPersonal] = useState<PersonalDetails>({
     fullName: draft?.personalDetails?.fullName || '',
     dateOfBirth: draft?.personalDetails?.dateOfBirth || '',
@@ -1142,7 +1151,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <AppHeader title="Partner registration" subtitle="Complete each section to submit your application" onBack={() => goBackOrHome(navigation)} />
+      <AppHeader title="Partner registration" subtitle="Complete each section to submit your application" onBack={handleBack} />
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           ref={scrollRef}

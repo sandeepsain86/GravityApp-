@@ -599,6 +599,9 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                     ) : job?.quote?.status === 'pending_customer' ? (
                       <>
                         <Text style={styles.notice}>Estimate submitted. Wait for the customer to approve it before using parts or continuing work.</Text>
+                        {Number(job.quote.prioritySurcharge || 0) > 0 ? (
+                          <Metric label="Customer priority extra charge" value={`₹${Number(job.quote.prioritySurcharge).toLocaleString('en-IN')}`} />
+                        ) : null}
                         <Metric label="Estimate total" value={`₹${Number(job.quote.totalAmount || 0).toLocaleString('en-IN')}`} />
                         <AppButton title="Refresh approval status" onPress={() => loadJob(true)} loading={working} />
                       </>
@@ -613,6 +616,11 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                           <Text style={styles.bodySmall}>Customer note: {job.quote.decisionNote}</Text>
                         ) : null}
                         <AppTextInput label="Service charge (₹)" value={serviceCharge} onChangeText={setServiceCharge} keyboardType="decimal-pad" />
+                        {Number(job?.prioritySurcharge || 0) > 0 ? (
+                          <Text style={styles.notice}>
+                            Customer priority extra charge: ₹{Number(job.prioritySurcharge).toLocaleString('en-IN')} (automatically included in the estimate).
+                          </Text>
+                        ) : null}
                         <Text style={styles.notice}>Field-replaceable only: fuses, fans, cables, contactors, and terminal blocks. Board-level repairs must go to the service centre.</Text>
                         {parts.map((part, partIndex) => (
                           <View key={partIndex} style={styles.partBlock}>

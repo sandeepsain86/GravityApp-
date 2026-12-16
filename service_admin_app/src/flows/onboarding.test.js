@@ -4,6 +4,7 @@ import {
   isOnboardingComplete,
   onboardingRouteForStatus,
   pendingOnboardingDetails,
+  shouldShowSetupReminder,
   stepIndexForStatus,
 } from '../constants/onboarding';
 
@@ -44,5 +45,12 @@ describe('registration onboarding order', () => {
       sitesCompleted: true,
     };
     expect(isOnboardingComplete(ONBOARDING.ONBOARDING_COMPLETED, complete)).toBe(true);
+  });
+
+  it('shows the unfinished-setup reminder only when an incomplete setup is restored', () => {
+    expect(shouldShowSetupReminder('authenticated', true, 2, false)).toBe(false);
+    expect(shouldShowSetupReminder('authenticated', true, 2, true)).toBe(true);
+    expect(shouldShowSetupReminder('authenticated', true, 0, true)).toBe(false);
+    expect(shouldShowSetupReminder('unauthenticated', true, 2, true)).toBe(false);
   });
 });

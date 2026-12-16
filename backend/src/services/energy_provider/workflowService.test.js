@@ -123,6 +123,7 @@ test('linked service estimates are calculated and held for customer approval', a
     assigned_partner_id: 17,
     status: 'in_progress',
     stage: 'diagnosed',
+    priority_surcharge: 200,
   };
   let latest = null;
   let savedQuote = null;
@@ -140,6 +141,7 @@ test('linked service estimates are calculated and held for customer approval', a
         id: 801,
         service_charge: record.serviceCharge,
         parts_total: record.partsTotal,
+        priority_surcharge: record.prioritySurcharge,
         total_amount: record.totalAmount,
         gst_rate: record.gstRate,
         gst_amount: record.gstAmount,
@@ -157,12 +159,14 @@ test('linked service estimates are calculated and held for customer approval', a
     assert.equal(savedQuote.revision, 1);
     assert.equal(savedQuote.parts[0].lineTotal, 251);
     assert.equal(savedQuote.partsTotal, 251);
-    assert.equal(savedQuote.totalAmount, 1251);
+    assert.equal(savedQuote.prioritySurcharge, 200);
+    assert.equal(savedQuote.totalAmount, 1451);
     assert.equal(savedQuote.gstRate, 18);
-    assert.equal(savedQuote.gstAmount, 225.18);
+    assert.equal(savedQuote.gstAmount, 261.18);
     assert.equal(result.quote.status, 'pending_customer');
-    assert.equal(result.quote.subtotalAmount, 1251);
-    assert.equal(result.quote.totalAmount, 1476.18);
+    assert.equal(result.quote.prioritySurcharge, 200);
+    assert.equal(result.quote.subtotalAmount, 1451);
+    assert.equal(result.quote.totalAmount, 1712.18);
 
     await assert.rejects(
       WorkflowService.submitEstimate({ id: 17 }, 501, {

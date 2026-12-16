@@ -3,7 +3,8 @@ const AppError = require('../../../utils/energy_service/AppError');
 
 const REQUEST_COLUMNS = `
   r.id, r.customer_id, r.company_id, r.site_id, r.category_id, r.request_number,
-  r.status, r.priority, r.preferred_date, r.preferred_time, r.assigned_engineer_name,
+  r.status, r.priority, r.priority_level, r.priority_offer, r.requested_within_hours,
+  r.preferred_date, r.preferred_time, r.assigned_engineer_name,
   r.assigned_at, r.submitted_at, r.cancelled_at, r.completed_at, r.created_at, r.updated_at,
   c.code AS category_code, c.name AS category_name,
   s.site_name, s.address AS site_address, s.city AS site_city, s.site_type,
@@ -97,12 +98,13 @@ async function insertRequest(record, client) {
   const result = await db(client).query(
     `INSERT INTO service_requests (
        customer_id, company_id, site_id, category_id, request_number, status, priority,
+       priority_level, priority_offer, requested_within_hours,
        preferred_date, preferred_time, submitted_at
      )
      VALUES (
        $1, $2, $3, $4,
        'QS-' || to_char(NOW() AT TIME ZONE 'UTC', 'YYYY') || '-' || lpad(nextval('service_request_number_seq')::text, 6, '0'),
-       $5, $6, $7, $8, NOW()
+       $5, $6, $7, $8, $9, $10, $11, NOW()
      )
      RETURNING id`,
     [
@@ -112,6 +114,9 @@ async function insertRequest(record, client) {
       record.categoryId,
       record.status,
       record.priority,
+      record.priorityLevel,
+      record.priorityOffer,
+      record.requestedWithinHours,
       record.preferredDate,
       record.preferredTime,
     ],
@@ -125,11 +130,11 @@ async function insertMarketplaceJob(record, client) {
        reference_id, job_type, target_role, title, description, category, equipment,
        equipment_model, brand, issue_tags, urgency, customer_name, customer_company,
        customer_phone, customer_email, customer_user_id, site_address, site_area, latitude, longitude,
-       base_pay, service_charge, status, scheduled_at, customer_otp, created_at, updated_at
+       base_pay, service_charge, priority_surcharge, status, scheduled_at, customer_otp, created_at, updated_at
      )
      VALUES (
        $1, 'service', 'service_partner', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-       $12, $13, $14, $15, $16, $17, $18, 0, 0, 'open', $19, NULL, NOW(), NOW()
+       $12, $13, $14, $15, $16, $17, $18, 0, 0, $19, 'open', $20, NULL, NOW(), NOW()
      )
      RETURNING id`,
     [
@@ -151,6 +156,7 @@ async function insertMarketplaceJob(record, client) {
       record.siteArea || '',
       record.latitude,
       record.longitude,
+      record.prioritySurcharge,
       record.scheduledAt,
     ],
   );
@@ -161,12 +167,13 @@ async function findMarketplaceJob(referenceId, client) {
   const result = await db(client).query(
     `SELECT j.id, j.status AS job_status, j.stage AS job_stage,
             j.assigned_partner_id, j.service_charge, j.parts_total,
-            j.total_bill, j.latitude AS site_latitude, j.longitude AS site_longitude,
+            j.priority_surcharge, j.total_bill, j.latitude AS site_latitude, j.longitude AS site_longitude,
             j.trip_distance_km, j.trip_tracking_status, j.trip_tracking_quality,
             j.trip_tracking_accuracy_m, j.trip_tracking_updated_at, j.trip_fee_amount,
             j.trip_fee_status,
             q.id AS quote_id, q.revision AS quote_revision,
             q.service_charge AS quote_service_charge, q.parts_total AS quote_parts_total,
+            q.priority_surcharge AS quote_priority_surcharge,
             q.total_amount AS quote_total_amount, q.gst_rate AS quote_gst_rate,
             q.gst_amount AS quote_gst_amount, q.parts AS quote_parts,
             q.status AS quote_status, q.decision_note AS quote_decision_note,
@@ -300,15 +307,17 @@ async function decideMarketplaceQuote({ job, quote, decision, note, tripFeeAmoun
 
   const serviceCharge = Number(quote.service_charge || 0);
   const partsTotal = Number(quote.parts_total || 0);
+  const prioritySurcharge = Number(quote.priority_surcharge || job.priority_surcharge || 0);
   const serviceGstAmount = Number(quote.gst_amount || 0);
-  const serviceSubtotal = serviceCharge + partsTotal;
+  const serviceSubtotal = serviceCharge + partsTotal + prioritySurcharge;
   const partnerPayout = Math.round(serviceSubtotal * 0.9 * 100) / 100;
   await db(client).query(
     `UPDATE energy_provider.jobs
-     SET service_charge = $2, parts_total = $3, service_gst_amount = $4, base_pay = $5,
+     SET service_charge = $2, parts_total = $3, priority_surcharge = $4,
+         service_gst_amount = $5, base_pay = $6,
          stage = 'parts_used', status = 'in_progress', updated_at = NOW()
      WHERE id = $1 AND stage = 'diagnosed'`,
-    [job.id, serviceCharge, partsTotal, serviceGstAmount, partnerPayout],
+    [job.id, serviceCharge, partsTotal, prioritySurcharge, serviceGstAmount, partnerPayout],
   );
   await db(client).query(
     `UPDATE energy_provider.job_workflow_steps

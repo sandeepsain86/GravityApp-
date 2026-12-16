@@ -105,6 +105,7 @@ interface JobsScreenProps {
    like the mockup req-top bars. */
 const urgencyTheme = (urgency?: string) => {
   const key = (urgency || '').toLowerCase();
+  if (key.includes('critical')) return { bg: UI.redLight, line: UI.redLine, strong: UI.red, text: UI.redText, label: 'CRITICAL' };
   if (key.includes('emerg')) return { bg: UI.redLight, line: UI.redLine, strong: UI.red, text: UI.redText, label: 'EMERGENCY' };
   if (key.includes('urgent') || key.includes('high')) return { bg: UI.amberLight, line: UI.amberLine, strong: UI.amber, text: UI.amberText, label: 'URGENT' };
   return { bg: UI.blueLight, line: UI.blueLine, strong: UI.blue, text: UI.blueText, label: 'SCHEDULED' };

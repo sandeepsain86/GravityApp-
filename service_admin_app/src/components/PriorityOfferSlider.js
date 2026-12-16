@@ -2,7 +2,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { priorityOfferAmounts } from '../flows/priorityOffer';
 
-export function PriorityOfferSlider({ priority, value, onChange }) {
+export function PriorityOfferSlider({
+  priority,
+  value,
+  onChange,
+  helperText = 'This amount is recorded with your service request.',
+}) {
   const { colors, radius, type } = useTheme();
   const amounts = priorityOfferAmounts(priority);
 
@@ -11,11 +16,11 @@ export function PriorityOfferSlider({ priority, value, onChange }) {
   return (
     <View style={styles.container}>
       <View style={styles.heading}>
-        <Text style={type.heading}>Priority offer</Text>
+        <Text style={type.heading}>Extra charge</Text>
         <Text style={[type.heading, { color: colors.primary }]}>₹{value}</Text>
       </View>
       <Text style={type.small}>
-        Choose the offer amount to include with this request.
+        Choose the extra charge for priority service.
       </Text>
       <ScrollView
         horizontal
@@ -49,9 +54,7 @@ export function PriorityOfferSlider({ priority, value, onChange }) {
           );
         })}
       </ScrollView>
-      <Text style={type.muted}>
-        The offer is recorded with the request; matching does not use it yet, and no payment is collected here.
-      </Text>
+      <Text style={type.muted}>{helperText}</Text>
     </View>
   );
 }

@@ -1,4 +1,10 @@
 // Keep the step walk aligned with Service_admin_Backend/src/domain/serviceFlow.js.
+import {
+  isValidPriorityOffer,
+  minimumPriorityOffer,
+  normalizeRepairUrgency,
+} from './priorityOffer';
+
 const KNOWN_FIELDS = new Set(['text', 'textarea', 'select', 'multiselect', 'number']);
 
 export const SERVICE_TIME_SLOTS = [
@@ -252,10 +258,28 @@ export function reviewRows(draft, site) {
   }
   if (draft.preferredDate) rows.push({ label: 'Preferred date', value: draft.preferredDate });
   if (draft.preferredTime) rows.push({ label: 'Preferred time', value: draft.preferredTime });
+  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
+    ? draft.priorityOffer
+    : minimumPriorityOffer(priorityLevel);
+  rows.push({
+    label: 'Service priority',
+    value: priorityLevel.charAt(0).toUpperCase() + priorityLevel.slice(1),
+  });
+  if (priorityLevel !== 'standard') {
+    rows.push({ label: 'Extra charge', value: `₹${priorityOffer}` });
+  }
+  if (priorityLevel === 'urgent') {
+    rows.push({ label: 'Requested within', value: `${draft.requestedWithinHours || 2} hours` });
+  }
   return rows;
 }
 
 export function buildServiceRequest(draft) {
+  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
+    ? draft.priorityOffer
+    : minimumPriorityOffer(priorityLevel);
   const steps = draft.steps || [];
   const relevant = new Set();
   (draft.trail || []).forEach((item) => {
@@ -272,13 +296,18 @@ export function buildServiceRequest(draft) {
   const payload = {
     categoryId: draft.categoryId,
     siteId: draft.siteId,
+    priorityLevel,
+    priorityOffer,
     selections: (draft.trail || [])
       .filter((item) => item.type === 'choice')
       .map((item) => ({ stepId: item.stepId, optionId: item.optionId })),
   };
+  if (payload.priorityLevel === 'urgent') {
+    payload.requestedWithinHours = Number(draft.requestedWithinHours || 2);
+  }
   if (answers.length) payload.answers = answers;
-  if (draft.preferredDate) payload.preferredDate = draft.preferredDate;
-  if (draft.preferredTime) payload.preferredTime = draft.preferredTime;
+  if (priorityLevel === 'standard' && draft.preferredDate) payload.preferredDate = draft.preferredDate;
+  if (priorityLevel === 'standard' && draft.preferredTime) payload.preferredTime = draft.preferredTime;
   if (Array.isArray(draft.attachmentIds) && draft.attachmentIds.length) {
     payload.attachmentIds = draft.attachmentIds;
   }

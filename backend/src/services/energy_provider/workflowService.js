@@ -421,7 +421,8 @@ const WorkflowService = {
       };
     });
     const partsTotal = Math.round(cleanedParts.reduce((sum, part) => sum + part.lineTotal, 0) * 100) / 100;
-    const estimate = calculateServiceEstimate(charge, partsTotal);
+    const prioritySurcharge = Number(job.priority_surcharge || 0);
+    const estimate = calculateServiceEstimate(charge, partsTotal, prioritySurcharge);
     if (estimate.totalAmount <= 0) throw ApiError.badRequest('The estimate total must be greater than zero');
 
     const quote = await db.transaction(async (handle) => {
@@ -444,6 +445,7 @@ const WorkflowService = {
         revision: latest ? Number(latest.revision) + 1 : 1,
         serviceCharge: Math.round(charge * 100) / 100,
         partsTotal,
+        prioritySurcharge,
         totalAmount: estimate.subtotal,
         gstRate: estimate.gstRate,
         gstAmount: estimate.gstAmount,
@@ -589,7 +591,8 @@ const WorkflowService = {
     const parts = await PartModel.findByJob(job.id);
     const computedPartsTotal = parts.reduce((sum, part) => sum + Number(part.line_total || 0), 0);
     const serviceCharge = Number(job.service_charge || 0);
-    const serviceSubtotal = serviceCharge + computedPartsTotal;
+    const prioritySurcharge = Number(job.priority_surcharge || 0);
+    const serviceSubtotal = serviceCharge + computedPartsTotal + prioritySurcharge;
     const gstAmount = Number(job.service_gst_amount || 0);
     const totalBill = serviceSubtotal + gstAmount;
 

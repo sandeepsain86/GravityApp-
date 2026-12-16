@@ -368,6 +368,11 @@ const createServiceRequestSchema = requestSchema(z.object({
   ...identity,
   categoryId: z.string().uuid(),
   siteId: z.string().uuid(),
+  requestTitle: z.string().trim().min(2).max(160).optional(),
+  requestDetails: z.string().trim().min(2).max(2000).optional(),
+  priorityLevel: z.enum(['critical', 'urgent', 'standard']).default('standard'),
+  priorityOffer: z.number().int().min(0).max(700).optional(),
+  requestedWithinHours: z.union([z.literal(2), z.literal(5)]).optional(),
   preferredDate: isoDate.optional(),
   preferredTime: dayTime.optional(),
   selections: z.array(z.object({
@@ -379,7 +384,62 @@ const createServiceRequestSchema = requestSchema(z.object({
     value: answerValue,
   }).strict()).max(40).optional(),
   attachmentIds,
-}).strict());
+}).strict().superRefine((body, ctx) => {
+  const offer = body.priorityOffer;
+  if (body.priorityLevel === 'critical') {
+    if (offer === undefined || offer < 200 || (offer !== 700 && (offer - 200) % 30 !== 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priorityOffer'],
+        message: 'Critical extra charges must start at 200 and increase by 30 up to 700.',
+      });
+    }
+    if (body.requestedWithinHours !== undefined || body.preferredDate || body.preferredTime) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priorityLevel'],
+        message: 'Critical requests cannot include scheduling details.',
+      });
+    }
+  } else if (body.priorityLevel === 'urgent') {
+    if (offer === undefined || offer < 120 || (offer !== 700 && (offer - 120) % 30 !== 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priorityOffer'],
+        message: 'Urgent extra charges must start at 120 and increase by 30 up to 700.',
+      });
+    }
+    if (body.requestedWithinHours === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['requestedWithinHours'],
+        message: 'Choose a 2-hour or 5-hour response window.',
+      });
+    }
+    if (body.preferredDate || body.preferredTime) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priorityLevel'],
+        message: 'Urgent requests use a response window, not a date or time.',
+      });
+    }
+  } else {
+    if (offer !== undefined && offer !== 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priorityOffer'],
+        message: 'Standard requests have no extra charge.',
+      });
+    }
+    if (body.requestedWithinHours !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['requestedWithinHours'],
+        message: 'Standard requests use a preferred date and time.',
+      });
+    }
+  }
+}));
 
 const createDisputeCaseSchema = requestSchema(z.object({
   jobId: z.string().trim().min(1).max(120),

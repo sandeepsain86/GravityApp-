@@ -25,6 +25,7 @@ export function AuthProvider({ children }) {
   const [celebrate, setCelebrate] = useState(false);
   const [postAuthRoute, setPostAuthRoute] = useState(null);
   const [newCompanyRegistration, setNewCompanyRegistration] = useState(false);
+  const [sessionRestored, setSessionRestored] = useState(false);
 
   const applyAccount = useCallback((data, extra = {}) => {
     if (!data) return;
@@ -40,6 +41,7 @@ export function AuthProvider({ children }) {
   const restore = useCallback(async () => {
     setBootError('');
     setStatus('loading');
+    setSessionRestored(false);
     try {
       const stored = await secureStorage.get();
       if (!stored || !stored.refreshToken) {
@@ -59,6 +61,7 @@ export function AuthProvider({ children }) {
       }
       const data = await authApi.me();
       applyAccount(data);
+      setSessionRestored(true);
       setStatus('authenticated');
     } catch (error) {
       if (error && error.code === 'NETWORK') {
@@ -85,6 +88,7 @@ export function AuthProvider({ children }) {
   }, [restore]);
 
   const enterSession = useCallback(async (data) => {
+    setSessionRestored(false);
     applyAccount(data);
     setCelebrate(false);
     if (!Object.prototype.hasOwnProperty.call(data, 'company') || !data.onboarding) {
@@ -164,6 +168,7 @@ export function AuthProvider({ children }) {
     bootError,
     celebrate,
     newCompanyRegistration,
+    sessionRestored,
     postAuthRoute,
     retry: restore,
     sendOtp,
@@ -185,6 +190,7 @@ export function AuthProvider({ children }) {
     bootError,
     celebrate,
     newCompanyRegistration,
+    sessionRestored,
     postAuthRoute,
     restore,
     sendOtp,

@@ -24,7 +24,7 @@ const SERVICE_GLYPH = {
   scada: 'pin',
 };
 
-const HIDDEN_SERVICE_CODES = new Set(['scada', 'hmi', 'electrical_safety_audit']);
+const HIDDEN_SERVICE_CODES = new Set(['scada', 'hmi', 'electrical_safety_audit', 'emergency_marketplace']);
 const SERVICE_ORDER = ['electrician', 'plc', 'vfd_servo', 'panel_mcc', 'cabling'];
 export function ServiceCategoryScreen() {
   const navigation = useNavigation();
@@ -110,6 +110,9 @@ export function ServiceCategoryScreen() {
         siteName: '',
         preferredDate: '',
         preferredTime: '',
+        priorityLevel: 'standard',
+        priorityOffer: 0,
+        requestedWithinHours: null,
         attachmentIds: [],
         pendingAttachments: [],
       };

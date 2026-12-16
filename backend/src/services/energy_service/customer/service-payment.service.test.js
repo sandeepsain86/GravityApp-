@@ -4,10 +4,25 @@ const test = require('node:test');
 const {
   amountToPaise,
   createServicePaymentService,
+  serviceTotalPaise,
   verifyWebhookSignature,
 } = require('./service-payment.service');
 
 const requestId = 'c2f5c955-b40a-49e1-9cb8-c4c06b4f8e98';
+
+test('approved Quick Service payment includes the priority surcharge in the GST-inclusive total', () => {
+  const amountPaise = serviceTotalPaise({
+    job_status: 'in_progress',
+    job_stage: 'photos_done',
+    quote_status: 'approved',
+    service_charge: '1000',
+    parts_total: '250',
+    priority_surcharge: '200',
+    service_gst_amount: '261.18',
+  });
+
+  assert.equal(amountPaise, 171118);
+});
 
 function createPaymentPool({ jobOverrides = {} } = {}) {
   const payment = { id: 'payment-row', amount_paise: '12550', attempt_number: 1, job_id: 11, reference_id: 'QS-2026-000002-1', status: 'creating' };

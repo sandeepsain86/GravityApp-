@@ -410,6 +410,25 @@ export function ServiceDoneScreen() {
         <Text style={type.muted}>This request is live for eligible specialists. The first one to accept gets assigned; there is no turn timer.</Text>
       ) : null}
       <StatusBadge label={request.statusLabel || request.status} status={request.status} />
+      <Facts rows={[
+        {
+          label: 'Service priority',
+          value: (request.priorityLevel || 'standard').charAt(0).toUpperCase()
+            + (request.priorityLevel || 'standard').slice(1),
+        },
+        {
+          label: 'Extra charge',
+          value: `₹${Number(request.priorityOffer || 0).toLocaleString('en-IN')}`,
+        },
+        {
+          label: 'Requested timing',
+          value: request.priorityLevel === 'critical'
+            ? 'No date or time required'
+            : request.priorityLevel === 'urgent'
+              ? `Within ${request.requestedWithinHours || 2} hours`
+              : [request.preferredDate, request.preferredTime].filter(Boolean).join(' · ') || 'No date or time selected',
+        },
+      ]} />
       {['searching', 'assigned', 'scheduled', 'in_progress'].includes(request.status) ? (
         <View style={{ gap: 8 }}>
           <Text style={[type.display, { fontSize: 18 }]}>
@@ -467,6 +486,12 @@ export function ServiceDoneScreen() {
                     <Text style={type.body}>Service charge</Text>
                     <Text style={type.body}>{formatMoney(request.quote.serviceCharge)}</Text>
                   </View>
+                  {Number(request.quote.prioritySurcharge || 0) > 0 ? (
+                    <View style={styles.estimateRow}>
+                      <Text style={type.body}>Priority extra charge</Text>
+                      <Text style={type.body}>{formatMoney(request.quote.prioritySurcharge)}</Text>
+                    </View>
+                  ) : null}
                   {(request.quote.parts || []).map((part, index) => (
                     <View key={`${part.name}-${index}`} style={styles.estimatePart}>
                       <Text style={type.body}>{part.name} × {part.quantity}</Text>
@@ -586,6 +611,9 @@ export function ServiceDoneScreen() {
           <Facts
             rows={[
               { label: 'Service charge', value: `₹${Number(request.quote.serviceCharge || 0).toLocaleString('en-IN')}` },
+              ...(Number(request.quote.prioritySurcharge || 0) > 0
+                ? [{ label: 'Priority extra charge', value: formatMoney(request.quote.prioritySurcharge) }]
+                : []),
               { label: 'Parts', value: `₹${Number(request.quote.partsTotal || 0).toLocaleString('en-IN')}` },
               ...(request.quote.subtotalAmount === undefined
                 ? []

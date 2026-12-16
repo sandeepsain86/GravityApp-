@@ -501,7 +501,7 @@ export function buildRepair(values) {
       ? `Recommended option: ${values.repairRecommendationScopeLabel}${values.repairRecommendationCost ? ` (${trimmed(values.repairRecommendationCost)})` : ''}`
       : '',
     `Urgency: ${urgency === 'critical' ? 'Critical' : urgency === 'urgent' ? 'Urgent' : 'Standard'}`,
-    `Priority offer: INR ${priorityOffer}`,
+    `Priority extra charge: INR ${priorityOffer}`,
     urgency === 'urgent' && values.requestedWithinHours
       ? `Requested within: ${trimmed(values.requestedWithinHours)} hours`
       : '',

@@ -174,12 +174,12 @@ export function RepairBookingConfirmScreen() {
               ...(urgency === 'urgent'
                 ? [{ label: 'Requested within', value: `${Number(draft.requestedWithinHours || 2)} hours` }]
                 : []),
-              { label: 'Priority offer', value: `₹${priorityOffer}` },
+              { label: 'Priority extra charge', value: `₹${priorityOffer}` },
             ]
             : [
               { label: 'Preferred date', value: draft.preferredDate || 'No date selected' },
               { label: 'Preferred time', value: draft.preferredTime || 'No time selected' },
-              { label: 'Priority offer', value: '₹0 — no extra charge' },
+              { label: 'Priority extra charge', value: '₹0 — no extra charge' },
             ]),
           { label: 'Company', value: companyName },
           { label: 'GSTIN', value: gstNumber },

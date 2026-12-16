@@ -932,6 +932,9 @@ CREATE TABLE public.service_requests (
     request_number character varying(32) NOT NULL,
     status character varying(32) NOT NULL,
     priority character varying(40),
+    priority_level character varying(16) DEFAULT 'standard'::character varying NOT NULL,
+    priority_offer integer DEFAULT 0 NOT NULL,
+    requested_within_hours smallint,
     preferred_date date,
     preferred_time character varying(5),
     assigned_engineer_name character varying(120),
@@ -941,6 +944,7 @@ CREATE TABLE public.service_requests (
     completed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT service_requests_priority_check CHECK ((((priority_level)::text = 'standard'::text) AND (priority_offer = 0) AND (requested_within_hours IS NULL)) OR (((priority_level)::text = 'critical'::text) AND (priority_offer >= 200) AND (priority_offer <= 700) AND ((priority_offer = 700) OR (((priority_offer - 200) % 30) = 0)) AND (requested_within_hours IS NULL)) OR (((priority_level)::text = 'urgent'::text) AND (priority_offer >= 120) AND (priority_offer <= 700) AND ((priority_offer = 700) OR (((priority_offer - 120) % 30) = 0)) AND (requested_within_hours = ANY (ARRAY[2, 5])))),
     CONSTRAINT service_requests_time_check CHECK (((preferred_time IS NULL) OR ((preferred_time)::text ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))
 );
 

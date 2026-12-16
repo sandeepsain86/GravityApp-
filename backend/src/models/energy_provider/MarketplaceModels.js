@@ -198,6 +198,7 @@ const JobQuoteModel = {
       revision: record.revision,
       service_charge: record.serviceCharge,
       parts_total: record.partsTotal,
+      priority_surcharge: record.prioritySurcharge || 0,
       total_amount: record.totalAmount,
       gst_rate: record.gstRate,
       gst_amount: record.gstAmount,
@@ -230,10 +231,16 @@ const JobQuoteModel = {
     revision: row.revision,
     serviceCharge: Number(row.service_charge || 0),
     partsTotal: Number(row.parts_total || 0),
-    subtotalAmount: Number(row.service_charge || 0) + Number(row.parts_total || 0),
+    prioritySurcharge: Number(row.priority_surcharge || 0),
+    subtotalAmount: Number(row.service_charge || 0)
+      + Number(row.parts_total || 0)
+      + Number(row.priority_surcharge || 0),
     gstRate: Number(row.gst_rate || 0),
     gstAmount: Number(row.gst_amount || 0),
-    totalAmount: Number(row.service_charge || 0) + Number(row.parts_total || 0) + Number(row.gst_amount || 0),
+    totalAmount: Number(row.service_charge || 0)
+      + Number(row.parts_total || 0)
+      + Number(row.priority_surcharge || 0)
+      + Number(row.gst_amount || 0),
     parts: parseJson(row.parts, []),
     status: row.status,
     decisionNote: row.decision_note || '',

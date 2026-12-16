@@ -138,7 +138,7 @@ export function RepairTicketScreen() {
                 ? [
                   { label: 'Priority', value: bookingSummary.repairUrgency },
                   {
-                    label: 'Priority offer',
+                    label: 'Priority extra charge',
                     value: bookingSummary.repairUrgency === 'standard'
                       ? '₹0 — no extra charge'
                       : `₹${bookingSummary.priorityOffer}`,

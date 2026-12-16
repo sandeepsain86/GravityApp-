@@ -155,7 +155,7 @@ test('standard emergency requests create a scheduled job and retain offer and ti
     assert.equal(saved.job.priority, 'scheduled');
     assert.equal(saved.job.etaMinutes, null);
     assert.ok(saved.job.notes.length <= 500);
-    assert.equal(saved.job.notes.includes('Priority offer: INR 0'), true);
+    assert.equal(saved.job.notes.includes('Priority extra charge: INR 0'), true);
     assert.equal(saved.job.notes.includes('Preferred date: 2026-12-20'), true);
     assert.equal(saved.job.notes.includes('Preferred time: 9:00 AM'), true);
     assert.equal(saved.signal.kind, 'emergency');

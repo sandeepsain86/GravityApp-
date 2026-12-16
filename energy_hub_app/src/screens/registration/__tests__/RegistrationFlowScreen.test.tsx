@@ -29,6 +29,7 @@ const mockSavePersonalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>
 const mockSaveProfessionalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockGetDocumentChecklist = jest.fn(() => Promise.resolve({ data: [] as Array<{ type: string; uploaded?: boolean }> }));
+const mockLogout = jest.fn<() => Promise<void>>();
 
 jest.mock('../../../services/api', () => ({
   apiService: {
@@ -40,15 +41,21 @@ jest.mock('../../../services/api', () => ({
   },
 }));
 
+jest.mock('../../../providers/AuthProvider', () => ({
+  useAuth: () => ({ logout: mockLogout }),
+}));
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
-const HomeFallbackScreen = () => <Text>Partner home fallback</Text>;
+const HomeFallbackScreen = ({ navigation }: { navigation: { navigate: (route: 'PersonalInfo') => void } }) => (
+  <Text onPress={() => navigation.navigate('PersonalInfo')}>Partner home fallback</Text>
+);
 
 describe('RegistrationFlowScreen', () => {
-  const renderFlow = (partnerRole?: 'service_partner') => render(
+  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false) => render(
     <UserPreferencesProvider>
       <RegistrationProvider>
         <NavigationContainer>
-          <Stack.Navigator id="RegistrationStack">
+          <Stack.Navigator id="RegistrationStack" initialRouteName={startAtHome ? 'Home' : 'PersonalInfo'}>
             <Stack.Screen
               name="PersonalInfo"
               component={RegistrationFlowScreen}
@@ -88,13 +95,27 @@ describe('RegistrationFlowScreen', () => {
     expect(await screen.findByText('Please correct the highlighted personal details.')).toBeTruthy();
   });
 
-  it('returns to Home when onboarding has no previous navigation route', async () => {
+  it('returns to sign-in instead of opening Home when registration has no previous route', async () => {
+    mockLogout.mockClear();
     const screen = renderFlow();
     await waitFor(() => expect(screen.getByLabelText('Go back')).toBeTruthy());
 
     fireEvent.press(screen.getByLabelText('Go back'));
 
+    await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Partner home fallback')).toBeNull();
+  });
+
+  it('returns to the previous screen when registration has navigation history', async () => {
+    mockLogout.mockClear();
+    const screen = renderFlow(undefined, true);
+    fireEvent.press(screen.getByText('Partner home fallback'));
+    await waitFor(() => expect(screen.getByLabelText('Go back')).toBeTruthy());
+
+    fireEvent.press(screen.getByLabelText('Go back'));
+
     await waitFor(() => expect(screen.getByText('Partner home fallback')).toBeTruthy());
+    expect(mockLogout).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid emergency contact before saving personal details', async () => {

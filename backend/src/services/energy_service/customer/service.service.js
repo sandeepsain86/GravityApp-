@@ -34,18 +34,12 @@ const MARKETPLACE_CATEGORIES = {
   plc: 'PLC / SCADA',
   hmi: 'PLC / SCADA',
   scada: 'PLC / SCADA',
+  emergency_marketplace: 'Emergency Service',
 };
 
 function answerValue(answers, keys) {
   const answer = answers.find((item) => keys.includes(String(item.field.key || '').toLowerCase()));
   return answer ? String(answer.valueText || '').trim() : '';
-}
-
-function marketplaceUrgency(priority) {
-  const normalized = String(priority || '').toLowerCase();
-  if (normalized === 'emergency') return 'urgent';
-  if (['low', 'medium', 'high', 'urgent'].includes(normalized)) return normalized;
-  return 'medium';
 }
 
 function marketplaceSchedule(date, time) {
@@ -54,7 +48,7 @@ function marketplaceSchedule(date, time) {
   return Number.isNaN(iso.getTime()) ? null : iso.toISOString();
 }
 
-function marketplaceJobRecord({ row, site, user, flow, resolved, details }) {
+function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }) {
   const phone = user.phone ? normalizePhone(user.phone) : '';
   const email = String(user.email || '').trim().toLowerCase();
   if (!phone && !email) {
@@ -70,9 +64,16 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details }) {
   const brand = answerValue(answers, ['brand', 'make', 'manufacturer']);
   const equipmentModel = answerValue(answers, ['model', 'equipment_model']);
   const selections = resolved.choices.map((choice) => choice.option.name).filter(Boolean);
-  const title = `${flow.category.name}: ${selections.slice(0, 2).join(' / ') || 'Service request'}`.slice(0, 160);
+  const generatedTitle = `${flow.category.name}: ${selections.slice(0, 2).join(' / ') || 'Service request'}`;
+  const title = String(body.requestTitle || generatedTitle).slice(0, 160);
+  const priorityLevel = body.priorityLevel || 'standard';
+  const priorityOffer = priorityLevel === 'standard' ? 0 : Number(body.priorityOffer || 0);
   const description = [
     flow.category.summary,
+    body.requestDetails ? `Request details: ${body.requestDetails}` : '',
+    `Service priority: ${priorityLevel}`,
+    priorityOffer ? `Priority extra charge: INR ${priorityOffer}` : '',
+    body.requestedWithinHours ? `Requested within: ${body.requestedWithinHours} hours` : '',
     ...selections.map((selection) => `Selected service: ${selection}`),
     ...answers.map((answer) => `${answer.field.label}: ${answer.valueText}`),
   ].filter(Boolean).join('\n').slice(0, 4000);
@@ -91,7 +92,8 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details }) {
     equipmentModel,
     brand,
     issueTags: [...new Set(issueTags)].slice(0, 30),
-    urgency: marketplaceUrgency(details.priority),
+    urgency: priorityLevel,
+    prioritySurcharge: priorityOffer,
     customerName: user.name || user.email || 'Customer',
     customerCompany: row.company_name,
     customerPhone: phone,
@@ -118,11 +120,15 @@ function marketplaceQuote(job) {
     revision: job.quote_revision,
     serviceCharge: Number(job.quote_service_charge || 0),
     partsTotal: Number(job.quote_parts_total || 0),
-    subtotalAmount: Number(job.quote_service_charge || 0) + Number(job.quote_parts_total || 0),
+    prioritySurcharge: Number(job.quote_priority_surcharge || 0),
+    subtotalAmount: Number(job.quote_service_charge || 0)
+      + Number(job.quote_parts_total || 0)
+      + Number(job.quote_priority_surcharge || 0),
     gstRate: Number(job.quote_gst_rate || 0),
     gstAmount: Number(job.quote_gst_amount || 0),
     totalAmount: Number(job.quote_service_charge || 0)
       + Number(job.quote_parts_total || 0)
+      + Number(job.quote_priority_surcharge || 0)
       + Number(job.quote_gst_amount || 0),
     parts,
     status: job.quote_status,
@@ -402,6 +408,13 @@ async function createRequest(user, body, req) {
   support.assertNotPast(body.preferredDate, 'Preferred date');
   const flow = await loadFlow(body.categoryId);
   if (!flow) support.notFound('Service category');
+  const hasEmergencyDetails = body.requestTitle !== undefined || body.requestDetails !== undefined;
+  if (hasEmergencyDetails && flow.category.code !== 'emergency_marketplace') {
+    throw new AppError('Custom request details are only allowed for Emergency Service.', 422, 'VALIDATION_ERROR');
+  }
+  if (flow.category.code === 'emergency_marketplace' && !body.requestTitle) {
+    throw new AppError('Describe the emergency before submitting.', 422, 'VALIDATION_ERROR');
+  }
   const resolved = resolveSubmission(flow.steps, body.selections);
   const details = validateAnswers(resolved.forms, body.answers);
   const actor = support.actorKind(user, MANAGE);
@@ -425,13 +438,16 @@ async function createRequest(user, body, req) {
         categoryId: flow.category.id,
         status: 'searching',
         priority: details.priority,
+        priorityLevel: body.priorityLevel || 'standard',
+        priorityOffer: body.priorityOffer || 0,
+        requestedWithinHours: body.requestedWithinHours || null,
         preferredDate: body.preferredDate || null,
         preferredTime: body.preferredTime || null,
       }, client);
       await serviceModel.insertSelections(row.id, resolved.choices, client);
       await serviceModel.insertAnswers(row.id, details.answers, client);
       await serviceModel.insertMarketplaceJob(
-        marketplaceJobRecord({ row, site, user, flow, resolved, details }),
+        marketplaceJobRecord({ row, site, user, flow, resolved, details, body }),
         client,
       );
       await support.recordStatus(client, {
@@ -869,6 +885,7 @@ function submitServiceRating(user, id, body, req) {
 }
 
 module.exports = {
+  marketplaceJobRecord,
   listCategories,
   categoryServices,
   listRequests,

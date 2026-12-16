@@ -47,6 +47,13 @@ export function pendingOnboardingDetails(status, onboarding) {
   return pending;
 }
 
+export function shouldShowSetupReminder(status, showOnboarding, pendingCount, sessionRestored) {
+  return status === 'authenticated'
+    && Boolean(showOnboarding)
+    && pendingCount > 0
+    && Boolean(sessionRestored);
+}
+
 export function stepIndexForStatus(status, authenticated) {
   if (!authenticated) return 0;
   switch (status) {

@@ -74,7 +74,8 @@ function serviceTotalPaise(job) {
   const amount = completed
     ? Number(job.total_bill)
     : (quoteApproved && photosReady
-      ? Number(job.service_charge || 0) + Number(job.parts_total || 0) + Number(job.service_gst_amount || 0)
+      ? Number(job.service_charge || 0) + Number(job.parts_total || 0)
+        + Number(job.priority_surcharge || 0) + Number(job.service_gst_amount || 0)
       : 0);
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0;
 }
@@ -517,7 +518,7 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
     const requestResult = await pool.query(
       `SELECT r.id, r.request_number, r.status AS request_status,
               j.id AS job_id, j.status AS job_status, j.stage AS job_stage,
-              j.total_bill, j.service_charge, j.parts_total, j.service_gst_amount,
+              j.total_bill, j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount,
               j.trip_fee_amount, j.trip_fee_status, q.status AS quote_status
          FROM service_requests r
          LEFT JOIN energy_provider.jobs j ON j.reference_id = r.request_number
@@ -560,7 +561,7 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
     const result = await pool.query(
       `SELECT j.id AS job_id, j.reference_id, j.assigned_partner_id,
               j.status AS job_status, j.stage AS job_stage, j.total_bill,
-              j.service_charge, j.parts_total, j.service_gst_amount, q.status AS quote_status,
+              j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount, q.status AS quote_status,
               p.status AS payment_status, p.amount_paise, p.provider_status, p.paid_at
          FROM energy_provider.jobs j
          LEFT JOIN LATERAL (
@@ -637,7 +638,7 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
       const result = await client.query(
         `SELECT r.id AS request_id, r.request_number, r.status AS request_status,
                 j.id AS job_id, j.status AS job_status, j.stage AS job_stage,
-                j.total_bill, j.service_charge, j.parts_total, j.service_gst_amount, j.schedule_status,
+                j.total_bill, j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount, j.schedule_status,
                 q.status AS quote_status,
                 j.customer_name, j.customer_email, j.customer_phone
            FROM service_requests r
@@ -1231,5 +1232,6 @@ const servicePaymentService = createServicePaymentService();
 module.exports = Object.assign(servicePaymentService, {
   amountToPaise,
   createServicePaymentService,
+  serviceTotalPaise,
   verifyWebhookSignature,
 });

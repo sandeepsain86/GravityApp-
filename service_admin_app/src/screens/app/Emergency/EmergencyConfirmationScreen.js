@@ -76,7 +76,7 @@ export function EmergencyConfirmationScreen() {
           colors={colors}
         />
         <SummaryRow
-          label="Priority offer"
+          label="Extra charge"
           value={priorityLevel === 'standard' ? '₹0 — no extra charge' : priorityOffer ? `₹${priorityOffer}` : '—'}
           colors={colors}
         />

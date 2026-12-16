@@ -69,6 +69,50 @@ describe('quick-service form configuration', () => {
       { label: 'Preferred time', value: '09:00' },
     ]));
     expect(buildServiceRequest(draft)).toMatchObject({
+      priorityLevel: 'standard',
+      priorityOffer: 0,
+      preferredDate: '2026-11-15',
+      preferredTime: '09:00',
+    });
+  });
+
+  test('sends urgency timing and extra charge without carrying standard scheduling fields', () => {
+    const base = {
+      categoryId: 'category-1',
+      siteId: 'site-1',
+      trail: [{ type: 'choice', stepId: 'service-type', optionId: 'repair' }],
+      steps: [],
+      preferredDate: '2026-11-15',
+      preferredTime: '09:00',
+    };
+    const critical = buildServiceRequest({
+      ...base,
+      priorityLevel: 'critical',
+      priorityOffer: 700,
+    });
+    expect(critical).toMatchObject({ priorityLevel: 'critical', priorityOffer: 700 });
+    expect(critical).not.toHaveProperty('preferredDate');
+    expect(critical).not.toHaveProperty('preferredTime');
+    expect(critical).not.toHaveProperty('requestedWithinHours');
+
+    expect(buildServiceRequest({
+      ...base,
+      priorityLevel: 'urgent',
+      priorityOffer: 120,
+      requestedWithinHours: 5,
+    })).toMatchObject({
+      priorityLevel: 'urgent',
+      priorityOffer: 120,
+      requestedWithinHours: 5,
+    });
+
+    expect(buildServiceRequest({
+      ...base,
+      priorityLevel: 'standard',
+      priorityOffer: 0,
+    })).toMatchObject({
+      priorityLevel: 'standard',
+      priorityOffer: 0,
       preferredDate: '2026-11-15',
       preferredTime: '09:00',
     });

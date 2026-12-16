@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
-import { isOnboardingComplete, onboardingRouteForStatus, pendingOnboardingDetails } from '../constants/onboarding';
+import {
+  isOnboardingComplete,
+  onboardingRouteForStatus,
+  pendingOnboardingDetails,
+  shouldShowSetupReminder,
+} from '../constants/onboarding';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../hooks/useAuth';
 import { SplashScreen } from '../screens/Splash/SplashScreen';
@@ -13,15 +18,17 @@ import { useNavigationTheme } from './options';
 export function RootNavigator() {
   const {
     status, bootError, retry, onboardingStatus, onboarding, celebrate, postAuthRoute,
-    newCompanyRegistration,
+    newCompanyRegistration, sessionRestored,
   } = useAuth();
   const navigationTheme = useNavigationTheme();
   const [setupReminderVisible, setSetupReminderVisible] = useState(false);
+  const setupReminderShown = useRef(false);
 
   const complete = isOnboardingComplete(onboardingStatus, onboarding);
   const showOnboarding = status === 'authenticated'
     && (!complete || celebrate || newCompanyRegistration);
   const pendingDetails = pendingOnboardingDetails(onboardingStatus, onboarding);
+  const hasPendingSetup = status === 'authenticated' && showOnboarding && pendingDetails.length > 0;
   const initialRoute = newCompanyRegistration
     ? 'CompanyDetails'
     : celebrate
@@ -29,8 +36,17 @@ export function RootNavigator() {
     : onboardingRouteForStatus(onboardingStatus);
 
   useEffect(() => {
-    setSetupReminderVisible(status === 'authenticated' && showOnboarding && pendingDetails.length > 0);
-  }, [status, showOnboarding, pendingDetails.length]);
+    if (!hasPendingSetup) {
+      setupReminderShown.current = false;
+      setSetupReminderVisible(false);
+      return;
+    }
+    if (shouldShowSetupReminder(status, showOnboarding, pendingDetails.length, sessionRestored)
+      && !setupReminderShown.current) {
+      setupReminderShown.current = true;
+      setSetupReminderVisible(true);
+    }
+  }, [hasPendingSetup, status, showOnboarding, pendingDetails.length, sessionRestored]);
 
   if (status === 'loading') {
     return <SplashScreen />;

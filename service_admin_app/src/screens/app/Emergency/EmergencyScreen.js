@@ -3,7 +3,7 @@ import {
   AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { customerApi, fieldApi } from '../../../api/resources';
+import { customerApi } from '../../../api/resources';
 import { dialPhone, supportPhoneFromEnv } from '../../../constants/supportContact';
 import { AppBar } from '../../../components/AppBar';
 import { Banner } from '../../../components/Banner';
@@ -124,6 +124,12 @@ export function EmergencyScreen() {
       setError('Choose a site first.');
       return;
     }
+    if (site.latitude == null || site.longitude == null
+      || String(site.latitude).trim() === '' || String(site.longitude).trim() === ''
+      || !Number.isFinite(Number(site.latitude)) || !Number.isFinite(Number(site.longitude))) {
+      setError('Add a map pin to this site before requesting an Emergency specialist.');
+      return;
+    }
     const problemTitle = isCustomProblem ? otherProblem.trim() : problem.trim();
     if (detail.trim().length < 2 && problemTitle.length < 2) {
       setError('Describe what happened so the engineer can prepare.');
@@ -148,6 +154,24 @@ export function EmergencyScreen() {
       detail.trim(),
     ].filter(Boolean).join(' · ');
     try {
+      stage = 'Preparing emergency marketplace request';
+      setSubmitStage(stage);
+      const categoriesResponse = await customerApi.serviceCategories();
+      const emergencyCategory = (categoriesResponse && categoriesResponse.categories || [])
+        .find((category) => category.code === 'emergency_marketplace');
+      if (!emergencyCategory) {
+        throw new Error('Emergency Service is not available in the service marketplace.');
+      }
+      const emergencyFlow = await customerApi.serviceCategory(emergencyCategory.id);
+      const emergencyStep = (emergencyFlow && emergencyFlow.steps || [])
+        .find((step) => step.code === 'emergency_type' && step.kind === 'choice');
+      const selectedProblem = problemItems.find((item) => item.label === problem);
+      const problemCode = selectedProblem ? selectedProblem.code : 'other';
+      const problemOption = emergencyStep
+        && (emergencyStep.options || []).find((option) => option.code === problemCode);
+      if (!emergencyStep || !problemOption) {
+        throw new Error('The selected emergency problem is not available for marketplace dispatch.');
+      }
       const attachmentIds = [];
       for (let index = 0; index < photos.length; index += 1) {
         const photo = photos[index];
@@ -173,11 +197,12 @@ export function EmergencyScreen() {
       }
       stage = 'Sending emergency request';
       setSubmitStage(stage);
-      const result = await fieldApi.createSignal({
-        kind: 'emergency',
-        title,
-        detail: body || title,
+      const result = await customerApi.createServiceRequest({
+        categoryId: emergencyCategory.id,
         siteId: site.id,
+        requestTitle: `Emergency: ${title}`.slice(0, 160),
+        requestDetails: body || title,
+        selections: [{ stepId: emergencyStep.id, optionId: problemOption.id }],
         attachmentIds,
         priorityLevel: sla,
         priorityOffer: sla === 'standard' ? 0 : priorityOffer,
@@ -186,38 +211,16 @@ export function EmergencyScreen() {
           ...(preferredDate ? { preferredDate } : {}),
           ...(preferredTime ? { preferredTime } : {}),
         } : {}),
-        ...((sla === 'critical' ? selectedSla.meta && selectedSla.meta.minutes
-          : sla === 'urgent' ? requestedWithinHours * 60 : null)
-          ? {
-            etaMinutes: sla === 'critical'
-              ? selectedSla.meta.minutes
-              : requestedWithinHours * 60,
-          }
-          : {}),
       });
-      const signalId = result && result.signal && result.signal.id || '';
-      const requestId = result && result.job && result.job.code || signalId;
-      if (!requestId) {
-        throw new Error('The server did not confirm the emergency request ID. Please contact support before retrying.');
+      if (!result || !result.serviceRequest || !result.confirmation) {
+        throw new Error('The service did not confirm the Emergency marketplace request.');
       }
-      navigation.navigate('EmergencyConfirmation', {
-        requestId,
-        signalId,
-        jobId: result && result.job && result.job.id,
-        job: result && result.job,
-        responseSla: sla === 'urgent'
-          ? `Within ${requestedWithinHours} hours`
-          : sla === 'critical'
-            ? `${selectedSla.meta && selectedSla.meta.minutes || 30} minute response target`
-            : 'Scheduled service',
-        priorityLevel: sla,
-        priorityOffer: sla === 'standard' ? 0 : priorityOffer,
-        requestedWithinHours: sla === 'urgent' ? requestedWithinHours : null,
-        preferredDate: sla === 'standard' ? preferredDate : '',
-        preferredTime: sla === 'standard' ? preferredTime : '',
-        slaMinutes: sla === 'critical' ? selectedSla.meta && selectedSla.meta.minutes : null,
-        location: [exact.trim(), site.siteName, site.city].filter(Boolean).join(' — '),
-        issue: title,
+      navigation.navigate('QuickServices', {
+        screen: 'ServiceDone',
+        params: {
+          serviceRequest: result.serviceRequest,
+          confirmation: result.confirmation,
+        },
       });
     } catch (err) {
       const diagnostic = [
@@ -239,7 +242,7 @@ export function EmergencyScreen() {
       <View style={[styles.alert, { backgroundColor: colors.dangerSurface, borderRadius: radius.card }]}>
         <Text style={[type.heading, { color: colors.danger }]}>Production downtime = direct loss</Text>
         <Text style={[type.small, { color: colors.danger }]}>
-          Choose a response priority. Any priority offer is recorded with your request.
+          Choose a response priority. Any extra charge you select is included in the final estimate and bill.
         </Text>
       </View>
       <View style={[styles.directCall, { backgroundColor: colors.dangerSurface, borderColor: colors.danger, borderRadius: radius.card }]}>
@@ -342,17 +345,12 @@ export function EmergencyScreen() {
         accessibilityRole="radiogroup"
         accessibilityLabel="Service priority"
       >
-        <Text style={type.label}>Service priority</Text>
+        <Text style={type.label}>Response SLA</Text>
         <View style={styles.slaRow}>
           {slaOptions.map((option, index) => {
             const selected = sla === option.code;
             const ink = toneInk(colors, option.tone);
-            const label = PRIORITY_LABELS[option.code] || option.summary || option.label;
-            const detailLabel = option.code === 'critical'
-              ? 'No date or time'
-              : option.code === 'urgent'
-                ? 'Within 2h or 5h'
-                : 'Choose date and time';
+            const label = PRIORITY_LABELS[option.code] || option.label;
             return (
               <Pressable
                 key={option.code}
@@ -373,8 +371,8 @@ export function EmergencyScreen() {
                   },
                 ]}
               >
-                <Text style={[type.heading, { color: ink.fg }]}>{label}</Text>
-                <Text style={[type.small, { color: ink.fg }]}>{detailLabel}</Text>
+                <Text style={[type.heading, { color: ink.fg }]}>{option.summary}</Text>
+                <Text style={[type.small, { color: ink.fg }]}>{label}</Text>
               </Pressable>
             );
           })}
@@ -459,6 +457,7 @@ export function EmergencyScreen() {
           priority={sla}
           value={priorityOffer}
           onChange={setPriorityOffer}
+          helperText="This charge is included in the final service estimate and bill."
         />
       ) : null}
       {!catalog.loading && catalog.error && !slaOptions.length ? (

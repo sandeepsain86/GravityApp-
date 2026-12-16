@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { catalogApi } from '../../../api/resources';
 import { Button } from '../../../components/Button';
-import { DatePickerField } from '../../../components/DatePickerField';
 import { EmptyState } from '../../../components/EmptyState';
 import { FlowScreen } from '../../../components/FlowScreen';
 import { Glyph } from '../../../components/Glyph';
@@ -23,7 +22,6 @@ import {
   applyAnswer,
   pathFromTrail,
   phaseProgress,
-  SERVICE_TIME_SLOTS,
   siteErrors,
   stepFieldErrors,
   stepProgress,
@@ -34,6 +32,12 @@ import {
 } from '../../../flows/serviceFlow';
 import { useTheme } from '../../../theme/ThemeContext';
 import { ServiceFieldInput, ServiceOptionCard, SiteOption } from './ServiceFields';
+import { ServicePriorityFields } from './ServicePriorityFields';
+import {
+  isValidPriorityOffer,
+  minimumPriorityOffer,
+  normalizeRepairUrgency,
+} from '../../../flows/priorityOffer';
 
 function categoryPresentation(draft) {
   return {
@@ -88,6 +92,10 @@ export function ServiceStepScreen() {
   const currentStepId = current ? current.id : '';
   const categoryCode = draft.categoryCode || '';
   const presentation = categoryPresentation(draft);
+  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
+    ? draft.priorityOffer
+    : minimumPriorityOffer(priorityLevel);
   const progress = finished ? phaseProgress(trail, 'site') : stepProgress(trail, current.title);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const sectionY = useRef({});
@@ -573,37 +581,24 @@ export function ServiceStepScreen() {
           style={styles.section}
           onLayout={(event) => { sectionY.current.site = event.nativeEvent.layout.y; }}
         >
-          <Text style={type.heading}>Date &amp; Time</Text>
-          <DatePickerField
-            label="Preferred date"
-            value={draft.preferredDate || ''}
-            onChange={(preferredDate) => patch({ preferredDate })}
-            hint="Optional"
-          />
-          <Text style={type.label}>Preferred time</Text>
-          <View style={styles.timeGrid}>
-            {SERVICE_TIME_SLOTS.map((slot) => {
-              const selected = draft.preferredTime === slot.value;
-              return (
-                <Pressable
-                  key={slot.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => patch({ preferredTime: slot.value })}
-                  style={[
-                    styles.timeSlot,
-                    {
-                      borderColor: selected ? colors.primary : colors.border,
-                      backgroundColor: selected ? colors.primaryLight : colors.surface,
-                      borderRadius: radius.md,
-                    },
-                  ]}
-                >
-                  <Text style={[type.body, { color: selected ? colors.primary : colors.text }]}>{slot.label}</Text>
-                </Pressable>
-              );
+          <ServicePriorityFields
+            priorityLevel={priorityLevel}
+            priorityOffer={priorityOffer}
+            requestedWithinHours={draft.requestedWithinHours}
+            preferredDate={draft.preferredDate}
+            preferredTime={draft.preferredTime}
+            onPriorityChange={(value) => patch({
+              priorityLevel: value,
+              priorityOffer: minimumPriorityOffer(value),
+              requestedWithinHours: value === 'urgent' ? 2 : null,
+              preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
+              preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
             })}
-          </View>
+            onPriorityOfferChange={(value) => patch({ priorityOffer: value })}
+            onRequestedWithinHoursChange={(value) => patch({ requestedWithinHours: value })}
+            onPreferredDateChange={(value) => patch({ preferredDate: value })}
+            onPreferredTimeChange={(value) => patch({ preferredTime: value })}
+          />
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <Text style={type.label} accessibilityRole="header">
             {`STEP ${sections.length + 1} — WHICH SITE?`}

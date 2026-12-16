@@ -4,6 +4,7 @@ const { createCompanySchema } = require('../../../src/validators/energy_service/
 const { createSiteSchema } = require('../../../src/validators/energy_service/site.validator');
 const { createSignalSchema } = require('../../../src/validators/energy_service/field.validator');
 const {
+  createServiceRequestSchema,
   contractListQuery,
   createRescheduleSchema,
   serviceRatingSchema,
@@ -337,6 +338,74 @@ test('validates emergency priority offers and the matching scheduling rules', ()
     query: {},
     params: {},
   }).success, false);
+});
+
+test('validates service booking priority, extra charges and scheduling rules', () => {
+  const request = (body) => ({
+    body: {
+      categoryId: '11111111-1111-1111-1111-111111111111',
+      siteId: '22222222-2222-2222-2222-222222222222',
+      selections: [{ stepId: '33333333-3333-3333-3333-333333333333', optionId: '44444444-4444-4444-4444-444444444444' }],
+      ...body,
+    },
+    query: {},
+    params: {},
+  });
+
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'critical',
+    priorityOffer: 200,
+  })).success, true);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'critical',
+    priorityOffer: 700,
+  })).success, true);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 120,
+    requestedWithinHours: 2,
+  })).success, true);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 700,
+    requestedWithinHours: 5,
+  })).success, true);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'standard',
+    priorityOffer: 0,
+    preferredDate: '2026-12-20',
+    preferredTime: '09:00',
+  })).success, true);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    requestTitle: 'Emergency: PLC fault',
+    requestDetails: 'PLC control failure at the north panel.',
+    priorityLevel: 'critical',
+    priorityOffer: 200,
+  })).success, true);
+
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'critical',
+    priorityOffer: 230,
+    preferredDate: '2026-12-20',
+  })).success, false);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 120,
+    preferredDate: '2026-12-20',
+    requestedWithinHours: 2,
+  })).success, false);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'urgent',
+    priorityOffer: 140,
+    requestedWithinHours: 5,
+  })).success, false);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    priorityLevel: 'standard',
+    priorityOffer: 1,
+  })).success, false);
+  assert.equal(createServiceRequestSchema.safeParse(request({
+    requestTitle: 'E'.repeat(161),
+  })).success, false);
 });
 
 test('requires recommendations to reference one registered device and recent job', () => {
