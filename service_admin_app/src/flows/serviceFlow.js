@@ -2,8 +2,8 @@
 import {
   isValidPriorityOffer,
   minimumPriorityOffer,
-  normalizeRepairUrgency,
 } from './priorityOffer';
+import { formatCharge, standardTaskCharge } from './standardTaskCharges';
 
 const KNOWN_FIELDS = new Set(['text', 'textarea', 'select', 'multiselect', 'number']);
 
@@ -256,27 +256,49 @@ export function reviewRows(draft, site) {
     });
     rows.push({ label: 'Site type', value: site.siteTypeLabel || site.siteType, edit: { kind: 'site' } });
   }
-  if (draft.preferredDate) rows.push({ label: 'Preferred date', value: draft.preferredDate });
-  if (draft.preferredTime) rows.push({ label: 'Preferred time', value: draft.preferredTime });
-  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
-  const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
-    ? draft.priorityOffer
-    : minimumPriorityOffer(priorityLevel);
+  const priorityLevel = ['critical', 'urgent', 'standard'].includes(draft.priorityLevel)
+    ? draft.priorityLevel
+    : '';
+  if (priorityLevel === 'standard' && draft.preferredDate) {
+    rows.push({ label: 'Preferred date', value: draft.preferredDate });
+  }
+  if (priorityLevel === 'standard' && draft.preferredTime) {
+    rows.push({ label: 'Preferred time', value: draft.preferredTime });
+  }
+  const priorityOffer = priorityLevel
+    ? isValidPriorityOffer(priorityLevel, draft.priorityOffer)
+      ? draft.priorityOffer
+      : minimumPriorityOffer(priorityLevel)
+    : 0;
   rows.push({
     label: 'Service priority',
-    value: priorityLevel.charAt(0).toUpperCase() + priorityLevel.slice(1),
+    value: priorityLevel
+      ? priorityLevel.charAt(0).toUpperCase() + priorityLevel.slice(1)
+      : 'Not selected',
   });
-  if (priorityLevel !== 'standard') {
+  if (priorityLevel && priorityLevel !== 'standard') {
     rows.push({ label: 'Extra charge', value: `₹${priorityOffer}` });
   }
   if (priorityLevel === 'urgent') {
     rows.push({ label: 'Requested within', value: `${draft.requestedWithinHours || 2} hours` });
   }
+  const standard = standardTaskCharge(draft);
+  if (standard) {
+    rows.push({
+      label: 'Standard charge for this task',
+      value: `${formatCharge(standard.charge)} · ${standard.label}`,
+    });
+  }
   return rows;
 }
 
 export function buildServiceRequest(draft) {
-  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityLevel = ['critical', 'urgent', 'standard'].includes(draft.priorityLevel)
+    ? draft.priorityLevel
+    : '';
+  if (!priorityLevel) {
+    throw new Error('Choose a service priority.');
+  }
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
@@ -303,7 +325,13 @@ export function buildServiceRequest(draft) {
       .map((item) => ({ stepId: item.stepId, optionId: item.optionId })),
   };
   if (payload.priorityLevel === 'urgent') {
-    payload.requestedWithinHours = Number(draft.requestedWithinHours || 2);
+    const requestedWithinHours = draft.requestedWithinHours == null
+      ? 2
+      : Number(draft.requestedWithinHours);
+    if (![2, 5].includes(requestedWithinHours)) {
+      throw new Error('Choose whether service is needed within 2 or 5 hours.');
+    }
+    payload.requestedWithinHours = requestedWithinHours;
   }
   if (answers.length) payload.answers = answers;
   if (priorityLevel === 'standard' && draft.preferredDate) payload.preferredDate = draft.preferredDate;

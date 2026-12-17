@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { catalogApi } from '../../../api/resources';
@@ -12,6 +12,7 @@ import { ErrorState } from '../../../components/ui/ErrorState';
 import { PhotoPreviewGrid } from '../../../components/ui/PhotoPreviewGrid';
 import { useFlowDraft } from '../../../flows/FlowDraft';
 import { useCompanySites } from '../../../flows/useCompanySites';
+import { SERVICE_VISIT_FEE_INR, SERVICE_TRAVEL_RATE_INR_PER_KM, estimateVisitTotal } from './bookingFees';
 import { useAuth } from '../../../hooks/useAuth';
 import { Select } from '../../../components/ui/Select';
 import { pickAttachmentPhotos } from '../../../utils/pickAttachments';
@@ -36,7 +37,6 @@ import { ServicePriorityFields } from './ServicePriorityFields';
 import {
   isValidPriorityOffer,
   minimumPriorityOffer,
-  normalizeRepairUrgency,
 } from '../../../flows/priorityOffer';
 
 function categoryPresentation(draft) {
@@ -76,6 +76,23 @@ export function ServiceStepScreen() {
   const { company } = useAuth();
   const { draft, patch } = useFlowDraft();
   const { sites, loading: sitesLoading, error: sitesError, reload: reloadSites } = useCompanySites();
+  const companyLocation = useMemo(() => {
+    if (!company || company.latitude == null || company.longitude == null) return null;
+    return { lat: Number(company.latitude), lng: Number(company.longitude) };
+  }, [company]);
+  const siteDistance = useMemo(() => {
+    const site = sites.find((item) => item.id === draft.siteId);
+    if (!site || !companyLocation
+      || !Number.isFinite(companyLocation.lat) || !Number.isFinite(companyLocation.lng)
+      || !Number.isFinite(Number(site.latitude)) || !Number.isFinite(Number(site.longitude))) return 0;
+    const R = 6371;
+    const dLat = (Number(site.latitude) - companyLocation.lat) * Math.PI / 180;
+    const dLng = (Number(site.longitude) - companyLocation.lng) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2
+      + Math.cos(companyLocation.lat * Math.PI / 180) * Math.cos(Number(site.latitude) * Math.PI / 180)
+      * Math.sin(dLng / 2) ** 2;
+    return Math.round(2 * R * Math.asin(Math.sqrt(a)) * 10) / 10;
+  }, [sites, draft.siteId, companyLocation]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -92,7 +109,9 @@ export function ServiceStepScreen() {
   const currentStepId = current ? current.id : '';
   const categoryCode = draft.categoryCode || '';
   const presentation = categoryPresentation(draft);
-  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityLevel = ['critical', 'urgent', 'standard'].includes(draft.priorityLevel)
+    ? draft.priorityLevel
+    : '';
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
@@ -257,6 +276,11 @@ export function ServiceStepScreen() {
   }
 
   function review() {
+    if (!priorityLevel) {
+      setFormError('Choose a service priority before reviewing your request.');
+      scrollToSpot('site');
+      return;
+    }
     for (const step of doneSteps) {
       if (step.kind !== 'form') continue;
       const stepErrors = stepFieldErrors(visibleFields(step, answers), answers);
@@ -576,6 +600,47 @@ export function ServiceStepScreen() {
 
       {sections.map((step, index) => renderSection(step, index))}
 
+      {!finished && !draft.siteId ? (
+        <View style={[styles.feeCard, {
+          backgroundColor: colors.primary,
+          borderColor: colors.primaryDark,
+          borderRadius: radius.card,
+        }]}
+        >
+          <View style={[styles.feeIcon, { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: radius.md }]}>
+            <Glyph name="pin" color={colors.onAccent} size={22} />
+          </View>
+          <View style={styles.feeCopy}>
+            <Text style={[type.heading, { color: colors.onAccent }]}>Visit charge ₹{SERVICE_VISIT_FEE_INR} + ₹20/km travel</Text>
+            <Text style={[type.small, { color: colors.onAccent, opacity: 0.85 }]}>
+              {SERVICE_VISIT_FEE_INR} minimum visit fee plus ₹20 per km from the nearest specialist to your site — added automatically to your total.
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
+      {finished && draft.siteId ? (
+        <View style={[styles.feeTotalCard, {
+          backgroundColor: colors.primary,
+          borderColor: colors.primaryDark,
+          borderRadius: radius.card,
+        }]}
+        >
+          <View style={[styles.feeIcon, { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: radius.md }]}>
+            <Glyph name="cover" color={colors.onAccent} size={22} />
+          </View>
+          <View style={styles.feeCopy}>
+            <Text style={[type.label, { color: colors.onAccent, opacity: 0.9 }]}>ESTIMATED TOTAL</Text>
+            <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
+              ₹{estimateVisitTotal(siteDistance).toLocaleString('en-IN')}
+            </Text>
+            <Text style={[type.small, { color: colors.onAccent, opacity: 0.85 }]}>
+              ₹{SERVICE_VISIT_FEE_INR} visit charge + ₹{SERVICE_TRAVEL_RATE_INR_PER_KM}/km × {siteDistance.toFixed(1)} km site distance
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
       {finished ? (
         <View
           style={styles.section}
@@ -587,13 +652,16 @@ export function ServiceStepScreen() {
             requestedWithinHours={draft.requestedWithinHours}
             preferredDate={draft.preferredDate}
             preferredTime={draft.preferredTime}
-            onPriorityChange={(value) => patch({
-              priorityLevel: value,
-              priorityOffer: minimumPriorityOffer(value),
-              requestedWithinHours: value === 'urgent' ? 2 : null,
-              preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
-              preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
-            })}
+            onPriorityChange={(value) => {
+              setFormError('');
+              patch({
+                priorityLevel: value,
+                priorityOffer: minimumPriorityOffer(value),
+                requestedWithinHours: value === 'urgent' ? 2 : null,
+                preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
+                preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
+              });
+            }}
             onPriorityOfferChange={(value) => patch({ priorityOffer: value })}
             onRequestedWithinHoursChange={(value) => patch({ requestedWithinHours: value })}
             onPreferredDateChange={(value) => patch({ preferredDate: value })}
@@ -684,6 +752,37 @@ const styles = StyleSheet.create({
   section: {
     gap: 10,
   },
+  feeAmount: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  feeCard: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+  },
+  feeTotalCard: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+  },
+  feeIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feeCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   choiceGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -691,7 +790,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   choiceCell: {
-    width: '48%',
+    width: '100%',
   },
   choiceCellSelected: {
     width: '100%',

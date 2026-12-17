@@ -43,7 +43,7 @@ export function AppNavigator({ initialRouteName = 'Dashboard' }) {
     ...screenOptions,
     contentStyle: {
       ...screenOptions.contentStyle,
-      paddingBottom: 74 + insets.bottom,
+      paddingBottom: 58 + insets.bottom,
     },
   };
 
@@ -115,6 +115,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 10,
-    paddingTop: 5,
+    paddingTop: 2,
   },
 });

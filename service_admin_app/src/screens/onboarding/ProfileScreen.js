@@ -177,6 +177,11 @@ export function ProfileScreen() {
             <Text style={[type.muted, { color: colors.primarySoft }]}>
               {roleLabel(user && user.role)}
             </Text>
+            {user && user.email && !user.emailVerified ? (
+              <Text style={[styles.pendingTag, { color: colors.warning, backgroundColor: colors.warningSurface }]}>
+                Email verification pending
+              </Text>
+            ) : null}
           </View>
         </Card>
         <Banner message={photoError} />
@@ -402,6 +407,15 @@ const styles = StyleSheet.create({
   heroCopy: {
     flex: 1,
     gap: 4,
+  },
+  pendingTag: {
+    alignSelf: 'flex-start',
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 9,
+    fontSize: 11,
+    fontWeight: '700',
   },
   photoWrap: {
     position: 'relative',

@@ -78,6 +78,7 @@ function resolveApiBaseUrl() {
 
 export const config = {
   apiBaseUrl: resolveApiBaseUrl(),
-  mapTilerApiKey: Config.MAPTILER_API_KEY || '',
+  googleMapsApiKey: Config.GOOGLE_MAPS_API_KEY || '',
+  googleMapsMapId: Config.GOOGLE_MAPS_MAP_ID || '',
   isDev: __DEV__,
 };

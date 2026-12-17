@@ -164,7 +164,7 @@
             <div><dt>Service radius</dt><dd>{{ data.account.travelRadiusKm === null ? 'Not recorded' : data.account.travelRadiusKm + ' km' }}</dd></div>
             <div><dt>Availability</dt><dd>{{ person.profile.online === null ? 'Not tracked' : person.profile.online ? 'Online' : 'Offline' }}{{ person.profile.busy ? ' · On service' : '' }}</dd></div>
           } @else {
-            <div><dt>Email verified</dt><dd>{{ data.account.emailVerified === null ? 'Not recorded' : data.account.emailVerified ? 'Yes' : 'No' }}</dd></div>
+            <div><dt>Email verified</dt><dd>{{ emailVerificationLabel(data.account.emailVerified, person.email) }}</dd></div>
             <div><dt>Phone verified</dt><dd>{{ data.account.phoneVerified === null ? 'Not recorded' : data.account.phoneVerified ? 'Yes' : 'No' }}</dd></div>
           }
         </dl>
@@ -358,7 +358,7 @@
         <div class="section-heading"><div><h2>Contact &amp; account</h2><p>Registration information saved by the mobile app.</p></div></div>
         <dl class="detail-list">
           <div><dt>Full name</dt><dd>{{ person.name }}</dd></div>
-          <div><dt>Email</dt><dd>{{ person.email || 'Not provided' }} @if (data.account.emailVerified !== null) { <span class="verification-mark">{{ data.account.emailVerified ? 'Verified' : 'Unverified' }}</span> }</dd></div>
+          <div><dt>Email</dt><dd>{{ person.email || 'Not provided' }} <span class="verification-mark">{{ emailVerificationLabel(data.account.emailVerified, person.email) }}</span></dd></div>
           <div><dt>Primary phone</dt><dd>{{ person.phone || 'Not provided' }} @if (data.account.phoneVerified !== null) { <span class="verification-mark">{{ data.account.phoneVerified ? 'Verified' : 'Unverified' }}</span> }</dd></div>
           @if (data.account.secondaryPhone) { <div><dt>Secondary phone</dt><dd>{{ data.account.secondaryPhone }}</dd></div> }
           @if (data.account.dateOfBirth) { <div><dt>Date of birth</dt><dd>{{ data.account.dateOfBirth }}</dd></div> }

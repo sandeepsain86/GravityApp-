@@ -300,7 +300,7 @@ async function verifyOtp(input, req) {
       throw new AppError('This account is not active.', 403, 'ACCOUNT_INACTIVE');
     }
 
-    if (isEmail) await userModel.setEmailVerified(user.id, client);
+    if (isEmail) await userModel.setEmailVerified(user.id, true, client);
     else await userModel.setPhoneVerified(user.id, client);
     await userModel.touchLastLogin(user.id, client);
     user = await userModel.findById(user.id, client);
@@ -596,7 +596,7 @@ async function verifyEmail({ token, currentUserId }) {
       );
     }
     userId = record.user_id;
-    await userModel.setEmailVerified(userId, client);
+    await userModel.setEmailVerified(userId, true, client);
     await otpModel.markVerified(record.id, client);
     await client.query('COMMIT');
   } catch (err) {

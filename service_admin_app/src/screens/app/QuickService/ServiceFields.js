@@ -79,7 +79,7 @@ export function ServiceOptionCard({
   optionRef,
   accessibilityRole = 'button',
 }) {
-  const { colors, radius, type } = useTheme();
+  const { colors, radius } = useTheme();
   const icon = (OPTION_GLYPHS[categoryCode] && OPTION_GLYPHS[categoryCode][option.code])
     || option.iconKey
     || CATEGORY_GLYPHS[categoryCode]
@@ -103,21 +103,21 @@ export function ServiceOptionCard({
         {showIcon ? (
           <View style={[styles.optionIcon, {
             backgroundColor: selected ? colors.primary : colors.primaryLight,
-            borderRadius: radius.chip,
+            borderRadius: radius.md,
           }]}
           >
-            <Glyph name={icon} color={selected ? colors.onAccent : colors.primary} size={compact ? 16 : 19} />
+            <Glyph name={icon} color={selected ? colors.onAccent : colors.primary} size={22} />
           </View>
         ) : null}
         <View style={styles.optionCopy}>
           <Text
-            style={[compact ? type.small : type.heading, selected ? { color: colors.primary } : null]}
+            style={[styles.optionTitle, { color: selected ? colors.primary : colors.text }]}
             numberOfLines={compact && !selected ? 2 : undefined}
           >
             {option.name}
           </Text>
           {option.summary ? (
-            <Text style={type.small} numberOfLines={compact && !selected ? 2 : undefined}>
+            <Text style={[styles.optionSummary, { color: colors.textTertiary }]} numberOfLines={compact && !selected ? 2 : undefined}>
               {option.summary}
             </Text>
           ) : null}
@@ -457,19 +457,30 @@ const styles = StyleSheet.create({
   },
   optionCardCompact: {
     minHeight: 76,
-    padding: 8,
-    gap: 7,
+    padding: 10,
+    gap: 10,
   },
   optionIcon: {
-    width: 36,
-    height: 36,
+    width: 46,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    gap: 3,
+  },
+  optionTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  optionSummary: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '400',
   },
   field: {
     gap: 8,

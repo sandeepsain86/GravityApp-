@@ -14,8 +14,8 @@ import { phaseProgress, siteErrors } from '../../../flows/serviceFlow';
 import {
   isValidPriorityOffer,
   minimumPriorityOffer,
-  normalizeRepairUrgency,
 } from '../../../flows/priorityOffer';
+import { formatCharge, standardTaskCharge } from '../../../flows/standardTaskCharges';
 import { ServicePriorityFields } from './ServicePriorityFields';
 import { useTheme } from '../../../theme/ThemeContext';
 import { useFormNavigationField } from '../../../components/forms/FormNavigation';
@@ -29,11 +29,14 @@ export function ServiceSiteScreen() {
   const siteFieldRef = useRef(null);
   const firstSiteRef = useRef(null);
   const progress = phaseProgress(draft.trail, 'site');
-  const priorityLevel = normalizeRepairUrgency(draft.priorityLevel);
+  const priorityLevel = ['critical', 'urgent', 'standard'].includes(draft.priorityLevel)
+    ? draft.priorityLevel
+    : '';
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
+  const standardCharge = standardTaskCharge(draft);
   const focusSiteField = useCallback(() => {
     const target = firstSiteRef.current && findNodeHandle(firstSiteRef.current);
     if (target != null) AccessibilityInfo.setAccessibilityFocus(target);
@@ -63,6 +66,10 @@ export function ServiceSiteScreen() {
   }
 
   function continueNext() {
+    if (!priorityLevel) {
+      setErrors({ form: 'Choose a service priority before reviewing your request.' });
+      return;
+    }
     const next = siteErrors(draft);
     if (next) {
       setErrors(next);
@@ -148,6 +155,17 @@ export function ServiceSiteScreen() {
           />
         ) : null}
       </View>
+      {draft.siteId && standardCharge ? (
+        <View style={[styles.chargeCard, { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderRadius: radius.md }]}>
+          <Text style={[type.heading, { color: colors.primary }]}>
+            Standard charge for this task
+          </Text>
+          <Text style={type.small}>
+            {standardCharge.label} — {formatCharge(standardCharge.charge)} visit/service charge.
+            Extra charges for Critical / Urgent priority are added separately.
+          </Text>
+        </View>
+      ) : null}
       {errors.siteId ? <Text style={[type.small, { color: colors.danger }]}>{errors.siteId}</Text> : null}
       <ServicePriorityFields
         priorityLevel={priorityLevel}
@@ -155,13 +173,16 @@ export function ServiceSiteScreen() {
         requestedWithinHours={draft.requestedWithinHours}
         preferredDate={draft.preferredDate}
         preferredTime={draft.preferredTime}
-        onPriorityChange={(value) => patch({
-          priorityLevel: value,
-          priorityOffer: minimumPriorityOffer(value),
-          requestedWithinHours: value === 'urgent' ? 2 : null,
-          preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
-          preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
-        })}
+        onPriorityChange={(value) => {
+          setErrors({});
+          patch({
+            priorityLevel: value,
+            priorityOffer: minimumPriorityOffer(value),
+            requestedWithinHours: value === 'urgent' ? 2 : null,
+            preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
+            preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
+          });
+        }}
         onPriorityOfferChange={(value) => patch({ priorityOffer: value })}
         onRequestedWithinHoursChange={(value) => patch({ requestedWithinHours: value })}
         onPreferredDateChange={(value) => patch({ preferredDate: value })}
@@ -176,6 +197,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 14,
+    gap: 4,
+  },
+  chargeCard: {
+    marginTop: 12,
+    padding: 14,
+    borderWidth: 1,
     gap: 4,
   },
 });

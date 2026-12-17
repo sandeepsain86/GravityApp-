@@ -140,6 +140,13 @@ export class RegistrationProfilePage {
     return /\b(?:years?|yrs?)\b/i.test(value) ? value : `${value} years`;
   }
 
+  emailVerificationLabel(verified: boolean | null, email: string | null): string {
+    if (!email) return 'Not provided';
+    if (verified === true) return 'Verified';
+    if (verified === false) return 'Unverified';
+    return 'Pending verification';
+  }
+
   mapUrl(location: { latitude: number; longitude: number }): string {
     return `https://www.google.com/maps?q=${location.latitude},${location.longitude}`;
   }

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Text } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button } from '../../../components/Button';
+import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
 import { EmptyState } from '../../../components/EmptyState';
 import { Facts } from '../../../components/Facts';
 import { FlowScreen } from '../../../components/FlowScreen';
@@ -27,6 +29,8 @@ export function ProjectDoneScreen() {
     && confirmation.status === 'submitted'
     && projectRequest,
   );
+
+  const [successPopupVisible, setSuccessPopupVisible] = useState(accepted);
 
   function backToProjects() {
     navigation.popToTop();
@@ -83,6 +87,13 @@ export function ProjectDoneScreen() {
           { label: 'Budget', value: budget },
           ...details,
         ]}
+      />
+      <RequestSuccessPopup
+        visible={successPopupVisible}
+        title="Project request created!"
+        message="Your project request has been confirmed and sent to the Gravity Hub team."
+        reference={confirmation.projectRequestId ? `Reference · ${confirmation.projectRequestId}` : undefined}
+        onOk={() => setSuccessPopupVisible(false)}
       />
     </FlowScreen>
   );

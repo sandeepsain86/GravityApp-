@@ -165,7 +165,10 @@ const RegistrationService = {
     if (address.length < 5) throw ApiError.badRequest('Enter a complete current address');
     if (emergencyContactName.length < 2) throw ApiError.badRequest('Enter a valid emergency contact name');
     if (!emergencyContact) {
-      throw ApiError.badRequest('Enter a valid 10-digit Indian emergency contact mobile number');
+      throw ApiError.badRequest('Alternative (emergency contact) number is required. Enter a valid 10-digit Indian mobile number');
+    }
+    if (application.mobile && emergencyContact === normalizeIndianMobile(application.mobile)) {
+      throw ApiError.badRequest('Alternative number cannot be the same as your registered mobile number. Enter a different number');
     }
 
     const profilePhoto = details.profilePhotoBase64
@@ -670,7 +673,10 @@ const RegistrationService = {
     if (updates.emergencyContact !== undefined) {
       dbUpdates.emergency_contact_phone = normalizeIndianMobile(updates.emergencyContact);
       if (!dbUpdates.emergency_contact_phone) {
-        throw ApiError.badRequest('Enter a valid 10-digit Indian emergency contact mobile number');
+        throw ApiError.badRequest('Enter a valid 10-digit Indian alternative mobile number');
+      }
+      if (user.mobile && dbUpdates.emergency_contact_phone === normalizeIndianMobile(user.mobile)) {
+        throw ApiError.badRequest('Alternative number cannot be the same as your registered mobile number. Enter a different number');
       }
     }
     if (updates.qualificationDetails !== undefined) dbUpdates.qualification_details = String(updates.qualificationDetails).trim();

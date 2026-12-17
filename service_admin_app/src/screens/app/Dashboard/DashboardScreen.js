@@ -1,77 +1,24 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { dashboardApi, notificationApi } from '../../../api/resources';
 import { Banner } from '../../../components/Banner';
-import { EmptyState } from '../../../components/EmptyState';
+
 import { Glyph } from '../../../components/Glyph';
 import { Screen } from '../../../components/Screen';
 import { SkeletonDashboard } from '../../../components/Skeleton';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { OfflineBanner } from '../../../components/ui/OfflineBanner';
 import { Avatar } from '../../../components/ui/Avatar';
-import { JobCard } from '../../../components/ui/JobCard';
-import { MiniCard } from '../../../components/ui/MiniCard';
-import { SearchBar } from '../../../components/ui/SearchBar';
-import { SectionHeader } from '../../../components/ui/SectionHeader';
-import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { useCatalog } from '../../../flows/useCatalog';
 import { useAuth } from '../../../hooks/useAuth';
 import { useTheme } from '../../../theme/ThemeContext';
-import { CATEGORY_TONES, toneInk } from '../../../theme/tokens';
+import { MiniCard } from '../../../components/ui/MiniCard';
+import { SectionHeader } from '../../../components/ui/SectionHeader';
 import { getErrorMessage } from '../../../utils/errors';
 import { avatarUri } from '../../../utils/avatar';
-import {
-  boardSearch,
-  jobStatusLabel,
-  operationMetrics,
-} from './dashboardView';
 
-const SERVICE_GLYPH = {
-  electrician: 'bolt',
-  panel_mcc: 'hammer',
-  cabling: 'wrench',
-  electrical_safety_audit: 'cert',
-  vfd_servo: 'spark',
-  plc: 'book',
-  hmi: 'hmi',
-  scada: 'scada',
-};
 
-const SERVICE_CATEGORY_LINK = {
-  panel: 'panel_mcc',
-  plc: 'plc',
-  cabling: 'cabling',
-  electrician: 'electrician',
-  vfd: 'vfd_servo',
-  vfd_servo: 'vfd_servo',
-  hmi: 'hmi',
-  scada: 'scada',
-  audit: 'electrical_safety_audit',
-  electrical_safety_audit: 'electrical_safety_audit',
-};
-
-const JOB_TABS = [
-  { id: 'active', label: 'Active' },
-  { id: 'done', label: 'Done' },
-];
-
-function filterJobs(jobs, tab) {
-  if (tab === 'active') {
-    return jobs.filter((job) => ['open', 'pending', 'in_progress', 'on_the_way'].includes(job.status));
-  }
-  if (tab === 'done') {
-    return jobs.filter((job) => job.status === 'completed' || job.status === 'done');
-  }
-  return [];
-}
-
-function jobTabCounts(jobs) {
-  return {
-    active: filterJobs(jobs, 'active').length,
-    done: filterJobs(jobs, 'done').length,
-  };
-}
 
 export function DashboardScreen() {
   const navigation = useNavigation();
@@ -86,8 +33,7 @@ export function DashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [jobTab, setJobTab] = useState('active');
+
 
   const load = useCallback(async () => {
     setError('');
@@ -124,10 +70,6 @@ export function DashboardScreen() {
   };
 
   const operations = (snapshot && snapshot.operations) || null;
-  const metrics = operationMetrics(operations);
-  const certMetric = metrics.find((metric) => metric.id === 'certs');
-  const found = boardSearch(operations, query);
-  const visibleServices = query.trim() ? found.services : [];
   const activeLiveJob = operations && operations.liveJob;
   const activeLiveJobRecord = activeLiveJob
     ? activeLiveJob.job || (activeLiveJob.jobId
@@ -142,15 +84,7 @@ export function DashboardScreen() {
     ].filter(Boolean).join(' · ')
     : '';
 
-  const jobsSource = useMemo(() => {
-    const base = (operations && operations.jobs) || [];
-    return found.jobs.length || query.trim() ? found.jobs : base;
-  }, [found.jobs, operations, query]);
-  const tabCounts = useMemo(() => jobTabCounts(jobsSource), [jobsSource]);
-  const filteredJobs = useMemo(
-    () => filterJobs(jobsSource, jobTab).slice(0, 4),
-    [jobsSource, jobTab],
-  );
+
   const openJobs = (initialTab = 'active') => navigation.navigate('Jobs', {
     screen: 'JobsList',
     params: { initialTab },
@@ -198,15 +132,11 @@ export function DashboardScreen() {
             <View style={styles.headerGlowRing} />
           </View>
           <View style={styles.headerTitle}>
-            <View style={styles.headerEyebrow}>
-              <View style={styles.headerLiveDot} />
-              <Text style={styles.headerEyebrowText}>SERVICE ADMIN</Text>
-            </View>
             <Text
               style={[styles.headerHeading, { color: colors.onAccent }]}
               accessibilityRole="header"
             >
-              {user && (user.fullName || user.name) ? user.fullName || user.name : 'Welcome'}
+              Hello, {user && (user.fullName || user.name) ? user.fullName || user.name : 'Welcome'}
             </Text>
             <Text style={[styles.headerSubheading, { color: colors.onAccent }]}>
               Your operations at a glance
@@ -222,7 +152,7 @@ export function DashboardScreen() {
                 pressed && styles.headerActionPressed,
               ]}
             >
-              <Glyph name="notifications-outline" color={colors.onAccent} size={21} />
+              <Glyph name="notifications-outline" color={colors.onAccent} size={16} />
               {unreadCount ? (
                 <View style={[
                   styles.notificationBadge,
@@ -287,12 +217,6 @@ export function DashboardScreen() {
       statusBarStyle={scheme === 'dark' ? 'light-content' : 'dark-content'}
       contentGap={space.section}
     >
-      <SearchBar
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search services and jobs"
-        accessibilityLabel="Search dashboard"
-      />
       {error && snapshot ? <Banner message={error} tone="warning" /> : null}
       {snapshot && snapshot.__offline ? (
         <OfflineBanner onRetry={retry} />
@@ -308,34 +232,7 @@ export function DashboardScreen() {
 
       {operations ? (
         <>
-          {visibleServices.length ? (
-            <View style={styles.searchResults}>
-              <SectionHeader title="Service results" />
-              <View style={[styles.categoryGrid, tabletLayout && styles.tabletCategoryGrid]}>
-                {visibleServices.map((service) => {
-                  const categoryCode = SERVICE_CATEGORY_LINK[String(service.code || '').toLowerCase()] || '';
-                  const slug = categoryCode || String(service.id || '').toLowerCase();
-                  return (
-                    <MiniCard
-                      key={service.id || service.name}
-                      style={styles.categoryCell}
-                      glyph={SERVICE_GLYPH[slug] || 'book'}
-                      tone={CATEGORY_TONES[slug] || 'primary'}
-                      colorful
-                      horizontal
-                      iconRight
-                      title={service.name}
-                      subtitle={service.summary}
-                      onPress={() => navigation.navigate('QuickServices', {
-                        screen: 'ServiceCategory',
-                        params: { categoryCode, query: service.name },
-                      })}
-                    />
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
+
 
           <Pressable
             accessibilityRole="button"
@@ -395,46 +292,7 @@ export function DashboardScreen() {
             </View>
           ) : null}
 
-          {metrics.length ? (
-            <View style={styles.metricSection}>
-              <View style={styles.metricHeader}>
-                <Text style={[type.heading, { color: colors.text }]}>Status overview</Text>
-              </View>
-              <View style={[styles.metricGrid, tabletLayout && styles.tabletMetricGrid]}>
-                {metrics.map((metric) => {
-                  const ink = toneInk(colors, metric.tone || 'primary');
-                  return (
-                    <Pressable
-                      key={metric.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${metric.label}: ${metric.value}`}
-                      onPress={() => {
-                        if (metric.id === 'amc') navigation.navigate('Amc', { screen: 'AmcList' });
-                        else if (metric.id === 'certs') navigation.navigate('Compliance');
-                        else openJobs('active');
-                      }}
-                      style={({ pressed }) => [
-                        styles.metricCard,
-                        {
-                          backgroundColor: ink.bg,
-                          borderColor: ink.bg,
-                          borderRadius: radius.card,
-                        },
-                        pressed && styles.metricPressed,
-                      ]}
-                    >
-                      <Text style={[type.heading, styles.metricValue, { color: ink.fg }]} numberOfLines={1}>
-                        {metric.value}
-                      </Text>
-                      <Text style={[type.small, styles.metricLabel, { color: ink.fg }]} numberOfLines={2}>
-                        {metric.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
+
 
           <View style={styles.actionsSection}>
             <SectionHeader title="Quick Actions" />
@@ -443,15 +301,20 @@ export function DashboardScreen() {
               onPress={() => navigation.navigate('QuickServices', { screen: 'ServiceCategory' })}
               style={[styles.quickServiceCard, { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderRadius: radius.card }]}
             >
-              <View style={[styles.actionIcon, { backgroundColor: colors.primary, borderRadius: radius.md }]}>
-                <Glyph name="pin" color={colors.onAccent} size={23} />
+              <View style={[styles.protectIcon, { backgroundColor: colors.primary, borderRadius: radius.md }]}>
+                <Glyph name="pin" color={colors.onAccent} size={28} />
               </View>
-              <Text style={[type.heading, { color: colors.text }]}>Quick Services</Text>
-              <Text style={[type.small, { color: colors.textSecondary }]}>Book a service and view request updates</Text>
-              <View style={styles.bookNow}>
-                <Text style={[type.label, { color: colors.primary }]}>Book now</Text>
-                <Glyph name="chevron" color={colors.primary} size={14} />
+              <View style={styles.protectCopy}>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>Quick Services</Text>
+                <Text style={[styles.cardCaption, { color: colors.textSecondary }]}>
+                  Book a service and view request updates
+                </Text>
+                <View style={styles.bookNow}>
+                  <Text style={[type.label, { color: colors.primary }]}>Book now</Text>
+                  <Glyph name="chevron" color={colors.primary} size={14} />
+                </View>
               </View>
+              <Glyph name="chevron" color={colors.primary} size={18} />
             </Pressable>
 
             <Pressable
@@ -470,8 +333,8 @@ export function DashboardScreen() {
                 <Glyph name="plant" color={colors.primary} size={28} />
               </View>
               <View style={styles.protectCopy}>
-                <Text style={[type.heading, { color: colors.textOnPrimary }]}>AMC coverage for your plant</Text>
-                <Text style={[type.small, { color: colors.textOnPrimary }]}>
+                <Text style={[styles.cardTitle, { color: colors.textOnPrimary }]}>AMC coverage for your plant</Text>
+                <Text style={[styles.cardCaption, { color: colors.textOnPrimary }]}>
                   Request an AMC quote tailored to your equipment and coverage needs.
                 </Text>
                 <View style={styles.protectBenefits}>
@@ -495,12 +358,12 @@ export function DashboardScreen() {
               </View>
               <View style={styles.promoCopy}>
                 <View style={styles.promoTitleRow}>
-                  <Text style={[type.heading, { color: colors.text }]}>Repair Center</Text>
+                  <Text style={[styles.cardTitle, { color: colors.text }]}>Repair Center</Text>
                   <View style={[styles.badgePill, { backgroundColor: colors.warning }]}>
                     <Text style={[styles.badgeText, { color: colors.onAccent }]}>SEND-IN</Text>
                   </View>
                 </View>
-                <Text style={[type.small, { color: colors.textSecondary }]}>
+                <Text style={[styles.cardCaption, { color: colors.textSecondary }]}>
                   Send your damaged VFD / PLC / HMI to Gravity Hub workshop for component-level repair
                 </Text>
                 <Text style={[type.small, { color: colors.warning }]}>✓ 3-7 day turnaround   ✓ GST invoice</Text>
@@ -530,9 +393,7 @@ export function DashboardScreen() {
                 glyph="document"
                 tone="cert"
                 title="Compliance"
-                subtitle={certMetric
-                  ? Number(certMetric.value) > 0 ? `${certMetric.value} expiring soon` : 'No expiring soon'
-                  : 'Compliance records'}
+                subtitle="Compliance records"
                 onPress={() => navigation.navigate('Compliance')}
               />
             </View>
@@ -547,12 +408,12 @@ export function DashboardScreen() {
               </View>
               <View style={styles.promoCopy}>
                 <View style={styles.promoTitleRow}>
-                  <Text style={[type.heading, { color: colors.primary }]}>Talk to Expert</Text>
+                  <Text style={[styles.cardTitle, { color: colors.primary }]}>Talk to Expert</Text>
                   <View style={[styles.badgePill, { backgroundColor: colors.primary }]}>
                     <Text style={[styles.badgeText, { color: colors.onAccent }]}>FREE</Text>
                   </View>
                 </View>
-                <Text style={[type.small, { color: colors.textSecondary }]}>
+                <Text style={[styles.cardCaption, { color: colors.textSecondary }]}>
                   Not sure what to book? Our automation expert will guide you — completely free
                 </Text>
                 <Text style={[type.small, { color: colors.primary }]}>✓ Free consultation   ✓ No obligation</Text>
@@ -561,38 +422,7 @@ export function DashboardScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.jobsSection}>
-            <SectionHeader
-              title="Recent Jobs"
-              actionLabel={jobsSource.length > 4 ? 'See all' : undefined}
-              onAction={jobsSource.length > 4 ? () => openJobs('all') : undefined}
-            />
-            <SegmentedControl
-              tabs={JOB_TABS.map((tab) => ({ ...tab, count: tabCounts[tab.id] }))}
-              value={jobTab}
-              onChange={setJobTab}
-              scrollable
-            />
-            {filteredJobs.length === 0 ? (
-              <EmptyState
-                glyph="jobs"
-                title={query.trim() ? 'Nothing matches that search' : 'No bookings in this view'}
-                message="Your service jobs will appear here."
-              />
-            ) : filteredJobs.map((job) => (
-              <JobCard
-                key={job.id}
-                title={job.title}
-                code={[job.code, job.kind, job.when].filter(Boolean).join(' · ')}
-                status={job.status}
-                statusLabel={jobStatusLabel(job.status)}
-                technician={[job.engineerName, job.specialist, job.rating ? `★ ${job.rating}` : ''].filter(Boolean).join(' · ')}
-                location={job.location}
-                meta={job.slaLabel || job.amount}
-                onPress={() => openJobs('active')}
-              />
-            ))}
-          </View>
+
 
         </>
       ) : null}
@@ -648,9 +478,9 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   dashboardHeader: {
-    minHeight: 90,
-    paddingTop: 11,
-    paddingBottom: 13,
+    minHeight: 68,
+    paddingTop: 9,
+    paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -700,29 +530,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 3,
   },
-  headerEyebrow: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-  },
-  headerLiveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#D8FF9A',
-  },
-  headerEyebrowText: {
-    color: '#FFFFFF',
-    fontSize: 8,
-    lineHeight: 11,
-    fontWeight: '700',
-    letterSpacing: 1.05,
-  },
   headerHeading: {
     fontSize: 22,
     lineHeight: 26,
@@ -736,11 +543,11 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   notificationButton: {
-    width: 40,
-    height: 40,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.32)',
     backgroundColor: 'rgba(255,255,255,0.17)',
@@ -838,23 +645,6 @@ const styles = StyleSheet.create({
   locationText: {
     flex: 1,
   },
-  searchResults: {
-    gap: 8,
-  },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  tabletCategoryGrid: {
-    gap: 12,
-  },
-  categoryCell: {
-    width: '48%',
-    minWidth: 148,
-    flexGrow: 1,
-    height: 96,
-  },
   emergencyStrip: {
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -875,55 +665,29 @@ const styles = StyleSheet.create({
     flex: 1,
     fontWeight: '700',
   },
-  metricSection: {
-    gap: 10,
-  },
-  metricHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metricGrid: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  tabletMetricGrid: {
-    gap: 12,
-  },
-  metricCard: {
-    flex: 1,
-    minWidth: 0,
-    height: 70,
-    paddingHorizontal: 4,
-    paddingVertical: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  metricLabel: {
-    fontSize: 9,
-    lineHeight: 11,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  metricValue: {
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  metricPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.98 }],
-  },
   actionsSection: {
     gap: 10,
   },
   quickServiceCard: {
-    minHeight: 174,
-    padding: 14,
-    gap: 7,
+    minHeight: 102,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     borderWidth: 1.5,
     overflow: 'hidden',
+  },
+  cardTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  cardCaption: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '400',
+    opacity: 0.7,
   },
   liveBadge: {
     position: 'absolute',
@@ -951,26 +715,25 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 99,
   },
-  actionIcon: {
-    width: 42,
-    height: 42,
+  protectCard: {
+    minHeight: 102,
+    padding: 12,
+    paddingTop: 30,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 10,
+    overflow: 'hidden',
+  },
+  cardTitleSection: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
   },
   bookNow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     marginTop: 1,
-  },
-  protectCard: {
-    minHeight: 136,
-    padding: 14,
-    paddingTop: 34,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    overflow: 'hidden',
   },
   recommendBadge: {
     position: 'absolute',
@@ -1034,6 +797,7 @@ const styles = StyleSheet.create({
   actionCell: {
     minWidth: 0,
     flexBasis: 0,
+    minHeight: 96,
   },
   jobsSection: {
     gap: 10,

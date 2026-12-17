@@ -13,14 +13,18 @@ import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { parseAuthIdentifier } from '../../../utils/authIdentifier';
 
-export function LoginScreen() {
+export function LoginScreen({ route }) {
   const navigation = useNavigation();
   const { sendOtp } = useAuth();
   const { colors, type, reduceMotion } = useTheme();
   const entrance = useRef(new Animated.Value(0)).current;
-  const [identifierType, setIdentifierType] = useState('phone');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const initialIdentifier = String(route?.params?.identifier || '');
+  const initialIdentifierType = route?.params?.identifierType === 'email' ? 'email' : 'phone';
+  const [identifierType, setIdentifierType] = useState(
+    initialIdentifier ? initialIdentifierType : 'phone'
+  );
+  const [phone, setPhone] = useState(initialIdentifierType === 'phone' ? initialIdentifier : '');
+  const [email, setEmail] = useState(initialIdentifierType === 'email' ? initialIdentifier : '');
   const identifier = identifierType === 'email' ? email : phone;
   const setIdentifier = identifierType === 'email' ? setEmail : setPhone;
   const [fieldError, setFieldError] = useState('');

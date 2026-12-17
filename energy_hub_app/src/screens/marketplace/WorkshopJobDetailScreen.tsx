@@ -4,6 +4,7 @@ import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
 import { registerThemeStyles, theme } from '../../components/theme';
+import { RequestSuccessPopup } from '../../components/RequestSuccessPopup';
 import { apiService } from '../../services/api';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 
@@ -26,6 +27,7 @@ export const WorkshopJobDetailScreen: React.FC<WorkshopJobDetailScreenProps> = (
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [completion, setCompletion] = useState<any>(null);
+  const [successPopupVisible, setSuccessPopupVisible] = useState(false);
   const flow = WORKSHOP_FLOWS[mode];
 
   const load = async () => {
@@ -92,7 +94,10 @@ export const WorkshopJobDetailScreen: React.FC<WorkshopJobDetailScreenProps> = (
       () => apiService.completeWorkshopJob(jobId, { repairCost: Number(amount) || 0 }),
       false
     );
-    if (response?.success) setCompletion(response.data);
+    if (response?.success) {
+      setCompletion(response.data);
+      setSuccessPopupVisible(true);
+    }
   };
 
   if (loading) {
@@ -131,6 +136,13 @@ export const WorkshopJobDetailScreen: React.FC<WorkshopJobDetailScreenProps> = (
           <Fact label="Total bill" value={`₹${Number(completion?.totalBill ?? job.totalBill ?? 0).toLocaleString('en-IN')}`} />
           <Fact label="Your payout" value={`₹${Number(completion?.payoutAmount ?? job.payoutAmount ?? 0).toLocaleString('en-IN')}`} />
           <AppButton title="Back to workshop queue" onPress={() => navigation.navigate('Workshop', { mode, tab: 'queue' })} style={styles.action} />
+          <RequestSuccessPopup
+            visible={successPopupVisible}
+            title="Job completed!"
+            message="The job has been completed and the partner payout has been recorded."
+            reference={job.referenceId ? `Job · ${job.referenceId}` : undefined}
+            onOk={() => setSuccessPopupVisible(false)}
+          />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

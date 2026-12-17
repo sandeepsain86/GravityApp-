@@ -519,8 +519,10 @@ async function getProviderDetails(connections, userId) {
       dateOfBirth: text(user.date_of_birth),
       emergencyContactName: text(user.emergency_contact_name),
       emergencyContact: text(user.emergency_contact_phone),
-      emailVerified: null,
-      phoneVerified: null,
+      emailVerified: user.email_verified === null || user.email_verified === undefined
+        ? null : boolean(user.email_verified),
+      phoneVerified: user.phone_verified === null || user.phone_verified === undefined
+        ? null : boolean(user.phone_verified),
       lastLoginAt: null,
       updatedAt: asIso(user.updated_at),
       currentWork: currentJob ? {

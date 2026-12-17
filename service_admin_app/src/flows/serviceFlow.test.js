@@ -58,6 +58,7 @@ describe('quick-service form configuration', () => {
     const draft = {
       categoryId: 'category-1',
       siteId: 'site-1',
+      priorityLevel: 'standard',
       preferredDate: '2026-11-15',
       preferredTime: '09:00',
       trail: [{ type: 'choice', stepId: 'service-type', optionId: 'repair', stepTitle: 'Service', optionName: 'Repair' }],
@@ -94,6 +95,14 @@ describe('quick-service form configuration', () => {
     expect(critical).not.toHaveProperty('preferredDate');
     expect(critical).not.toHaveProperty('preferredTime');
     expect(critical).not.toHaveProperty('requestedWithinHours');
+    expect(reviewRows({
+      ...base,
+      priorityLevel: 'critical',
+      priorityOffer: 700,
+    }, { siteName: 'Plant 1' })).not.toEqual(expect.arrayContaining([
+      { label: 'Preferred date', value: '2026-11-15' },
+      { label: 'Preferred time', value: '09:00' },
+    ]));
 
     expect(buildServiceRequest({
       ...base,
@@ -116,5 +125,27 @@ describe('quick-service form configuration', () => {
       preferredDate: '2026-11-15',
       preferredTime: '09:00',
     });
+
+  });
+
+  test('does not build a service request until a priority is selected', () => {
+    expect(() => buildServiceRequest({
+      categoryId: 'category-1',
+      siteId: 'site-1',
+      trail: [],
+      steps: [],
+    })).toThrow('Choose a service priority.');
+  });
+
+  test('rejects urgent requests without one of the supported response windows', () => {
+    expect(() => buildServiceRequest({
+      categoryId: 'category-1',
+      siteId: 'site-1',
+      priorityLevel: 'urgent',
+      priorityOffer: 120,
+      requestedWithinHours: 3,
+      trail: [],
+      steps: [],
+    })).toThrow('Choose whether service is needed within 2 or 5 hours.');
   });
 });

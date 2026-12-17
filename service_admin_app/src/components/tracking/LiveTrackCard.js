@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { config } from '../../config/env';
 import { useTheme } from '../../theme/ThemeContext';
 import { Glyph } from '../Glyph';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { StatusBadge } from '../ui/StatusBadge';
-import { googleMapsDirectionsEmbedUrl, googleMapsEmbedUrl } from '../../utils/liveMap';
+import { buildLiveTrackMapHtml } from '../../utils/googleMapsHtml';
 
 export function LiveTrackCard({
   liveLabel = 'JOB LOCATION',
@@ -31,30 +32,91 @@ export function LiveTrackCard({
   cancelLabel = 'Cancel Request',
 }) {
   const { colors, radius, type } = useTheme();
+  const mapKey = config.googleMapsApiKey;
+  const mapId = config.googleMapsMapId;
+  const webRef = useRef(null);
   const [mapLoading, setMapLoading] = useState(true);
-  const embedUrl = mapDestinationCoords
-    ? googleMapsDirectionsEmbedUrl({ origin: mapCoords, destination: mapDestinationCoords })
-    : googleMapsEmbedUrl({ coords: mapCoords, label: mapLabel });
+  const [mapReady, setMapReady] = useState(false);
+  const [mapMessage, setMapMessage] = useState('');
+  const mapCenter = mapDestinationCoords || mapCoords || null;
+  const mapLabelText = typeof mapLabel === 'string' ? mapLabel : '';
+  const partnerLat = mapCoords ? mapCoords.latitude : null;
+  const partnerLng = mapCoords ? mapCoords.longitude : null;
+  const destLat = mapDestinationCoords ? mapDestinationCoords.latitude : null;
+  const destLng = mapDestinationCoords ? mapDestinationCoords.longitude : null;
+
+  // Build the map page once per destination/label/staleness. Partner moves are
+  // sent to the running map through the WebView bridge so the page never reloads.
+  const mapHtml = useMemo(() => buildLiveTrackMapHtml({
+    apiKey: mapKey,
+    mapId,
+    origin: mapCoords || null,
+    destination: mapDestinationCoords || null,
+    fallbackCenter: mapCenter,
+    label: mapLabelText,
+    stale: Boolean(liveLocationStale),
+    askRoutes: Boolean(mapCoords && mapDestinationCoords),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [mapKey, mapId, destLat, destLng, mapCenter, mapLabelText, liveLocationStale]);
+
+  useEffect(() => {
+    setMapReady(false);
+    setMapMessage('');
+  }, [mapHtml]);
+
+  useEffect(() => {
+    if (!mapCoords || !mapReady || !webRef.current) return;
+    const latitude = Number(mapCoords.latitude);
+    const longitude = Number(mapCoords.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    webRef.current.postMessage(JSON.stringify({
+      type: 'partner',
+      position: { latitude, longitude },
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerLat, partnerLng, mapReady]);
+
+  const hasMapLocation = Boolean(mapCoords || mapDestinationCoords);
+  const showMap = Boolean(mapKey && mapId && hasMapLocation);
+  const unconfiguredMessage = !mapKey || !mapId
+    ? 'Map unavailable. Set GOOGLE_MAPS_API_KEY and GOOGLE_MAPS_MAP_ID in service_admin_app/.env to enable Google Maps.'
+    : '';
 
   return (
     <View style={styles.stack}>
-      {embedUrl ? (
+      {showMap ? (
         <View style={[styles.map, { backgroundColor: colors.infoSurface, borderRadius: radius.card }]}>
           <WebView
-            source={{ uri: embedUrl }}
+            ref={webRef}
+            source={{ html: mapHtml }}
+            originWhitelist={['*']}
+            javaScriptEnabled
+            domStorageEnabled
+            scrollEnabled={false}
             style={styles.webmap}
+            onMessage={(event) => {
+              const message = event && event.nativeEvent ? String(event.nativeEvent.data || '') : '';
+              if (message === 'READY') {
+                setMapReady(true);
+                setMapMessage('');
+                return;
+              }
+              if (message) setMapMessage(message);
+            }}
             onLoadStart={() => setMapLoading(true)}
             onLoadEnd={() => setMapLoading(false)}
+            onError={() => setMapMessage('Google Maps could not load. Check the internet connection.')}
           />
           {mapLoading ? (
             <View style={styles.mapLoader}>
               <ActivityIndicator size="large" color={colors.primary} />
             </View>
           ) : null}
-          <View style={[styles.livePill, { backgroundColor: colors.success, borderRadius: radius.pill }]} pointerEvents="none">
-            <View style={[styles.livePulse, { backgroundColor: colors.surface }]} />
-            <Text style={[type.small, styles.liveText, { color: colors.surface }]}>{liveLabel}</Text>
-          </View>
+          {mapMessage ? (
+            <View style={styles.mapError} pointerEvents="none">
+              <Text style={[type.small, { color: colors.danger || '#b91c1c' }]} numberOfLines={3}>{mapMessage}</Text>
+            </View>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open job location"
@@ -92,6 +154,9 @@ export function LiveTrackCard({
             <Text style={[type.small, { color: colors.textSecondary }]} numberOfLines={1}>{distanceLabel}</Text>
           </View>
         ) : null}
+        {unconfiguredMessage ? (
+          <Text style={[type.small, styles.unconfiguredCopy, { color: colors.textSecondary }]}>{unconfiguredMessage}</Text>
+        ) : null}
         {(mapUrl || onOpenMap) ? (
           <Pressable
             accessibilityRole="button"
@@ -104,6 +169,14 @@ export function LiveTrackCard({
         ) : null}
       </View>
       )}
+      {showMap ? (
+        <View style={[styles.liveBadgeRow, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm }]} pointerEvents="none">
+          <View style={[styles.liveBadgePill, { backgroundColor: colors.success, borderRadius: radius.pill }]}>
+            <View style={[styles.livePulse, { backgroundColor: colors.surface }]} />
+            <Text style={[type.small, styles.liveText, { color: colors.surface }]}>{liveLabel}</Text>
+          </View>
+        </View>
+      ) : null}
 
       {locationLabel ? (
         <View style={[styles.location, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
@@ -253,6 +326,36 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  mapError: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    top: 10,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+  },
+  unconfiguredCopy: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    top: 44,
+  },
+  liveBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
+  },
+  liveBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
   route: {
     position: 'absolute',

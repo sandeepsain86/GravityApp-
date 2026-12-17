@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { customerApi } from '../../../api/resources';
 import { Button } from '../../../components/Button';
+import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
 import { EmptyState } from '../../../components/EmptyState';
 import { Facts } from '../../../components/Facts';
 import { FlowScreen } from '../../../components/FlowScreen';
@@ -40,6 +41,7 @@ export function RepairTicketScreen() {
   const accepted = Boolean(confirmation && confirmation.ticketNumber && confirmation.status === 'submitted');
   const [device, setDevice] = useState(null);
   const [error, setError] = useState('');
+  const [createdPopupVisible, setCreatedPopupVisible] = useState(bookingConfirmed);
 
   const load = useCallback(async () => {
     if (!accepted || !ticket || !ticket.deviceId) return;
@@ -170,6 +172,13 @@ export function RepairTicketScreen() {
           ]} />
         </>
       )}
+      <RequestSuccessPopup
+        visible={createdPopupVisible}
+        title="Repair booking created!"
+        message="Your repair request has been received. A specialist will be assigned shortly."
+        reference={confirmation && confirmation.ticketNumber ? `Ticket · ${confirmation.ticketNumber}` : undefined}
+        onOk={() => setCreatedPopupVisible(false)}
+      />
     </FlowScreen>
   );
 }

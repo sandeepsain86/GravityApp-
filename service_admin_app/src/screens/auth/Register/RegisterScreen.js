@@ -26,6 +26,7 @@ export function RegisterScreen() {
   const setIdentifier = identifierType === 'email' ? setEmail : setPhone;
   const [fieldError, setFieldError] = useState('');
   const [error, setError] = useState('');
+  const [accountExists, setAccountExists] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -65,14 +66,23 @@ export function RegisterScreen() {
         ...(result.devOtp ? { devOtp: result.devOtp } : {}),
       });
     } catch (err) {
-      if (err && err.code === 'ACCOUNT_EXISTS') {
-        setError('This account is already registered. Go to Sign In instead.');
+      if (err && ['ACCOUNT_EXISTS', 'ACCOUNT_IN_USE', 'EMAIL_IN_USE', 'PHONE_IN_USE'].includes(err.code)) {
+        setAccountExists(true);
+        setError(`This ${identifierType === 'email' ? 'email address' : 'mobile number'} is already registered. Sign in instead.`);
       } else {
+        setAccountExists(false);
         setError(getErrorMessage(err));
       }
     } finally {
       setLoading(false);
     }
+  }
+
+  function goToSignIn() {
+    navigation.replace('Login', {
+      identifierType,
+      identifier: identifier.trim(),
+    });
   }
 
   return (
@@ -125,6 +135,7 @@ export function RegisterScreen() {
                   setIdentifierType(option.key);
                   setFieldError('');
                   setError('');
+                  setAccountExists(false);
                 }}
                 style={({ pressed }) => [
                   styles.segment,
@@ -152,6 +163,8 @@ export function RegisterScreen() {
                 ? value.slice(0, 255)
                 : value.replace(/\D/g, '').slice(0, 10));
               setFieldError('');
+              setError('');
+              setAccountExists(false);
             }}
             error={fieldError}
             placeholder={identifierType === 'email' ? 'you@company.com' : '10-digit mobile number'}
@@ -175,8 +188,8 @@ export function RegisterScreen() {
         <View style={styles.switch}>
           <AuthSwitch
             lead="Already registered?"
-            action="Sign In"
-            onPress={() => navigation.navigate('Login')}
+            action={accountExists ? 'Sign in instead' : 'Sign In'}
+            onPress={goToSignIn}
           />
         </View>
       </Animated.View>

@@ -94,6 +94,7 @@ export function ProfileForm({
   const { colors, radius } = useTheme();
   const [fullName, setFullName] = useState(initialName);
   const [email, setEmail] = useState(initialEmail);
+  const emailChanged = email.trim().toLowerCase() !== String(initialEmail || '').trim().toLowerCase();
   const [secondaryPhone, setSecondaryPhone] = useState(initialSecondaryPhone);
   const [role, setRole] = useState(initialRole);
   const [errors, setErrors] = useState({});
@@ -150,7 +151,7 @@ export function ProfileForm({
         label="Registered mobile number"
         value={initialPhone || 'Not available'}
         editable={false}
-        hint="This registered number is used to sign in and cannot be changed here."
+        hint="This registered number is used to sign in and cannot be changed here. To update it, contact support from Help & Support."
       />
       {showRole ? (
         <ProfileRoleField
@@ -175,7 +176,9 @@ export function ProfileForm({
         inputMode="email"
         autoComplete="email"
         textContentType="emailAddress"
-        hint="Optional."
+        hint={emailChanged
+          ? 'Changed — verification pending. Confirm the new address from the link we email you.'
+          : 'Changing this starts a verification; the new email stays pending until verified.'}
       />
       <TextField
         label="Alternate mobile number (optional)"

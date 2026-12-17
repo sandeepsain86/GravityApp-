@@ -9,6 +9,7 @@ import { FlowScreen } from '../../../components/FlowScreen';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ServicePartnerMap } from '../../../components/tracking/ServicePartnerMap';
 import { JobMessagesPanel } from '../../../components/tracking/JobMessagesPanel';
+import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
@@ -45,6 +46,7 @@ export function ServiceDoneScreen() {
   const { type, colors } = useTheme();
   const initial = route.params && route.params.serviceRequest;
   const confirmation = route.params && route.params.confirmation;
+  const successAlreadyShown = Boolean(route.params && route.params.successAlreadyShown);
   const [request, setRequest] = useState(initial);
   const [payment, setPayment] = useState(null);
   const [travelPayment, setTravelPayment] = useState(null);
@@ -52,9 +54,12 @@ export function ServiceDoneScreen() {
   const [mapData, setMapData] = useState(null);
   const [error, setError] = useState('');
   const [estimateModalVisible, setEstimateModalVisible] = useState(false);
+  const [cancelSheet, setCancelSheet] = useState(null);
+  const [cancelError, setCancelError] = useState('');
   const [quoteWorking, setQuoteWorking] = useState(false);
   const [paymentWorking, setPaymentWorking] = useState(false);
   const [cancellationWorking, setCancellationWorking] = useState(false);
+  const [createPopupVisible, setCreatePopupVisible] = useState(false);
   const [ratingInfo, setRatingInfo] = useState(null);
   const [selectedRating, setSelectedRating] = useState(0);
   const [ratingFeedback, setRatingFeedback] = useState('');
@@ -148,6 +153,12 @@ export function ServiceDoneScreen() {
     }
   }, [ok, refreshMap, requestId]);
 
+  useEffect(() => {
+    if (!ok || successAlreadyShown) return undefined;
+    setCreatePopupVisible(true);
+    return undefined;
+  }, [ok, successAlreadyShown]);
+
   useFocusEffect(useCallback(() => {
     const active = ['searching', 'assigned', 'scheduled', 'in_progress'].includes(requestStatus);
     const paymentPending = requestStatus === 'completed' && paymentStatus !== 'paid';
@@ -226,34 +237,28 @@ export function ServiceDoneScreen() {
     }
   }
 
-  function confirmCancellation(estimate) {
-    const amount = Number(estimate.amount || 0);
-    const distance = Number(estimate.totalBillableDistanceKm || 0);
-    const detail = amount > 0
-      ? `Estimated travel: ${distance.toFixed(2)} km · ₹${amount.toLocaleString('en-IN')}. This is an estimate only; no payment is collected in the app.`
-      : 'No partner travel fee is currently estimated. No payment is collected in the app.';
-    const quality = estimate.trackingQuality === 'verified'
-      ? ''
-      : '\nGPS tracking was incomplete, so the estimate may need manual review.';
-    Alert.alert('Review cancellation estimate', `${detail}${quality}`, [
-      { text: 'Keep request', style: 'cancel' },
-      {
-        text: 'Confirm cancellation',
-        style: 'destructive',
-        onPress: () => submitCancellation(estimate),
-      },
-    ]);
+  function closeCancelSheet() {
+    if (cancellationWorking) return;
+    setCancelSheet(null);
+    setCancelError('');
+  }
+
+  function confirmCancellation(estimate, notice = '') {
+    setCancelError(notice);
+    setCancelSheet({ estimate, notice });
   }
 
   async function submitCancellation(estimate) {
     setCancellationWorking(true);
     setError('');
+    setCancelError('');
     try {
       const data = await customerApi.cancelServiceRequest(requestId, {
         note: 'Cancelled by customer from Quick Service.',
         confirmCancellationFee: true,
         expectedCancellationFee: estimate.amount,
       });
+      setCancelSheet(null);
       if (data && data.serviceRequest) {
         setRequest(data.serviceRequest);
       } else {
@@ -266,12 +271,15 @@ export function ServiceDoneScreen() {
             ? err.details
             : (await customerApi.serviceCancellationEstimate(requestId)).cancellationEstimate;
           setError('The travel estimate changed. Review the updated amount before cancelling.');
-          confirmCancellation(updatedEstimate);
+          confirmCancellation(updatedEstimate, 'The travel estimate changed. Review the updated amount before cancelling.');
         } catch (estimateError) {
           setError(getErrorMessage(estimateError));
         }
       } else {
-        setError(getErrorMessage(err));
+        const message = getErrorMessage(err);
+        setError(message);
+        setCancelError(message);
+        setCancelSheet(null);
       }
     } finally {
       setCancellationWorking(false);
@@ -343,6 +351,16 @@ export function ServiceDoneScreen() {
   const travelFeeDue = request.marketplaceJobStage === 'customer_declined'
     && request.tripFeeStatus === 'payment_due'
     && travelPayment?.status !== 'paid';
+
+  const cancelEstimate = (cancelSheet && cancelSheet.estimate) || {};
+  const cancelAmount = Number(cancelEstimate.amount || 0);
+  const cancelDistance = Number(cancelEstimate.totalBillableDistanceKm || 0);
+  const cancelDetail = cancelAmount > 0
+    ? `Estimated travel: ${cancelDistance.toFixed(2)} km · ₹${cancelAmount.toLocaleString('en-IN')}. This is an estimate only; no payment is collected in the app.`
+    : 'No partner travel fee is currently estimated. No payment is collected in the app.';
+  const cancelQuality = cancelEstimate.trackingQuality === 'verified'
+    ? ''
+    : '\nGPS tracking was incomplete, so the estimate may need manual review.';
 
   return (
     <FlowScreen
@@ -728,11 +746,135 @@ export function ServiceDoneScreen() {
           }))}
         />
       ) : null}
+      <Modal
+        visible={Boolean(cancelSheet)}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCancelSheet}
+      >
+        <View style={styles.cancelBackdrop}>
+          <View
+            accessibilityViewIsModal
+            style={[styles.cancelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={styles.cancelTitle}>Cancel request?</Text>
+            <Text style={styles.cancelDetail}>{`${cancelDetail}${cancelQuality}`}</Text>
+            {cancelSheet && cancelSheet.notice ? (
+              <Text style={styles.cancelNotice}>{cancelSheet.notice}</Text>
+            ) : null}
+            {cancelError ? <Text style={styles.cancelError}>{cancelError}</Text> : null}
+            <View style={styles.cancelActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Keep request"
+                disabled={cancellationWorking}
+                onPress={closeCancelSheet}
+                style={({ pressed }) => [styles.cancelKeep, pressed && styles.cancelPressed]}
+              >
+                <Text style={styles.cancelKeepText}>Keep request</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm cancellation"
+                disabled={cancellationWorking}
+                onPress={() => submitCancellation(cancelEstimate)}
+                style={({ pressed }) => [styles.cancelConfirm, pressed && styles.cancelPressed]}
+              >
+                <Text style={styles.cancelConfirmText}>
+                  {cancellationWorking ? 'Cancelling…' : 'Confirm cancellation'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      <RequestSuccessPopup
+        visible={createPopupVisible}
+        title="Request created!"
+        message="Your service request has been confirmed. Eligible Energy Hub specialists are being matched now."
+        reference={request && request.requestNumber ? `Request ID · ${request.requestNumber}` : undefined}
+        onOk={() => setCreatePopupVisible(false)}
+      />
     </FlowScreen>
   );
 }
 
 const styles = {
+  cancelBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: 'rgba(8, 15, 28, 0.55)',
+  },
+  cancelCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 20,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.24,
+    shadowRadius: 26,
+    elevation: 10,
+  },
+  cancelTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  cancelDetail: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#475569',
+  },
+  cancelNotice: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#B45309',
+    fontWeight: '600',
+  },
+  cancelError: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#B91C1C',
+  },
+  cancelActions: {
+    marginTop: 4,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cancelKeep: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  cancelKeepText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  cancelConfirm: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: '#B91C1C',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  cancelConfirmText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  cancelPressed: {
+    opacity: 0.85,
+  },
   estimateBackdrop: {
     flex: 1,
     justifyContent: 'center',

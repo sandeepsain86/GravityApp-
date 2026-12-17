@@ -51,14 +51,30 @@ export function MiniCard({
             styles.icon,
             horizontal && styles.shortcutIcon,
             colorful && styles.raisedIcon,
-            { backgroundColor: colorful ? ink.fg : ink.bg, borderRadius: radius.chip },
+            { backgroundColor: colorful ? ink.fg : ink.bg, borderRadius: horizontal ? radius.md : radius.chip },
           ]}
         >
-          <Glyph name={glyph} color={colorful ? colors.onAccent : ink.fg} size={colorful ? 19 : 18} />
+          <Glyph name={glyph} color={colorful ? colors.onAccent : ink.fg} size={horizontal ? 22 : 18} />
         </View>
-        <View style={horizontal ? styles.horizontalCopy : null}>
-          <Text style={[type.heading, styles.title]}>{title}</Text>
-          {subtitle ? <Text style={[type.small, styles.sub]}>{subtitle}</Text> : null}
+        <View style={horizontal ? styles.horizontalCopy : styles.verticalCopy}>
+          <Text
+            style={horizontal
+              ? [styles.horizontalTitle, { color: colorful ? colors.text : colors.text }]
+              : [type.heading, styles.title, { color: colors.text }]}
+            numberOfLines={horizontal ? undefined : 2}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              style={horizontal
+                ? [styles.horizontalSub, { color: colors.textSecondary }]
+                : [type.small, styles.sub, { color: colorful ? colors.textSecondary : colors.textTertiary }]}
+              numberOfLines={horizontal ? undefined : 2}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
           {count != null && count !== '' ? (
             <Text style={[type.small, styles.count, { color: ink.fg }]}>{count}</Text>
           ) : null}
@@ -103,11 +119,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   horizontalCard: {
-    minHeight: 96,
+    minHeight: 72,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+    justifyContent: 'flex-start',
+    gap: 12,
   },
   iconRightCard: {
     flexDirection: 'row-reverse',
@@ -117,6 +133,21 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 3,
   },
+  verticalCopy: {
+    gap: 2,
+  },
+  horizontalTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  horizontalSub: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '400',
+    opacity: 0.7,
+  },
   icon: {
     width: 32,
     height: 32,
@@ -124,8 +155,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shortcutIcon: {
-    width: 38,
-    height: 38,
+    width: 46,
+    height: 46,
   },
   chevron: {
     width: 20,

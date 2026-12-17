@@ -74,15 +74,16 @@ export function SkeletonList({ rows = 4 }) {
 export function SkeletonDashboard() {
   return (
     <View style={styles.stack}>
-      <Skeleton height={18} width="40%" />
-      <Skeleton height={28} width="60%" />
+      <Skeleton height={64} radius={16} />
+      <Skeleton height={102} radius={18} />
+      <Skeleton height={102} radius={18} />
+      <Skeleton height={102} radius={18} />
       <View style={styles.metrics}>
-        <View style={styles.metric}><Skeleton height={72} /></View>
-        <View style={styles.metric}><Skeleton height={72} /></View>
-        <View style={styles.metric}><Skeleton height={72} /></View>
-        <View style={styles.metric}><Skeleton height={72} /></View>
+        <View style={styles.metric}><Skeleton height={88} radius={16} /></View>
+        <View style={styles.metric}><Skeleton height={88} radius={16} /></View>
+        <View style={styles.metric}><Skeleton height={88} radius={16} /></View>
       </View>
-      <SkeletonList rows={3} />
+      <Skeleton height={102} radius={18} />
     </View>
   );
 }

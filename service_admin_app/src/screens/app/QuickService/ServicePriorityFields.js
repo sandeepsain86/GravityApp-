@@ -5,9 +5,9 @@ import { useTheme } from '../../../theme/ThemeContext';
 import { SERVICE_TIME_SLOTS } from '../../../flows/serviceFlow';
 
 const PRIORITIES = [
-  { value: 'critical', label: 'Critical', detail: 'No date or time' },
-  { value: 'urgent', label: 'Urgent', detail: 'Within 2h or 5h' },
-  { value: 'standard', label: 'Standard', detail: 'Choose date and time' },
+  { value: 'critical', label: 'Critical' },
+  { value: 'urgent', label: 'Urgent' },
+  { value: 'standard', label: 'Standard' },
 ];
 const URGENT_HOURS = [2, 5];
 
@@ -37,7 +37,7 @@ export function ServicePriorityFields({
               key={option.value}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${option.label}. ${option.detail}`}
+              accessibilityLabel={option.label}
               onPress={() => onPriorityChange(option.value)}
               style={[
                 styles.priority,
@@ -54,11 +54,14 @@ export function ServicePriorityFields({
               >
                 {option.label}
               </Text>
-              <Text style={type.small}>{option.detail}</Text>
             </Pressable>
           );
         })}
       </View>
+
+      {!priorityLevel ? (
+        <Text style={type.small}>Choose one to set the right timing and extra charge.</Text>
+      ) : null}
 
       {priorityLevel === 'urgent' ? (
         <View style={styles.timing}>
@@ -90,12 +93,6 @@ export function ServicePriorityFields({
             })}
           </View>
         </View>
-      ) : null}
-
-      {priorityLevel === 'critical' ? (
-        <Text style={[type.small, { color: colors.danger }]}>
-          Critical requests do not ask for a date or time.
-        </Text>
       ) : null}
 
       {priorityLevel === 'standard' ? (

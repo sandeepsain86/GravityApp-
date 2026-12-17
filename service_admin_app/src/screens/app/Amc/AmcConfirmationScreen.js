@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { supportPhoneFromEnv } from '../../../constants/supportContact';
 import { AppBar } from '../../../components/AppBar';
 import { Banner } from '../../../components/Banner';
 import { Button } from '../../../components/Button';
+import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
 import { EmptyState } from '../../../components/EmptyState';
 import { Facts } from '../../../components/Facts';
 import { Glyph } from '../../../components/Glyph';
@@ -28,12 +29,17 @@ export function AmcConfirmationScreen() {
   const route = useRoute();
   const { colors, radius, type } = useTheme();
   const [contactError, setContactError] = useState('');
+  const [successPopupVisible, setSuccessPopupVisible] = useState(false);
   const { groups } = useCatalog('amc_next_step');
   const confirmation = route.params && route.params.confirmation;
   const request = route.params && route.params.request;
   const reschedule = route.params && route.params.reschedule;
   const requestAccepted = Boolean(confirmation && confirmation.referenceId && confirmation.status === 'submitted');
   const rescheduleAccepted = Boolean(reschedule && reschedule.id && reschedule.status);
+
+  useEffect(() => {
+    if (requestAccepted || rescheduleAccepted) setSuccessPopupVisible(true);
+  }, [requestAccepted, rescheduleAccepted]);
 
   function backToAmc() {
     navigation.popToTop();
@@ -204,6 +210,15 @@ export function AmcConfirmationScreen() {
         </View>
       </View>
       {contactError ? <Banner message={contactError} tone="warning" /> : null}
+      <RequestSuccessPopup
+        visible={successPopupVisible}
+        title={rescheduleAccepted ? 'Reschedule sent!' : 'Request created!'}
+        message={rescheduleAccepted
+          ? 'Your AMC visit reschedule request has been sent to the Gravity Hub team.'
+          : 'Your AMC request has been sent to the Gravity Hub team.'}
+        reference={referenceId ? `Request ID · ${referenceId}` : undefined}
+        onOk={() => setSuccessPopupVisible(false)}
+      />
     </Screen>
   );
 }

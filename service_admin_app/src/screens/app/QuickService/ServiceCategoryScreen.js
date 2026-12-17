@@ -110,7 +110,7 @@ export function ServiceCategoryScreen() {
         siteName: '',
         preferredDate: '',
         preferredTime: '',
-        priorityLevel: 'standard',
+        priorityLevel: '',
         priorityOffer: 0,
         requestedWithinHours: null,
         attachmentIds: [],
@@ -173,26 +173,20 @@ export function ServiceCategoryScreen() {
       ) : null}
 
       <View style={styles.grid}>
-        {Array.from({ length: Math.ceil(visible.length / 2) }, (_, rowIndex) => {
-          const row = visible.slice(rowIndex * 2, rowIndex * 2 + 2);
-          return (
-            <View key={`service-row-${rowIndex}`} style={styles.cardRow}>
-              {row.map((category) => (
-                <MiniCard
-                  key={category.id}
-                  style={row.length === 1 ? [styles.cell, styles.fullCell] : styles.cell}
-                  cardStyle={styles.serviceCard}
-                  glyph={category.iconKey || SERVICE_GLYPH[category.code] || 'calendar'}
-                  tone="primary"
-                  selected={matchedIds.has(category.id)}
-                  title={openingId === category.id ? 'Opening…' : category.name}
-                  subtitle={category.summary}
-                  onPress={() => choose(category)}
-                />
-              ))}
-            </View>
-          );
-        })}
+        {visible.map((category) => (
+          <MiniCard
+            key={category.id}
+            horizontal
+            style={styles.fullCell}
+            cardStyle={styles.serviceCard}
+            glyph={category.iconKey || SERVICE_GLYPH[category.code] || 'calendar'}
+            tone="primary"
+            selected={matchedIds.has(category.id)}
+            title={openingId === category.id ? 'Opening…' : category.name}
+            subtitle={category.summary}
+            onPress={() => choose(category)}
+          />
+        ))}
       </View>
     </Screen>
   );
@@ -214,23 +208,12 @@ const styles = StyleSheet.create({
   grid: {
     gap: 8,
   },
-  cardRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  cell: {
-    flex: 1,
-    minWidth: 0,
-  },
   fullCell: {
-    flex: 0,
     width: '100%',
   },
   serviceCard: {
-    minHeight: 120,
-    padding: 8,
+    minHeight: 72,
+    padding: 10,
     gap: 4,
   },
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { customerApi } from '../../../api/resources';
 import { ServiceDoneScreen } from './ServiceDoneScreen';
@@ -73,6 +73,25 @@ jest.mock('../../../components/ui/BottomSheet', () => ({
   },
 }));
 
+jest.mock('../../../components/RequestSuccessPopup', () => ({
+  RequestSuccessPopup: ({ visible, title, reference, onOk }) => {
+    if (!visible) return null;
+    const ReactModule = require('react');
+    const { Pressable: PressableComponent, Text: TextComponent, View: ViewComponent } = require('react-native');
+    return ReactModule.createElement(
+      ViewComponent,
+      null,
+      ReactModule.createElement(TextComponent, null, title),
+      reference ? ReactModule.createElement(TextComponent, null, reference) : null,
+      ReactModule.createElement(
+        PressableComponent,
+        { accessibilityLabel: 'OK', onPress: onOk },
+        ReactModule.createElement(TextComponent, null, 'OK'),
+      ),
+    );
+  },
+}));
+
 jest.mock('../../../components/EmptyState', () => ({ EmptyState: () => null }));
 jest.mock('../../../components/Facts', () => ({ Facts: () => null }));
 jest.mock('../../../components/ui/StatusBadge', () => ({ StatusBadge: () => null }));
@@ -141,7 +160,6 @@ describe('ServiceDoneScreen cancellation', () => {
   });
 
   it('shows the live estimate and sends the customer-confirmed amount', async () => {
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const tree = renderScreen();
     const cancelAction = tree.root.findByProps({ accessibilityLabel: 'Cancel request' });
     expect(tree.root.findAllByType(Text).some((node) =>
@@ -154,15 +172,13 @@ describe('ServiceDoneScreen cancellation', () => {
     });
 
     expect(customerApi.serviceCancellationEstimate).toHaveBeenCalledWith('request-1');
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Review cancellation estimate',
-      expect.stringContaining('₹24'),
-      expect.any(Array),
-    );
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Cancel request?')).toBe(true);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      String(node.props.children).includes('₹24'))).toBe(true);
 
-    const actions = alertSpy.mock.calls[0][2];
     await act(async () => {
-      await actions.find((action) => action.text === 'Confirm cancellation').onPress();
+      await tree.root.findByProps({ accessibilityLabel: 'Confirm cancellation' }).props.onPress();
     });
 
     expect(customerApi.cancelServiceRequest).toHaveBeenCalledWith('request-1', {
@@ -175,8 +191,33 @@ describe('ServiceDoneScreen cancellation', () => {
     act(() => tree.unmount());
   });
 
+  it('keeps the request when the customer dismisses the cancellation popup', async () => {
+    const tree = renderScreen();
+    await act(async () => {
+      await tree.root.findByProps({ accessibilityLabel: 'Cancel request' }).props.onPress();
+    });
+    await act(async () => {
+      await tree.root.findByProps({ accessibilityLabel: 'Keep request' }).props.onPress();
+    });
+    expect(customerApi.cancelServiceRequest).not.toHaveBeenCalled();
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Cancel request?')).toBe(false);
+    act(() => tree.unmount());
+  });
+
+  it('opens the celebration popup after the request is created and closes on OK', async () => {
+    const tree = renderScreen();
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Request created!')).toBe(true);
+    await act(async () => {
+      tree.root.findByProps({ accessibilityLabel: 'OK' }).props.onPress();
+    });
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Request created!')).toBe(false);
+    act(() => tree.unmount());
+  });
+
   it('asks the customer to confirm again when the tracked travel estimate changes', async () => {
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const changedEstimate = { ...estimate, amount: 36, totalBillableDistanceKm: 3 };
     const conflict = Object.assign(new Error('Estimate changed'), {
       code: 'CANCELLATION_FEE_CHANGED',
@@ -194,18 +235,17 @@ describe('ServiceDoneScreen cancellation', () => {
     await act(async () => {
       await cancelAction.props.onPress();
     });
-    const firstConfirm = alertSpy.mock.calls[0][2]
-      .find((action) => action.text === 'Confirm cancellation');
     await act(async () => {
-      await firstConfirm.onPress();
+      await tree.root.findByProps({ accessibilityLabel: 'Confirm cancellation' }).props.onPress();
     });
 
-    expect(alertSpy).toHaveBeenCalledTimes(2);
-    expect(alertSpy.mock.calls[1][1]).toContain('₹36');
-    const updatedConfirm = alertSpy.mock.calls[1][2]
-      .find((action) => action.text === 'Confirm cancellation');
+    expect(customerApi.cancelServiceRequest).toHaveBeenCalledTimes(1);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      String(node.props.children).includes('₹36'))).toBe(true);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      String(node.props.children).includes('travel estimate changed'))).toBe(true);
     await act(async () => {
-      await updatedConfirm.onPress();
+      await tree.root.findByProps({ accessibilityLabel: 'Confirm cancellation' }).props.onPress();
     });
 
     expect(customerApi.cancelServiceRequest).toHaveBeenLastCalledWith('request-1', {

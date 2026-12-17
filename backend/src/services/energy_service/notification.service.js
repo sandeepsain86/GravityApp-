@@ -81,6 +81,21 @@ async function list(user) {
     quoteNotifications,
     repairNotifications,
   );
+  // Until the email is verified, a standing notification keeps the pending
+  // verification in front of the user. It disappears once verified.
+  if (user.email && !user.email_verified) {
+    notifications.push({
+      id: 'email-verification-pending',
+      action: 'user.email_verification_pending',
+      title: 'Email verification pending',
+      message: `Your email ${user.email} is not verified yet. Open the verification link we emailed you, or request a new one from your profile.`,
+      entityType: 'user',
+      entityId: user.id,
+      createdAt: new Date(0).toISOString(),
+      isRead: false,
+      status: 'pending',
+    });
+  }
   notifications.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
   return { notifications: notifications.slice(0, 50) };
 }

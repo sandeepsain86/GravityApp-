@@ -58,6 +58,18 @@ async function upsertProfile(userId, input, req) {
       throw new AppError('An account with this email already exists.', 409, 'EMAIL_IN_USE');
     }
   }
+  // Registered mobile number is sign-in identity and can only be updated via
+  // support — an attempt to change it through the profile form is rejected.
+  if (input.phone && existing.phone && String(input.phone).trim() !== String(existing.phone).trim()) {
+    throw new AppError(
+      'Registered mobile number cannot be changed from the app. Contact support to update it.',
+      403,
+      'PHONE_LOCKED',
+    );
+  }
+
+  const emailChanged = Boolean(input.email)
+    && String(input.email).toLowerCase() !== String(existing.email || '').toLowerCase();
 
   let requestedRole;
   if (input.role && input.role !== existing.role) {
@@ -76,14 +88,34 @@ async function upsertProfile(userId, input, req) {
       email: input.email,
       secondaryPhone: input.secondaryPhone,
     }, client);
+    if (emailChanged) await userModel.setEmailVerified(userId, null, client);
     if (requestedRole) {
       await userModel.setRole(userId, requestedRole.id, client);
       return userModel.findById(userId, client);
     }
-    return updated;
+    return emailChanged ? userModel.findById(userId, client) : updated;
   });
   const siteCount = user.company_id ? await siteModel.countByCompany(user.company_id) : 0;
   const onboardingStatus = deriveOnboardingStatus(user, siteCount);
+  if (emailChanged) {
+    // New address must be re-verified; until then the user keeps a pending status
+    // and a notification tells them verification is outstanding.
+    await auditService.createAuditLog({
+      userId,
+      companyId: user.company_id,
+      action: 'user.email_verification_pending',
+      entityType: 'user',
+      entityId: userId,
+      description: `Email ${input.email} saved. Verification pending — confirm the new address to finish updating it.`,
+      req,
+    });
+    try {
+      const authService = require('./auth.service');
+      await authService.resendVerification(userId);
+    } catch (_error) {
+      // Verification email is best-effort; the pending notification is the source of truth.
+    }
+  }
   await auditService.createAuditLog({
     userId,
     companyId: user.company_id,

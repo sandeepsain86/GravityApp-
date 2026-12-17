@@ -461,6 +461,8 @@ test('customer profile includes service, repair, company, site and marketplace h
   assert.equal(details.activity.find((item) => item.kind === 'service').details[0], 'Equipment: Inverter');
   assert.equal(details.account.sites[0].deviceCount, 2);
   assert.equal(details.account.devices[0].model, 'X1');
+  assert.equal(details.account.emailVerified, true);
+  assert.equal(details.account.phoneVerified, false);
   assert.equal(details.orders[0].paymentAmount, 1050);
   assert.equal(details.financialSummary.paid, 1050);
   assert.equal(details.supportRequests[0].subject, 'Service follow-up');

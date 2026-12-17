@@ -345,9 +345,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     else if (personal.address.trim().length < 5) errors.address = 'Enter a complete current address.';
     if (!personal.emergencyContactName?.trim()) errors.emergencyContactName = 'Emergency contact name is required.';
     else if (personal.emergencyContactName.trim().length < 2) errors.emergencyContactName = 'Enter a valid emergency contact name.';
-    if (!personal.emergencyContact.trim()) errors.emergencyContact = 'Emergency contact phone is required.';
-    else if (!isValidIndianMobile(normalizeIndianMobileInput(personal.emergencyContact))) {
-      errors.emergencyContact = 'Enter a valid 10-digit Indian emergency contact mobile number.';
+    if (!personal.emergencyContact.trim()) {
+      errors.emergencyContact = 'Alternative number is required. It cannot be left empty.';
+    } else if (!isValidIndianMobile(normalizeIndianMobileInput(personal.emergencyContact))) {
+      errors.emergencyContact = 'Enter a valid 10-digit Indian alternative (emergency contact) mobile number.';
+    } else if (normalizeIndianMobileInput(personal.emergencyContact) === normalizeIndianMobileInput(mobile || '')) {
+      errors.emergencyContact = 'Alternative number must be different from your registered mobile number.';
     }
     return errors;
   };
@@ -799,7 +802,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             inputRef={(ref) => { fieldRefs.current.address = ref; }}
             onLayout={(event) => { fieldPositions.current.address = event.nativeEvent.layout.y; }}
           />
-          <Text style={styles.fieldLabel}>Emergency contact</Text>
+          <Text style={styles.fieldLabel}>Alternative number (emergency contact)</Text>
           <AppTextInput
             label="Emergency Contact Name"
             value={personal.emergencyContactName || ''}
@@ -812,7 +815,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             onLayout={(event) => { fieldPositions.current.emergencyContactName = event.nativeEvent.layout.y; }}
           />
           <PhoneNumberInput
-            label="Emergency Contact Phone"
+            label="Alternative Number (required · different from registered number)"
             value={personal.emergencyContact}
             error={fieldErrors.emergencyContact}
             onChangeText={(value) => {
