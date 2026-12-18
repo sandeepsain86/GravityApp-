@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { catalogApi } from '../../../api/resources';
@@ -12,7 +12,6 @@ import { ErrorState } from '../../../components/ui/ErrorState';
 import { PhotoPreviewGrid } from '../../../components/ui/PhotoPreviewGrid';
 import { useFlowDraft } from '../../../flows/FlowDraft';
 import { useCompanySites } from '../../../flows/useCompanySites';
-import { SERVICE_VISIT_FEE_INR, SERVICE_TRAVEL_RATE_INR_PER_KM, estimateVisitTotal } from './bookingFees';
 import { useAuth } from '../../../hooks/useAuth';
 import { Select } from '../../../components/ui/Select';
 import { pickAttachmentPhotos } from '../../../utils/pickAttachments';
@@ -38,6 +37,7 @@ import {
   isValidPriorityOffer,
   minimumPriorityOffer,
 } from '../../../flows/priorityOffer';
+import { formatCharge, standardTaskCharge } from '../../../flows/standardTaskCharges';
 
 function categoryPresentation(draft) {
   return {
@@ -76,23 +76,6 @@ export function ServiceStepScreen() {
   const { company } = useAuth();
   const { draft, patch } = useFlowDraft();
   const { sites, loading: sitesLoading, error: sitesError, reload: reloadSites } = useCompanySites();
-  const companyLocation = useMemo(() => {
-    if (!company || company.latitude == null || company.longitude == null) return null;
-    return { lat: Number(company.latitude), lng: Number(company.longitude) };
-  }, [company]);
-  const siteDistance = useMemo(() => {
-    const site = sites.find((item) => item.id === draft.siteId);
-    if (!site || !companyLocation
-      || !Number.isFinite(companyLocation.lat) || !Number.isFinite(companyLocation.lng)
-      || !Number.isFinite(Number(site.latitude)) || !Number.isFinite(Number(site.longitude))) return 0;
-    const R = 6371;
-    const dLat = (Number(site.latitude) - companyLocation.lat) * Math.PI / 180;
-    const dLng = (Number(site.longitude) - companyLocation.lng) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) ** 2
-      + Math.cos(companyLocation.lat * Math.PI / 180) * Math.cos(Number(site.latitude) * Math.PI / 180)
-      * Math.sin(dLng / 2) ** 2;
-    return Math.round(2 * R * Math.asin(Math.sqrt(a)) * 10) / 10;
-  }, [sites, draft.siteId, companyLocation]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -115,6 +98,9 @@ export function ServiceStepScreen() {
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
+  const taskCharge = standardTaskCharge(draft);
+  const priorityExtra = priorityLevel && priorityLevel !== 'standard' ? priorityOffer : 0;
+  const estimatedServiceTotal = (taskCharge ? taskCharge.charge : 0) + priorityExtra;
   const progress = finished ? phaseProgress(trail, 'site') : stepProgress(trail, current.title);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const sectionY = useRef({});
@@ -600,26 +586,7 @@ export function ServiceStepScreen() {
 
       {sections.map((step, index) => renderSection(step, index))}
 
-      {!finished && !draft.siteId ? (
-        <View style={[styles.feeCard, {
-          backgroundColor: colors.primary,
-          borderColor: colors.primaryDark,
-          borderRadius: radius.card,
-        }]}
-        >
-          <View style={[styles.feeIcon, { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: radius.md }]}>
-            <Glyph name="pin" color={colors.onAccent} size={22} />
-          </View>
-          <View style={styles.feeCopy}>
-            <Text style={[type.heading, { color: colors.onAccent }]}>Visit charge ₹{SERVICE_VISIT_FEE_INR} + ₹20/km travel</Text>
-            <Text style={[type.small, { color: colors.onAccent, opacity: 0.85 }]}>
-              {SERVICE_VISIT_FEE_INR} minimum visit fee plus ₹20 per km from the nearest specialist to your site — added automatically to your total.
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
-      {finished && draft.siteId ? (
+      {taskCharge ? (
         <View style={[styles.feeTotalCard, {
           backgroundColor: colors.primary,
           borderColor: colors.primaryDark,
@@ -630,12 +597,25 @@ export function ServiceStepScreen() {
             <Glyph name="cover" color={colors.onAccent} size={22} />
           </View>
           <View style={styles.feeCopy}>
-            <Text style={[type.label, { color: colors.onAccent, opacity: 0.9 }]}>ESTIMATED TOTAL</Text>
+            <Text style={[type.label, { color: colors.onAccent, opacity: 0.9 }]}>
+              FIXED SERVICE CHARGE · {taskCharge.label}
+            </Text>
             <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
-              ₹{estimateVisitTotal(siteDistance).toLocaleString('en-IN')}
+              {formatCharge(taskCharge.charge)}
+            </Text>
+            {priorityExtra > 0 ? (
+              <Text style={[type.small, { color: colors.onAccent }]}>
+                Priority extra charge · {priorityLevel}: {formatCharge(priorityExtra)}
+              </Text>
+            ) : null}
+            <Text style={[type.label, { color: colors.onAccent, opacity: 0.9, marginTop: 6 }]}>
+              ESTIMATED SERVICE TOTAL
+            </Text>
+            <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
+              {formatCharge(estimatedServiceTotal)}
             </Text>
             <Text style={[type.small, { color: colors.onAccent, opacity: 0.85 }]}>
-              ₹{SERVICE_VISIT_FEE_INR} visit charge + ₹{SERVICE_TRAVEL_RATE_INR_PER_KM}/km × {siteDistance.toFixed(1)} km site distance
+              Travel or visit fees, if applicable, are calculated from the partner's GPS after the trip.
             </Text>
           </View>
         </View>

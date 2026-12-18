@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react-native';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
+import { apiService } from '../../../services/api';
 import { EarningsScreen } from '../EarningsScreen';
 
 const mockGetEarningsSummary = jest.fn<(...args: unknown[]) => Promise<unknown>>();
@@ -54,10 +55,8 @@ describe('EarningsScreen', () => {
       </UserPreferencesProvider>,
     );
 
-    await new Promise<void>((resolve) => setImmediate(() => resolve()));
-
-    expect(JSON.stringify(screen.toJSON())).toContain('All-time net earnings');
-    expect(JSON.stringify(screen.toJSON())).toContain('Dispute service unavailable');
+    expect(await screen.findByText(/All-time net earnings/)).toBeTruthy();
+    expect(await screen.findByText('Dispute service unavailable.')).toBeTruthy();
   });
 
   it('shows a completed service job payout in recent earnings', async () => {

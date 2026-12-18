@@ -15,6 +15,26 @@ function visitAmount(distanceKm) {
   return VISIT_MINIMUM_INR + travelAmount(distanceKm);
 }
 
+// Cancellation percentages apply to the server-held service base, not GPS
+// travel estimates. Assigned/scheduled use the base service charge plus
+// priority surcharge; in-progress uses the approved quote total when present.
+const CANCELLATION_FEE_BPS = {
+  assigned: 2000,   // 20% while assigned / scheduled
+  scheduled: 2000,  // 20%
+  in_progress: 3000, // 30% once work has started
+};
+
+/** Percentage-based cancellation fee for an active (assigned) job. */
+function cancellationFeePercent(requestStatus) {
+  return (CANCELLATION_FEE_BPS[requestStatus] || 0) / 100;
+}
+
+function cancellationFeeAmount(baseAmount, requestStatus) {
+  const base = Number(baseAmount);
+  if (!Number.isFinite(base) || base < 0) return 0;
+  return Math.round(base * cancellationFeePercent(requestStatus) / 100);
+}
+
 function cancellationAmount(distanceKm, trackingStatus) {
   if (trackingStatus === 'arrived') return visitAmount(distanceKm);
   return travelAmount(distanceKm, 2);
@@ -51,6 +71,8 @@ module.exports = {
   VISIT_MINIMUM_INR,
   TRAVEL_RATE_INR_PER_KM,
   cancellationAmount,
+  cancellationFeeAmount,
+  cancellationFeePercent,
   presentTripEstimate,
   roundedKm,
   travelAmount,

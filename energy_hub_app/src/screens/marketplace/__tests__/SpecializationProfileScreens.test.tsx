@@ -1,5 +1,34 @@
+import React from 'react';
 import { describe, expect, it, jest } from '@jest/globals';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
+import { apiService } from '../../../services/api';
+import { PartnerProfileScreen } from '../PartnerProfileScreen';
 import { categorySignature, categorySkills, readSpecializationState } from '../specializationProfile';
+
+jest.mock('../../../providers/AuthProvider', () => ({
+  useAuth: () => ({
+    user: { role: 'service_partner' },
+    logout: jest.fn(),
+    login: jest.fn(),
+  }),
+}));
+
+jest.mock('../../../providers/UserPreferencesProvider', () => ({
+  useUserPreferences: () => ({
+    avatarUri: null,
+    setAvatarUri: jest.fn(),
+    colors: { background: '#ffffff', primary: '#155eef' },
+  }),
+  UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = require('react');
+    useEffect(effect, []);
+  },
+}));
 
 describe('specialization profile screens', () => {
   it('builds complete stable specialization signatures and category payloads', () => {
@@ -69,10 +98,11 @@ describe('specialization profile screens', () => {
       </UserPreferencesProvider>,
     );
 
-    fireEvent.press(await screen.findByText('Service Areas'));
+    const serviceAreaTitle = await screen.findByText('Service Areas');
+    fireEvent.press(serviceAreaTitle);
     fireEvent.press(screen.getByText('+ Add PIN-code area'));
-    fireEvent.changeText(screen.getByLabelText('Area / City'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('6-digit PIN code'), '302001');
+    fireEvent.changeText(screen.getAllByLabelText('Area / City').at(-1), 'Jaipur');
+    fireEvent.changeText(screen.getAllByLabelText('6-digit PIN code').at(-1), '302001');
     fireEvent.press(screen.getByText('Save service areas'));
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({

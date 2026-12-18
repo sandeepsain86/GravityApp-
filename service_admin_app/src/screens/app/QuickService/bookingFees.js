@@ -1,7 +1,7 @@
 // Booking fee values mirror the server (backend/src/services/energy_provider/tripFees.js).
 // Keep these in sync with VISIT_MINIMUM_INR and TRAVEL_RATE_INR_PER_KM there.
 export const SERVICE_VISIT_FEE_INR = 200;
-export const SERVICE_TRAVEL_RATE_INR_PER_KM = 20;
+export const SERVICE_TRAVEL_RATE_INR_PER_KM = 12;
 
 export function formatRupees(value) {
   return `₹${Number(value || 0).toLocaleString('en-IN')}`;

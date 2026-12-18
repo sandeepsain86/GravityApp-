@@ -277,7 +277,7 @@ export function reviewRows(draft, site) {
       : 'Not selected',
   });
   if (priorityLevel && priorityLevel !== 'standard') {
-    rows.push({ label: 'Extra charge', value: `₹${priorityOffer}` });
+    rows.push({ label: 'Priority extra charge', value: `₹${priorityOffer}` });
   }
   if (priorityLevel === 'urgent') {
     rows.push({ label: 'Requested within', value: `${draft.requestedWithinHours || 2} hours` });
@@ -324,6 +324,8 @@ export function buildServiceRequest(draft) {
       .filter((item) => item.type === 'choice')
       .map((item) => ({ stepId: item.stepId, optionId: item.optionId })),
   };
+  const standard = standardTaskCharge(draft);
+  if (standard) payload.standardTaskCharge = standard.charge;
   if (payload.priorityLevel === 'urgent') {
     const requestedWithinHours = draft.requestedWithinHours == null
       ? 2

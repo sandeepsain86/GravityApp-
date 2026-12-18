@@ -134,6 +134,9 @@ const cancelSchema = requestSchema(z.object({
   note,
   confirmCancellationFee: z.boolean().optional(),
   expectedCancellationFee: z.number().finite().nonnegative().optional(),
+  expectedCancellationFeePercent: z.number().finite().min(0).max(100).optional(),
+  expectedCancellationBaseAmount: z.number().finite().nonnegative().optional(),
+  expectedCancellationStatus: z.enum(['searching', 'assigned', 'scheduled', 'in_progress']).optional(),
 }).strict(), uuidParam('id'));
 
 const createRescheduleSchema = requestSchema(z.object({
@@ -372,6 +375,7 @@ const createServiceRequestSchema = requestSchema(z.object({
   requestDetails: z.string().trim().min(2).max(2000).optional(),
   priorityLevel: z.enum(['critical', 'urgent', 'standard']).default('standard'),
   priorityOffer: z.number().int().min(0).max(700).optional(),
+  standardTaskCharge: z.number().int().min(0).max(100000).optional(),
   requestedWithinHours: z.union([z.literal(2), z.literal(5)]).optional(),
   preferredDate: isoDate.optional(),
   preferredTime: dayTime.optional(),

@@ -134,7 +134,7 @@ async function insertMarketplaceJob(record, client) {
      )
      VALUES (
        $1, 'service', 'service_partner', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-       $12, $13, $14, $15, $16, $17, $18, 0, 0, $19, 'open', $20, NULL, NOW(), NOW()
+       $12, $13, $14, $15, $16, $17, $18, 0, $21, $19, 'open', $20, NULL, NOW(), NOW()
      )
      RETURNING id`,
     [
@@ -158,6 +158,7 @@ async function insertMarketplaceJob(record, client) {
       record.longitude,
       record.prioritySurcharge,
       record.scheduledAt,
+      record.serviceCharge || 0,
     ],
   );
   return result.rows[0];

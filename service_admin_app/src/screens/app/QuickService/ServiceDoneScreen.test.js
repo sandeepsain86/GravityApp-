@@ -128,12 +128,6 @@ const request = {
   answers: [],
 };
 
-const estimate = {
-  amount: 24,
-  totalBillableDistanceKm: 2,
-  trackingQuality: 'verified',
-};
-
 function renderScreen() {
   let tree;
   act(() => {
@@ -142,66 +136,23 @@ function renderScreen() {
   return tree;
 }
 
-describe('ServiceDoneScreen cancellation', () => {
+describe('ServiceDoneScreen post-submit state', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRouteParams = {
       serviceRequest: request,
       confirmation: { requestNumber: 'QS-1', serviceRequestId: 'request-1' },
     };
-    customerApi.serviceCancellationEstimate.mockResolvedValue({ cancellationEstimate: estimate });
-    customerApi.cancelServiceRequest.mockResolvedValue({
-      serviceRequest: { ...request, status: 'cancelled', statusLabel: 'Cancelled' },
-    });
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('shows the live estimate and sends the customer-confirmed amount', async () => {
+  it('does not offer cancellation from the post-submit screen', () => {
     const tree = renderScreen();
-    const cancelAction = tree.root.findByProps({ accessibilityLabel: 'Cancel request' });
-    expect(tree.root.findAllByType(Text).some((node) =>
-      node.props.children === 'Private job messages')).toBe(true);
-    expect(tree.root.findAllByType(Text).some((node) =>
-      node.props.children === 'Energy Hub map')).toBe(true);
-
-    await act(async () => {
-      await cancelAction.props.onPress();
-    });
-
-    expect(customerApi.serviceCancellationEstimate).toHaveBeenCalledWith('request-1');
-    expect(tree.root.findAllByType(Text).some((node) =>
-      node.props.children === 'Cancel request?')).toBe(true);
-    expect(tree.root.findAllByType(Text).some((node) =>
-      String(node.props.children).includes('₹24'))).toBe(true);
-
-    await act(async () => {
-      await tree.root.findByProps({ accessibilityLabel: 'Confirm cancellation' }).props.onPress();
-    });
-
-    expect(customerApi.cancelServiceRequest).toHaveBeenCalledWith('request-1', {
-      note: 'Cancelled by customer from Quick Service.',
-      confirmCancellationFee: true,
-      expectedCancellationFee: 24,
-    });
-    expect(tree.root.findAllByType(Text).some((node) =>
-      String(node.props.children).includes('Cancelled'))).toBe(true);
-    act(() => tree.unmount());
-  });
-
-  it('keeps the request when the customer dismisses the cancellation popup', async () => {
-    const tree = renderScreen();
-    await act(async () => {
-      await tree.root.findByProps({ accessibilityLabel: 'Cancel request' }).props.onPress();
-    });
-    await act(async () => {
-      await tree.root.findByProps({ accessibilityLabel: 'Keep request' }).props.onPress();
-    });
-    expect(customerApi.cancelServiceRequest).not.toHaveBeenCalled();
-    expect(tree.root.findAllByType(Text).some((node) =>
-      node.props.children === 'Cancel request?')).toBe(false);
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Cancel request' })).toHaveLength(0);
+    expect(customerApi.serviceCancellationEstimate).not.toHaveBeenCalled();
     act(() => tree.unmount());
   });
 
@@ -214,45 +165,6 @@ describe('ServiceDoneScreen cancellation', () => {
     });
     expect(tree.root.findAllByType(Text).some((node) =>
       node.props.children === 'Request created!')).toBe(false);
-    act(() => tree.unmount());
-  });
-
-  it('asks the customer to confirm again when the tracked travel estimate changes', async () => {
-    const changedEstimate = { ...estimate, amount: 36, totalBillableDistanceKm: 3 };
-    const conflict = Object.assign(new Error('Estimate changed'), {
-      code: 'CANCELLATION_FEE_CHANGED',
-      details: changedEstimate,
-    });
-
-    customerApi.cancelServiceRequest
-      .mockRejectedValueOnce(conflict)
-      .mockResolvedValueOnce({
-        serviceRequest: { ...request, status: 'cancelled', statusLabel: 'Cancelled' },
-      });
-    const tree = renderScreen();
-    const cancelAction = tree.root.findByProps({ accessibilityLabel: 'Cancel request' });
-
-    await act(async () => {
-      await cancelAction.props.onPress();
-    });
-    await act(async () => {
-      await tree.root.findByProps({ accessibilityLabel: 'Confirm cancellation' }).props.onPress();
-    });
-
-    expect(customerApi.cancelServiceRequest).toHaveBeenCalledTimes(1);
-    expect(tree.root.findAllByType(Text).some((node) =>
-      String(node.props.children).includes('₹36'))).toBe(true);
-    expect(tree.root.findAllByType(Text).some((node) =>
-      String(node.props.children).includes('travel estimate changed'))).toBe(true);
-    await act(async () => {
-      await tree.root.findByProps({ accessibilityLabel: 'Confirm cancellation' }).props.onPress();
-    });
-
-    expect(customerApi.cancelServiceRequest).toHaveBeenLastCalledWith('request-1', {
-      note: 'Cancelled by customer from Quick Service.',
-      confirmCancellationFee: true,
-      expectedCancellationFee: 36,
-    });
     act(() => tree.unmount());
   });
 

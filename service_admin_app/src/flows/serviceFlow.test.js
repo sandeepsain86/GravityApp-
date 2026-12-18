@@ -72,6 +72,7 @@ describe('quick-service form configuration', () => {
     expect(buildServiceRequest(draft)).toMatchObject({
       priorityLevel: 'standard',
       priorityOffer: 0,
+      standardTaskCharge: 499,
       preferredDate: '2026-11-15',
       preferredTime: '09:00',
     });
@@ -99,7 +100,7 @@ describe('quick-service form configuration', () => {
       ...base,
       priorityLevel: 'critical',
       priorityOffer: 700,
-    }, { siteName: 'Plant 1' })).not.toEqual(expect.arrayContaining([
+    }, { siteName: 'Plant 1'     })).not.toEqual(expect.arrayContaining([
       { label: 'Preferred date', value: '2026-11-15' },
       { label: 'Preferred time', value: '09:00' },
     ]));

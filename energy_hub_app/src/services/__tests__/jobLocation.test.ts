@@ -25,10 +25,10 @@ describe('job GPS capture', () => {
   it('uses the device GPS coordinates in a demo build', async () => {
     const demoGlobal = globalThis as typeof globalThis & { __DEMO_BUILD__?: boolean };
     const previousDemoBuild = demoGlobal.__DEMO_BUILD__;
+    const platformDescriptor = Object.getOwnPropertyDescriptor(Platform, 'OS');
     demoGlobal.__DEMO_BUILD__ = true;
-    if (Platform.OS === 'android') {
-      jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
-    }
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
     jest.mocked(Geolocation.getCurrentPosition).mockImplementation((success) => {
       success(realDevicePosition);
     });
@@ -48,6 +48,7 @@ describe('job GPS capture', () => {
     } finally {
       if (previousDemoBuild === undefined) delete demoGlobal.__DEMO_BUILD__;
       else demoGlobal.__DEMO_BUILD__ = previousDemoBuild;
+      if (platformDescriptor) Object.defineProperty(Platform, 'OS', platformDescriptor);
     }
   });
 });

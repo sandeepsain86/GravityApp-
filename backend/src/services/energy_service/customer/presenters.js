@@ -284,6 +284,8 @@ function serviceRequest(row, extras = {}) {
     marketplaceJobStatus: extras.marketplaceJobStatus || null,
     marketplaceJobStage: extras.marketplaceJobStage || null,
     marketplacePartnerAssigned: !!extras.marketplacePartnerAssigned,
+    serviceCharge: extras.serviceCharge == null ? null : Number(extras.serviceCharge),
+    prioritySurcharge: extras.prioritySurcharge == null ? null : Number(extras.prioritySurcharge),
     tripFeeAmount: extras.tripFeeAmount == null ? null : Number(extras.tripFeeAmount),
     tripFeeStatus: extras.tripFeeStatus || null,
     quote: extras.quote || null,

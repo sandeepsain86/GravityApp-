@@ -1,6 +1,6 @@
 // Standard (base) service charges per task option.
-// These are the fixed visit/service charges shown to the customer while they
-// fill the request form. Priority extra charges (critical / urgent) are
+// These fixed service charges are shown while the customer fills the request.
+// Priority extra charges (critical / urgent) are
 // separate and are added on top of these by the existing priority flow.
 
 export const STANDARD_TASK_CHARGES = [

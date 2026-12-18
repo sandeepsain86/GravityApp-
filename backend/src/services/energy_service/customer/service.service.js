@@ -15,14 +15,18 @@ const JobCommunicationService = require('../../energy_provider/jobCommunicationS
 const serviceRatings = require('./service-rating.service');
 const { isDemoModeEnabled } = require('../../../utils/demo-mode');
 const {
-  cancellationAmount,
+  cancellationFeeAmount,
+  cancellationFeePercent,
   presentTripEstimate,
   roundedKm,
-  TRAVEL_RATE_INR_PER_KM,
-  VISIT_MINIMUM_INR,
   visitAmount,
 } = require('../../energy_provider/tripFees');
 const servicePayments = require('./service-payment.service');
+const {
+  assertClientServiceCharge,
+  priorityOfferAmount,
+  standardTaskCharge,
+} = require('./service-pricing');
 
 const MANAGE = 'customer.services.manage';
 const MARKETPLACE_CATEGORIES = {
@@ -67,7 +71,8 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }
   const generatedTitle = `${flow.category.name}: ${selections.slice(0, 2).join(' / ') || 'Service request'}`;
   const title = String(body.requestTitle || generatedTitle).slice(0, 160);
   const priorityLevel = body.priorityLevel || 'standard';
-  const priorityOffer = priorityLevel === 'standard' ? 0 : Number(body.priorityOffer || 0);
+  const priorityOffer = priorityOfferAmount(priorityLevel, body.priorityOffer);
+  const fixedServiceCharge = standardTaskCharge(resolved.choices);
   const description = [
     flow.category.summary,
     body.requestDetails ? `Request details: ${body.requestDetails}` : '',
@@ -94,6 +99,7 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }
     issueTags: [...new Set(issueTags)].slice(0, 30),
     urgency: priorityLevel,
     prioritySurcharge: priorityOffer,
+    serviceCharge: fixedServiceCharge || 0,
     customerName: user.name || user.email || 'Customer',
     customerCompany: row.company_name,
     customerPhone: phone,
@@ -307,6 +313,8 @@ async function presentRequest(companyId, row, client, withHistory) {
     marketplaceJobStatus: marketplaceJob ? marketplaceJob.job_status : null,
     marketplaceJobStage: marketplaceJob ? marketplaceJob.job_stage : null,
     marketplacePartnerAssigned: !!(marketplaceJob && marketplaceJob.assigned_partner_id),
+    serviceCharge: marketplaceJob ? marketplaceJob.service_charge : null,
+    prioritySurcharge: marketplaceJob ? marketplaceJob.priority_surcharge : null,
     tripFeeAmount: marketplaceJob ? marketplaceJob.trip_fee_amount : null,
     tripFeeStatus: marketplaceJob ? marketplaceJob.trip_fee_status : null,
     quote: marketplaceQuote(marketplaceJob),
@@ -363,23 +371,58 @@ async function getSignoffOtp(user, id) {
   return { signoffOtp };
 }
 
-function cancellationEstimate(job) {
-  const travelledKm = roundedKm(job && job.trip_distance_km);
-  const trackingStatus = job && job.trip_tracking_status || 'not_started';
-  const hasAssignedPartner = Boolean(job && job.assigned_partner_id);
+function cancellationEstimate(job, requestStatus) {
+  const approvedQuote = job && job.quote_status === 'approved';
+  const baseAmount = approvedQuote
+    ? Number(job.quote_total_amount || 0) + Number(job.quote_gst_amount || 0)
+    : Number(job && job.service_charge || 0) + Number(job && job.priority_surcharge || 0);
+  const stageLabels = {
+    searching: 'Searching for a specialist',
+    assigned: 'Specialist assigned',
+    scheduled: 'Service scheduled',
+    in_progress: 'Work in progress',
+  };
+  const baseDescription = approvedQuote
+    ? 'approved quote total, including parts and GST'
+    : 'fixed service charge plus priority extra charge';
   return {
-    amount: hasAssignedPartner ? cancellationAmount(travelledKm, trackingStatus) : 0,
-    travelledKm,
-    returnDistanceKm: trackingStatus === 'arrived' ? 0 : travelledKm,
-    totalBillableDistanceKm: trackingStatus === 'arrived' ? travelledKm : travelledKm * 2,
-    trackingStatus,
-    trackingQuality: job && job.trip_tracking_quality || 'unverified',
-    isEstimate: true,
-    paymentStatus: 'not_collected',
-    minimumVisitFee: VISIT_MINIMUM_INR,
-    perKmRate: TRAVEL_RATE_INR_PER_KM,
+    amount: cancellationFeeAmount(baseAmount, requestStatus),
+    baseAmount,
+    baseDescription,
+    lifecycleStatus: requestStatus,
+    stageLabel: stageLabels[requestStatus] || requestStatus,
+    feePercent: cancellationFeePercent(requestStatus),
+    paymentStatus: 'not_collected_in_app',
     currency: 'INR',
   };
+}
+
+function assertCancellationFeeConfirmation(body, cancellation) {
+  if (!body || body.confirmCancellationFee !== true) {
+    throw new AppError(
+      'Review and confirm the current cancellation fee before cancelling.',
+      409,
+      'CANCELLATION_FEE_CONFIRMATION_REQUIRED',
+      cancellation,
+    );
+  }
+  const expectedFee = Number(body.expectedCancellationFee);
+  const expectedPercent = Number(body.expectedCancellationFeePercent);
+  const expectedBase = Number(body.expectedCancellationBaseAmount);
+  if (!Number.isFinite(expectedFee)
+    || !Number.isFinite(expectedPercent)
+    || !Number.isFinite(expectedBase)
+    || Math.abs(expectedFee - cancellation.amount) > 0.5
+    || Math.abs(expectedPercent - cancellation.feePercent) > 0.001
+    || Math.abs(expectedBase - cancellation.baseAmount) > 0.5
+    || body.expectedCancellationStatus !== cancellation.lifecycleStatus) {
+    throw new AppError(
+      'The cancellation fee changed. Review the updated amount before cancelling.',
+      409,
+      'CANCELLATION_FEE_CHANGED',
+      cancellation,
+    );
+  }
 }
 
 async function assertCanCancelServiceRequest(user, companyId, request) {
@@ -399,7 +442,10 @@ async function getCancellationEstimate(user, id) {
     throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
   }
   const job = await serviceModel.findMarketplaceJob(request.request_number);
-  return { cancellationEstimate: cancellationEstimate(job) };
+  if (!job || ['completed', 'cancelled'].includes(job.job_status)) {
+    throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
+  }
+  return { cancellationEstimate: cancellationEstimate(job, request.status) };
 }
 
 async function createRequest(user, body, req) {
@@ -416,6 +462,15 @@ async function createRequest(user, body, req) {
     throw new AppError('Describe the emergency before submitting.', 422, 'VALIDATION_ERROR');
   }
   const resolved = resolveSubmission(flow.steps, body.selections);
+  const priorityLevel = body.priorityLevel || 'standard';
+  const priorityOffer = priorityOfferAmount(priorityLevel, body.priorityOffer);
+  const fixedServiceCharge = standardTaskCharge(resolved.choices);
+  assertClientServiceCharge(body.standardTaskCharge, fixedServiceCharge);
+  const pricedBody = {
+    ...body,
+    priorityOffer,
+    standardTaskCharge: fixedServiceCharge || 0,
+  };
   const details = validateAnswers(resolved.forms, body.answers);
   const actor = support.actorKind(user, MANAGE);
   assertStatusChange('service_request', 'submitted', 'searching', actor);
@@ -438,8 +493,8 @@ async function createRequest(user, body, req) {
         categoryId: flow.category.id,
         status: 'searching',
         priority: details.priority,
-        priorityLevel: body.priorityLevel || 'standard',
-        priorityOffer: body.priorityOffer || 0,
+        priorityLevel,
+        priorityOffer,
         requestedWithinHours: body.requestedWithinHours || null,
         preferredDate: body.preferredDate || null,
         preferredTime: body.preferredTime || null,
@@ -447,7 +502,7 @@ async function createRequest(user, body, req) {
       await serviceModel.insertSelections(row.id, resolved.choices, client);
       await serviceModel.insertAnswers(row.id, details.answers, client);
       await serviceModel.insertMarketplaceJob(
-        marketplaceJobRecord({ row, site, user, flow, resolved, details, body }),
+        marketplaceJobRecord({ row, site, user, flow, resolved, details, body: pricedBody }),
         client,
       );
       await support.recordStatus(client, {
@@ -521,6 +576,10 @@ async function transitionRequest(user, id, toStatus, req, body) {
       const marketplaceJob = await serviceModel.findMarketplaceJob(current.request_number, client);
       let cancellation = null;
       if (toStatus === 'cancelled'
+        && (!marketplaceJob || ['completed', 'cancelled'].includes(marketplaceJob.job_status))) {
+        throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
+      }
+      if (toStatus === 'cancelled'
         && marketplaceJob
         && marketplaceJob.job_stage === 'customer_declined'
         && marketplaceJob.trip_fee_status !== 'paid') {
@@ -532,26 +591,8 @@ async function transitionRequest(user, id, toStatus, req, body) {
       }
       if (toStatus === 'cancelled' && marketplaceJob) {
         await assertCanCancelServiceRequest(user, companyId, current);
-        cancellation = cancellationEstimate(marketplaceJob);
-        if (cancellation.amount > 0) {
-          if (body && body.confirmCancellationFee !== true) {
-            throw new AppError(
-              'Review and confirm the current cancellation travel estimate before cancelling.',
-              409,
-              'CANCELLATION_FEE_CONFIRMATION_REQUIRED',
-              cancellation,
-            );
-          }
-          const expected = Number(body && body.expectedCancellationFee);
-          if (!Number.isFinite(expected) || Math.abs(expected - cancellation.amount) > 0.5) {
-            throw new AppError(
-              'The trip estimate changed. Review the updated amount before cancelling.',
-              409,
-              'CANCELLATION_FEE_CHANGED',
-              cancellation,
-            );
-          }
-        }
+        cancellation = cancellationEstimate(marketplaceJob, current.status);
+        assertCancellationFeeConfirmation(body, cancellation);
       }
       if (marketplaceJob && ['assigned', 'in_progress', 'completed'].includes(toStatus)) {
         throw new AppError(
@@ -886,6 +927,8 @@ function submitServiceRating(user, id, body, req) {
 
 module.exports = {
   marketplaceJobRecord,
+  cancellationEstimate,
+  assertCancellationFeeConfirmation,
   listCategories,
   categoryServices,
   listRequests,

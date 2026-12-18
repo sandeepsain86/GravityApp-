@@ -13,6 +13,10 @@ jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (callback) => require('react').useEffect(callback, [callback]),
 }));
 
+// This suite exercises the demo-mode payment simulation; keep demo mode on
+// regardless of the shared react-native-config mock.
+jest.mock('../../../config/demoMode', () => ({ DEMO_MODE_ENABLED: true }));
+
 jest.mock('../../../api/resources', () => ({
   customerApi: {
     decideServiceQuote: jest.fn(),

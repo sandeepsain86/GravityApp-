@@ -188,7 +188,7 @@ describe('project consultation selection', () => {
 
       expect(urgent.priority).toBe('urgent');
       expect(urgent.additionalRequirements).toContain('Urgency: Critical');
-      expect(urgent.additionalRequirements).toContain('Priority offer: INR 200');
+      expect(urgent.additionalRequirements).toContain('Priority extra charge: INR 200');
       expect(urgent.additionalRequirements).not.toContain('Preferred date');
       expect(urgent.additionalRequirements).not.toContain('Preferred time');
     });
@@ -211,7 +211,7 @@ describe('project consultation selection', () => {
       });
 
       expect(urgent.additionalRequirements).toContain('Urgency: Urgent');
-      expect(urgent.additionalRequirements).toContain('Priority offer: INR 180');
+      expect(urgent.additionalRequirements).toContain('Priority extra charge: INR 180');
       expect(urgent.additionalRequirements).toContain('Requested within: 5 hours');
       expect(urgent.additionalRequirements).not.toContain('Preferred date');
       expect(urgent.additionalRequirements).not.toContain('Preferred time');

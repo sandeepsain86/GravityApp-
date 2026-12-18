@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { customerApi, fieldApi } from '../../../api/resources';
 import { googleMapsUrl, openLiveMap, siteCoords } from '../../../utils/liveMap';
@@ -26,6 +26,16 @@ import {
 function cancelLabelName(job) {
   const title = job && (job.title || job.equipment || job.code || job.id);
   return title ? `Cancel request ${title}?` : 'Cancel request?';
+}
+
+function validCancellationEstimate(estimate) {
+  return Boolean(
+    estimate
+    && Number.isFinite(Number(estimate.amount))
+    && Number.isFinite(Number(estimate.baseAmount))
+    && Number.isFinite(Number(estimate.feePercent))
+    && typeof estimate.lifecycleStatus === 'string',
+  );
 }
 
 export function JobTrackingScreen() {
@@ -111,7 +121,10 @@ export function JobTrackingScreen() {
   }
 
   async function submitCancellation(estimate) {
-    if (!job) return;
+    if (!job || !validCancellationEstimate(estimate)) {
+      setCancelError('The cancellation fee could not be verified. Reopen this confirmation and try again.');
+      return;
+    }
     setBusy(true);
     setError('');
     setCancelError('');
@@ -121,6 +134,9 @@ export function JobTrackingScreen() {
           note: 'Cancelled by customer from job tracking.',
           confirmCancellationFee: true,
           expectedCancellationFee: estimate.amount,
+          expectedCancellationFeePercent: estimate.feePercent,
+          expectedCancellationBaseAmount: estimate.baseAmount,
+          expectedCancellationStatus: estimate.lifecycleStatus,
         });
       } else {
         await fieldApi.setJobStatus(job.id, { status: 'cancelled' });
@@ -130,15 +146,21 @@ export function JobTrackingScreen() {
       await load();
     } catch (err) {
       if (requestId && ['CANCELLATION_FEE_CHANGED', 'CANCELLATION_FEE_CONFIRMATION_REQUIRED'].includes(err && err.code)) {
-        setCancelSheet({ estimate, busy: false, notice: 'The travel estimate changed. Review the updated amount before cancelling.' });
-        setCancelError('The travel estimate changed. Review the updated amount before cancelling.');
+        const feeChangedNotice = 'The cancellation fee changed. Review the updated amount before cancelling.';
+        setCancelSheet({ estimate: null, busy: false, notice: feeChangedNotice });
+        setCancelError(feeChangedNotice);
         try {
-          const refreshed = await customerApi.serviceCancellationEstimate(requestId);
-          const updated = (refreshed && refreshed.cancellationEstimate) || estimate;
-          setCancelSheet({ estimate: updated, busy: false, notice: '' });
-          setCancelError('The travel estimate changed. Review the updated amount before cancelling.');
-        } catch (_estimateError) {
-          /* keep the previous estimate visible */
+          const response = await customerApi.serviceCancellationEstimate(requestId);
+          const updated = response && response.cancellationEstimate;
+          if (!validCancellationEstimate(updated)) {
+            throw new Error('The updated cancellation fee could not be verified.');
+          }
+          setCancelSheet({ estimate: updated, busy: false, notice: feeChangedNotice });
+        } catch (estimateError) {
+          setCancelSheet(null);
+          const message = getErrorMessage(estimateError);
+          setCancelError(message);
+          setError(message);
         }
       } else {
         const message = getErrorMessage(err);
@@ -159,14 +181,24 @@ export function JobTrackingScreen() {
   async function cancelRequest() {
     if (!job) return;
     if (!requestId) {
-      confirmCancellation({ amount: 0 });
+      confirmCancellation({
+        amount: 0,
+        baseAmount: 0,
+        feePercent: 0,
+        lifecycleStatus: job.status || 'searching',
+        stageLabel: jobStatusLabel(job.status),
+        baseDescription: 'No fee applies to this job type.',
+      });
       return;
     }
     setBusy(true);
     setError('');
     try {
       const result = await customerApi.serviceCancellationEstimate(requestId);
-      confirmCancellation(result.cancellationEstimate || { amount: 0 });
+      if (!validCancellationEstimate(result && result.cancellationEstimate)) {
+        throw new Error('The cancellation fee could not be verified. Refresh the job and try again.');
+      }
+      confirmCancellation(result.cancellationEstimate);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -260,19 +292,35 @@ export function JobTrackingScreen() {
               >
                 <Text style={styles.cancelTitle}>{cancelTitleCopy}</Text>
                 {(() => {
-                  const estimate = (cancelSheet && cancelSheet.estimate) || {};
-                  const amount = Number(estimate.amount || 0);
-                  const distance = Number(estimate.totalBillableDistanceKm || 0);
-                  const detail = amount > 0
-                    ? `Estimated travel: ${distance.toFixed(2)} km · ₹${amount.toLocaleString('en-IN')}. This is an estimate only; no payment is collected in the app.`
-                    : 'No partner travel fee is currently estimated. No payment is collected in the app.';
-                  const quality = estimate.trackingQuality === 'verified'
-                    ? ''
-                    : '\nGPS tracking was incomplete, so the estimate may need manual review.';
+                  const estimate = cancelSheet && cancelSheet.estimate;
+                  const amount = estimate ? Number(estimate.amount) : null;
+                  const feePercent = estimate ? Number(estimate.feePercent) : null;
+                  const baseAmount = estimate ? Number(estimate.baseAmount) : null;
                   return (
-                    <Text style={[styles.cancelDetail, { color: colors.textSecondary }]}>
-                      {`${detail}${quality}`}
-                    </Text>
+                    <View style={styles.cancelCopy}>
+                      <Text style={[styles.cancelDetail, { color: colors.textSecondary }]}>
+                        {`Request · ${job.title || job.code || job.id}`}
+                      </Text>
+                      <Text style={[styles.cancelDetail, { color: colors.textSecondary }]}>
+                        {`Cancellation stage · ${(estimate && estimate.stageLabel) || jobStatusLabel(job.status)}`}
+                      </Text>
+                      {estimate ? (
+                        <>
+                          <Text style={[styles.cancelDetail, { color: colors.textSecondary }]}>
+                            {amount > 0
+                              ? `Cancellation fee · ₹${amount.toLocaleString('en-IN')} (${feePercent}% of ₹${baseAmount.toLocaleString('en-IN')} · ${estimate.baseDescription})`
+                              : `Cancellation fee · ₹0 (${feePercent}% at this stage)`}
+                          </Text>
+                          <Text style={[styles.cancelDetail, { color: colors.textSecondary }]}>
+                            The fee is recorded with the request; payment is not collected in this app.
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.cancelDetail, { color: colors.textSecondary }]}>
+                          Refreshing the current cancellation fee. Do not confirm until it appears.
+                        </Text>
+                      )}
+                    </View>
                   );
                 })()}
                 {cancelSheet && cancelSheet.notice ? (
@@ -292,7 +340,7 @@ export function JobTrackingScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Confirm cancellation"
-                    disabled={busy}
+                    disabled={busy || !validCancellationEstimate(cancelSheet && cancelSheet.estimate)}
                     onPress={() => submitCancellation((cancelSheet && cancelSheet.estimate) || { amount: 0 })}
                     style={({ pressed }) => [styles.cancelConfirm, pressed && styles.cancelPressed]}
                   >
@@ -350,6 +398,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
     flexDirection: 'row',
     gap: 10,
+  },
+  cancelCopy: {
+    gap: 7,
   },
   cancelKeep: {
     flex: 1,

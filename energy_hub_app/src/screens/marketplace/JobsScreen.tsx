@@ -83,6 +83,7 @@ interface Job {
   estimatedDriveMinutes?: number;
   basePay?: number;
   serviceCharge?: number;
+  prioritySurcharge?: number;
   slaDueAt?: string;
   repairCenterRecommended?: boolean;
   createdAt?: string;
@@ -158,10 +159,11 @@ const RequestCard: React.FC<{
   const theme = urgencyTheme(job.urgency);
   const showCountdown = job.jobType !== 'service';
   const now = useNow(showCountdown);
-  const pay = Number(job.basePay || job.serviceCharge || 0);
+  const isService = job.jobType === 'service';
+  const pay = Number(isService ? job.serviceCharge || 0 : job.basePay || 0);
   const payoutLabel = pay > 0
     ? `₹${pay.toLocaleString('en-IN')}`
-    : job.jobType === 'service' ? 'Estimate after diagnosis' : 'Payout not recorded';
+    : isService ? 'Set after diagnosis' : 'Payout not recorded';
   const place = job.siteArea || job.siteAddress || 'Location pending';
   const distance = job.distanceKm ? `${job.distanceKm} km · ` : '';
   const drive = job.estimatedDriveMinutes ? `${job.estimatedDriveMinutes} min drive` : '';
@@ -205,7 +207,7 @@ const RequestCard: React.FC<{
             </Text>
           </View>
           <View style={styles.payPill}>
-            <Text style={styles.payLabel}>PAYOUT</Text>
+            <Text style={styles.payLabel}>{isService ? 'BASE SERVICE' : 'PAYOUT'}</Text>
             <Text style={styles.pay}>{payoutLabel}</Text>
           </View>
         </View>
@@ -218,6 +220,11 @@ const RequestCard: React.FC<{
         <Text style={styles.reqDesc} numberOfLines={expanded ? undefined : 1}>
           {job.description || [job.brand, job.equipmentModel, job.category].filter(Boolean).join(' · ') || 'Service details in ticket'}
         </Text>
+        {isService && Number(job.prioritySurcharge || 0) > 0 ? (
+          <Text style={styles.reqMeta}>
+            Customer priority extra charge · {formatMoney(job.prioritySurcharge)}
+          </Text>
+        ) : null}
 
         {/* Countdown ring — live ticking, red under 10 minutes */}
         {job.status === 'open' ? (

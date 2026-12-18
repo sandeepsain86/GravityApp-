@@ -34,6 +34,7 @@ interface Job {
   estimatedDriveMinutes?: number;
   basePay?: number;
   serviceCharge?: number;
+  prioritySurcharge?: number;
   issueTags?: string[];
   customerPhotos?: string[];
   workflow?: unknown[];
@@ -202,6 +203,17 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
           <Fact label="Customer" value={job.customerName} />
           <Fact label="Site" value={job.siteAddress} />
           <Fact label="Area" value={job.siteArea} />
+          {job.jobType === 'service' ? (
+            <>
+              <Fact
+                label="Fixed service charge"
+                value={Number(job.serviceCharge) > 0 ? formatMoney(job.serviceCharge) : 'Set after diagnosis'}
+              />
+              {Number(job.prioritySurcharge || 0) > 0 ? (
+                <Fact label="Customer priority extra charge" value={formatMoney(job.prioritySurcharge)} />
+              ) : null}
+            </>
+          ) : null}
         </View>
 
         <View style={styles.equipmentCard}>
@@ -326,6 +338,11 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
     </View>
   );
 };
+
+function formatMoney(value?: number) {
+  const amount = Number(value || 0);
+  return `₹${(Number.isFinite(amount) ? amount : 0).toLocaleString('en-IN')}`;
+}
 
 const Fact = ({ label, value }: { label: string; value?: string | number }) => (
   <View style={styles.fact}>

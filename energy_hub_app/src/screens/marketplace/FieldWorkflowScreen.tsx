@@ -76,6 +76,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   const [completion, setCompletion] = useState<any>(null);
   const [customerPayment, setCustomerPayment] = useState<any>(null);
   const tripLocationUpload = useRef(false);
+  const serviceChargeInitialized = useRef(false);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -91,6 +92,10 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
       const nextJob = response.data;
       setJob(nextJob);
       onJobChange?.(nextJob);
+      if (!serviceChargeInitialized.current) {
+        setServiceCharge(String(nextJob.quote?.serviceCharge ?? nextJob.serviceCharge ?? 0));
+        serviceChargeInitialized.current = true;
+      }
       if (nextJob.stage === 'photos_done' && /^QS-\d{4}-\d{6}$/.test(String(nextJob.referenceId || ''))) {
         const paymentResponse = await apiService.getCustomerPaymentStatus(jobId);
         setCustomerPayment(paymentResponse.data || null);
@@ -505,7 +510,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                 : `₹${Number(job.trip.visitEstimateAmount).toLocaleString('en-IN')}`}
             </Text>
             <Text style={styles.notice}>
-              Cancellation now (outbound + estimated return): ₹{Number(job.trip.cancellationEstimateAmount || 0).toLocaleString('en-IN')}
+              Estimated partner travel cost if cancelled (outbound + return): ₹{Number(job.trip.cancellationEstimateAmount || 0).toLocaleString('en-IN')}
             </Text>
             {job.trip.trackingQuality !== 'verified' ? (
               <Text style={styles.notice}>GPS distance is incomplete and requires review; these amounts are estimates only.</Text>
