@@ -73,8 +73,10 @@ describe('RegistrationFlowScreen', () => {
 
     expect(screen.getByText('Full Name')).toBeTruthy();
     expect(screen.getAllByText(/Professional/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Documents/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Review/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Personal 1')).toBeTruthy();
+    expect(screen.queryByText('Professional 2')).toBeNull();
+    expect(screen.queryByText('Documents 3')).toBeNull();
+    expect(screen.queryByText('Review 5')).toBeNull();
     expect(screen.getByText(/Step \d+ of 5/)).toBeTruthy();
     expect(screen.getByText('Current Address')).toBeTruthy();
     expect(screen.getByText('Emergency Contact Name')).toBeTruthy();
@@ -163,6 +165,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Phone'), '9876543210');
     fireEvent.press(screen.getByText('Save personal details'));
     await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
+    expect(screen.queryByText('Documents 3')).toBeNull();
     expect(mockSavePersonalDetails).toHaveBeenCalledTimes(1);
     expect(mockSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ currentStep: 2 }));
 
@@ -175,6 +178,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.press(screen.getByText('Save professional details'));
 
     await waitFor(() => expect(screen.getByText('Documents 3')).toBeTruthy());
+    expect(screen.queryByText('Review 5')).toBeNull();
     expect(mockSaveProfessionalDetails).toHaveBeenCalledTimes(1);
     expect(mockSaveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ currentStep: 3 }));
   });

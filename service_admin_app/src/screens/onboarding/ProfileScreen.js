@@ -22,6 +22,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { avatarUri } from '../../utils/avatar';
 import { getErrorMessage } from '../../utils/errors';
 import { pickProfilePhoto } from '../../utils/pickPhoto';
+import { saveProfileAndRefresh } from '../../flows/saveProfile';
 
 export function ProfileScreen() {
   const navigation = useNavigation();
@@ -32,6 +33,7 @@ export function ProfileScreen() {
     company,
     onboardingStatus,
     refreshAccount,
+    applyAccount,
     logout,
     newCompanyRegistration,
   } = useAuth();
@@ -64,12 +66,19 @@ export function ProfileScreen() {
   async function onSubmit({ fullName, email, role, secondaryPhone }) {
     const body = { fullName, role, secondaryPhone };
     if (email) body.email = email.toLowerCase();
-    const saved = settings ? await profileApi.update(body) : await profileApi.create(body);
-    if (settings) setEditingProfile(false);
-    const account = await refreshAccount();
+    const account = await saveProfileAndRefresh({
+      saveProfile: () => (settings ? profileApi.update(body) : profileApi.create(body)),
+      refreshAccount,
+      applyAccount,
+    });
+
+    if (settings) {
+      setEditingProfile(false);
+      return;
+    }
     if (!settings) {
       const complete = account.onboardingStatus === ONBOARDING.ONBOARDING_COMPLETED
-        || saved.onboardingStatus === ONBOARDING.ONBOARDING_COMPLETED;
+        || (saved && saved.onboardingStatus === ONBOARDING.ONBOARDING_COMPLETED);
       if (complete) {
         if (newCompanyRegistration) navigation.navigate('OnboardingComplete');
         return;

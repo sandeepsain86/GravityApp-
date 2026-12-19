@@ -9,10 +9,18 @@ export class ApiError extends Error {
 }
 
 export function getErrorMessage(error) {
+  if (error && error.profileWasSaved) {
+    return 'Your profile was saved, but the account refresh failed. Your changes are kept; retrying this save is not necessary.';
+  }
+  if (error && error.requestId && error.status >= 500) {
+    return `The server could not complete this request. Reference: ${error.requestId}`;
+  }
   if (error && Array.isArray(error.details) && error.details[0] && error.details[0].message) {
     return error.details[0].message;
   }
-  if (error && error.message) return error.message;
+  if (error && error.message) {
+    return error.requestId ? `${error.message} (Reference: ${error.requestId})` : error.message;
+  }
   return 'Something went wrong. Please try again.';
 }
 

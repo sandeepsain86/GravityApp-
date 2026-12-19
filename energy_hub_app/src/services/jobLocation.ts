@@ -13,7 +13,9 @@ export type LocationCapture =
   | { status: 'granted'; location: JobCoordinates }
   | { status: 'denied' | 'unavailable'; location: null };
 
-async function requestForegroundPermission(): Promise<boolean> {
+type ForegroundLocationPermission = 'fine' | 'coarse' | null;
+
+async function requestForegroundPermission(): Promise<ForegroundLocationPermission> {
   if (Platform.OS === 'ios') {
     Geolocation.setRNConfiguration({
       skipPermissionRequests: false,
@@ -22,25 +24,26 @@ async function requestForegroundPermission(): Promise<boolean> {
     });
     return new Promise((resolve) => {
       Geolocation.requestAuthorization(
-        () => resolve(true),
-        () => resolve(false),
+        () => resolve('fine'),
+        () => resolve(null),
       );
     });
   }
 
-  if (Platform.OS !== 'android') return true;
+  if (Platform.OS !== 'android') return 'fine';
 
-  const permission = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
-  const current = await PermissionsAndroid.check(permission);
-  if (current) return true;
+  const { ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION } = PermissionsAndroid.PERMISSIONS;
+  const [hasFineLocation, hasCoarseLocation] = await Promise.all([
+    PermissionsAndroid.check(ACCESS_FINE_LOCATION),
+    PermissionsAndroid.check(ACCESS_COARSE_LOCATION),
+  ]);
+  if (hasFineLocation) return 'fine';
+  if (hasCoarseLocation) return 'coarse';
 
-  const result = await PermissionsAndroid.request(permission, {
-    title: 'Share foreground location',
-    message: 'Your location is shared only while this app is open and you are online, travelling to an accepted service job, or checked in at a job. It is not tracked in the background.',
-    buttonPositive: 'Allow',
-    buttonNegative: 'Not now',
-  });
-  return result === PermissionsAndroid.RESULTS.GRANTED;
+  const result = await PermissionsAndroid.requestMultiple([ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION]);
+  if (result[ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED) return 'fine';
+  if (result[ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED) return 'coarse';
+  return null;
 }
 
 function isValidCoordinates(location: JobCoordinates): boolean {
@@ -48,13 +51,7 @@ function isValidCoordinates(location: JobCoordinates): boolean {
     Number.isFinite(location.longitude) && location.longitude >= -180 && location.longitude <= 180;
 }
 
-export async function captureJobLocation(): Promise<LocationCapture> {
-  try {
-    if (!await requestForegroundPermission()) return { status: 'denied', location: null };
-  } catch {
-    return { status: 'denied', location: null };
-  }
-
+function getCurrentPosition(enableHighAccuracy: boolean, maximumAge: number): Promise<LocationCapture> {
   return new Promise((resolve) => {
     Geolocation.getCurrentPosition(
       ({ coords }) => {
@@ -73,16 +70,27 @@ export async function captureJobLocation(): Promise<LocationCapture> {
         status: error.code === 1 ? 'denied' : 'unavailable',
         location: null,
       }),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+      { enableHighAccuracy, timeout: 15000, maximumAge },
     );
   });
+}
+
+export async function captureJobLocation(): Promise<LocationCapture> {
+  const permission = await requestForegroundPermission();
+  if (!permission) return { status: 'denied', location: null };
+
+  const location = await getCurrentPosition(permission === 'fine', 120000);
+  if (location.status !== 'unavailable' || permission !== 'fine') return location;
+
+  return getCurrentPosition(false, 300000);
 }
 
 export async function watchActiveJobLocation(
   onLocation: (location: JobCoordinates) => void,
   onError: (permissionDenied: boolean) => void,
 ): Promise<{ status: 'watching' | 'denied'; stop: () => void }> {
-  if (!await requestForegroundPermission()) {
+  const permission = await requestForegroundPermission();
+  if (!permission) {
     return { status: 'denied', stop: () => undefined };
   }
 
@@ -99,7 +107,7 @@ export async function watchActiveJobLocation(
     },
     (error) => onError(error.code === 1),
     {
-      enableHighAccuracy: true,
+      enableHighAccuracy: permission === 'fine',
       distanceFilter: 10,
       interval: 10000,
       fastestInterval: 5000,
@@ -117,7 +125,8 @@ export async function watchPartnerAvailabilityLocation(
   onLocation: (location: JobCoordinates) => void,
   onError: (permissionDenied: boolean) => void,
 ): Promise<{ status: 'watching' | 'denied'; stop: () => void }> {
-  if (!await requestForegroundPermission()) {
+  const permission = await requestForegroundPermission();
+  if (!permission) {
     return { status: 'denied', stop: () => undefined };
   }
 
@@ -140,7 +149,7 @@ export async function watchPartnerAvailabilityLocation(
       onError(error.code === 1);
     },
     {
-      enableHighAccuracy: true,
+      enableHighAccuracy: permission === 'fine',
       distanceFilter: 25,
       interval: 30000,
       fastestInterval: 15000,

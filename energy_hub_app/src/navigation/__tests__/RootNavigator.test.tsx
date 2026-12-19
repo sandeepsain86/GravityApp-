@@ -208,6 +208,13 @@ describe('RootNavigator', () => {
       email: 'partner@example.com',
       partnerRole: 'service_partner',
       currentStep: 2,
+      personalDetails: {
+        fullName: 'Test Partner',
+        dateOfBirth: '01/01/1990',
+        address: 'Jaipur, Rajasthan',
+        emergencyContactName: 'Emergency Contact',
+        emergencyContact: '9876543210',
+      },
     };
 
     const screen = renderNavigator();

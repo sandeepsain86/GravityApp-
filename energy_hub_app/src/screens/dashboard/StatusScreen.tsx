@@ -1,5 +1,5 @@
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,10 +27,32 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
   const [partnerName, setPartnerName] = useState(initialPartnerName || '');
   const [loading, setLoading] = useState(false);
   const { user, logout } = useAuth();
+  const statusRef = useRef(initialStatus);
+  const statusRequestInFlight = useRef(false);
+
+  const fetchStatus = useCallback(async (showLoading = true) => {
+    if (!registrationId || statusRequestInFlight.current) return;
+    statusRequestInFlight.current = true;
+    if (showLoading) setLoading(true);
+    try {
+      const response = await apiService.getApplicationStatus(registrationId);
+      const data = response.data || {};
+      const nextStatus = data.status || statusRef.current;
+      statusRef.current = nextStatus;
+      setStatus(nextStatus);
+      if (data.message) setMessage(data.message);
+      setReason(data.reason || null);
+    } catch (err: any) {
+      // Keep the last known status and retry on the next poll.
+    } finally {
+      statusRequestInFlight.current = false;
+      if (showLoading) setLoading(false);
+    }
+  }, [registrationId]);
 
   useEffect(() => {
     if (registrationId) {
-      fetchStatus();
+      void fetchStatus(true);
     }
     AsyncStorage.getItem('@energyhub/partnerApplicationName')
       .then((savedName) => {
@@ -47,21 +69,21 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
         })
         .catch(() => {});
     }
-  }, [registrationId]);
+  }, [fetchStatus, initialPartnerName, registrationId]);
 
-  const fetchStatus = async () => {
-    setLoading(true);
-    try {
-      const response = await apiService.getApplicationStatus(registrationId);
-      setStatus(response.data.status || status);
-      setMessage(response.data.message || message);
-      setReason(response.data.reason || null);
-    } catch (err: any) {
-      // Use initial values if fetch fails
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (status === 'approved') {
+      navigation.replace('Home');
     }
-  };
+  }, [navigation, status]);
+
+  useEffect(() => {
+    if (!registrationId || (status !== 'under_review' && status !== 'pending')) return undefined;
+    const interval = setInterval(() => {
+      void fetchStatus(false);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [fetchStatus, registrationId, status]);
 
   const handleLogout = async () => {
     await logout();
@@ -140,7 +162,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
                 : 'Our team verifies your details and documents. You’ll see any required action here.'}
             </Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={fetchStatus} style={styles.refreshButton}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => fetchStatus(true)} style={styles.refreshButton}>
             <Ionicons name="refresh-outline" size={17} color={theme.colors.primary} />
             <Text style={styles.refreshText}>Refresh status</Text>
           </TouchableOpacity>

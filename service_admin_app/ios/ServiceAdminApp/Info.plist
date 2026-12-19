@@ -40,6 +40,8 @@
 	<string>Take equipment, project, and service-request photos when you choose to attach them.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos to attach to service requests, projects, and job updates.</string>
+	<key>RCTNewArchEnabled</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Ionicons.ttf</string>

@@ -27,6 +27,15 @@ function apiLog(method, url, status) {
   }
 }
 
+function apiDiagnostic(method, path, status, code, requestId) {
+  if (!DEBUG) return;
+  try {
+    console.warn('[API error]', JSON.stringify({ method, path, status, code, requestId }));
+  } catch (_e) {
+    // Diagnostics must never replace the request error.
+  }
+}
+
 const SKIP_REFRESH = new Set([
   '/api/auth/refresh',
   '/api/auth/logout',
@@ -218,12 +227,16 @@ export async function request(path, options = {}) {
   const payload = await parseBody(response);
   if (!response.ok || !payload || payload.success === false) {
     const error = payload && payload.error ? payload.error : {};
-    throw new ApiError(
+    const requestId = error.requestId || response.headers?.get?.('x-request-id') || null;
+    apiDiagnostic(method, path, response.status, error.code || 'ERROR', requestId);
+    const apiError = new ApiError(
       error.message || 'Something went wrong. Please try again.',
       response.status,
       error.code || 'ERROR',
       error.details,
     );
+    apiError.requestId = requestId;
+    throw apiError;
   }
   return payload.data;
 }

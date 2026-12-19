@@ -18,7 +18,7 @@ export const StepProgress: React.FC<StepProgressProps> = ({
 
   const styles = StyleSheet.create({
     container: {
-      paddingHorizontal: theme.spacing.lg,
+      paddingHorizontal: theme.spacing.sm,
       marginBottom: theme.spacing.md,
     },
     header: {
@@ -50,6 +50,8 @@ export const StepProgress: React.FC<StepProgressProps> = ({
       marginTop: theme.spacing.sm,
     },
     step: {
+      flex: 1,
+      minWidth: 0,
       alignItems: 'center',
     },
     stepCircle: {
@@ -83,10 +85,13 @@ export const StepProgress: React.FC<StepProgressProps> = ({
       color: theme.colors.brandInk,
     },
     stepLabel: {
-      fontSize: 10,
+      width: '100%',
+      paddingHorizontal: 1,
+      fontSize: 9,
+      lineHeight: 12,
       color: theme.colors.textMuted,
-      width: 52,
       textAlign: 'center',
+      flexShrink: 1,
     },
     stepLabelActive: {
       color: theme.colors.primaryAction,

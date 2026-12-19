@@ -14,11 +14,12 @@ function redact(value, depth) {
   return value;
 }
 
-function logError(err) {
+function logError(err, context = {}) {
   const safe = {
     name: err && err.name ? err.name : 'Error',
     message: err && err.message ? err.message : 'Unknown error',
     code: err && (err.code || err.statusCode) ? err.code || err.statusCode : undefined,
+    ...context,
   };
   if (process.env.NODE_ENV !== 'production' && err && err.stack && !err.isOperational) {
     safe.stack = err.stack;

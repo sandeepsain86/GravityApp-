@@ -25,6 +25,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [refreshing, setRefreshing] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
+  const [availabilityError, setAvailabilityError] = useState('');
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [notificationsError, setNotificationsError] = useState('');
@@ -148,28 +149,28 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
                     profile: { ...current?.profile, ...profileResponse.data },
                   }));
                 } catch (profileError: any) {
-                  setError(profileError.response?.data?.message || 'Could not refresh your availability.');
+                  setAvailabilityError(profileError.response?.data?.message || 'Could not refresh your availability.');
                 }
               } else {
-                setError(locationError.response?.data?.message || 'Could not update your matching location.');
+                setAvailabilityError(locationError.response?.data?.message || 'Could not update your matching location.');
               }
             } finally {
               sendingLocation = false;
             }
           },
           (permissionDenied) => {
-            if (permissionDenied) setError('Foreground location permission is required for nearby job matching.');
+            if (permissionDenied) setAvailabilityError('Foreground location permission is required for nearby job matching.');
           },
         );
         if (cancelled || (AppState.currentState && AppState.currentState !== 'active')) {
           result.stop();
         } else if (result.status === 'denied') {
-          setError('Foreground location permission is required for nearby job matching.');
+          setAvailabilityError('Foreground location permission is required for nearby job matching.');
         } else {
           watcher = result;
         }
       } catch (locationError: any) {
-        if (!cancelled) setError(locationError.response?.data?.message || 'Could not start foreground location sharing.');
+        if (!cancelled) setAvailabilityError(locationError.response?.data?.message || 'Could not start foreground location sharing.');
       } finally {
         starting = false;
       }
@@ -207,19 +208,24 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
 
   const toggleAvailability = async () => {
     if (previewRole && previewRole !== user?.role) {
-      setError('Availability cannot be changed while previewing another role.');
+      setAvailabilityError('Availability cannot be changed while previewing another role.');
       return;
     }
     setWorking(true);
-    setError('');
+    setAvailabilityError('');
     try {
       let location: Awaited<ReturnType<typeof captureJobLocation>> | null = null;
       if (!isOnline && role === 'service_partner') {
-        location = await captureJobLocation();
+        try {
+          location = await captureJobLocation();
+        } catch {
+          setAvailabilityError('Could not access location. Check app location permission and device Location settings, then try again.');
+          return;
+        }
         if (location.status !== 'granted') {
-          setError(location.status === 'denied'
+          setAvailabilityError(location.status === 'denied'
             ? 'Allow foreground location to receive nearby service jobs.'
-            : 'Could not determine your location. Try again when GPS is available.');
+            : 'Location is unavailable. Turn on Location services and try again; indoor GPS may need a few moments.');
           return;
         }
       }
@@ -232,7 +238,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         try {
           await apiService.updatePartnerMatchingLocation(location.location);
         } catch (_locationError) {
-          setError('You are online, but your matching location could not be updated.');
+          setAvailabilityError('You are online, but your matching location could not be updated.');
         }
       }
       if (!isOnline && role === 'service_partner') {
@@ -242,11 +248,35 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
           setRecommendedJobs(openJobs);
           setAvailabilityPopupCount(openJobs.length);
         } catch (_jobsError) {
-          setError('You are online, but the available jobs count could not be loaded.');
+          setAvailabilityError('You are online, but the available jobs count could not be loaded.');
         }
       }
     } catch (statusError: any) {
-      setError(statusError.response?.data?.message || 'Could not update availability.');
+      setAvailabilityError(statusError.response?.data?.message || 'Could not update availability.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const retryAvailability = async () => {
+    if (!isOnline) {
+      await toggleAvailability();
+      return;
+    }
+
+    setWorking(true);
+    setAvailabilityError('');
+    try {
+      const location = await captureJobLocation();
+      if (location.status !== 'granted') {
+        setAvailabilityError(location.status === 'denied'
+          ? 'Allow foreground location to receive nearby service jobs.'
+          : 'Location is unavailable. Turn on Location services and try again; indoor GPS may need a few moments.');
+        return;
+      }
+      await apiService.updatePartnerMatchingLocation(location.location);
+    } catch {
+      setAvailabilityError('Could not update your location. Check app location permission and device Location settings, then try again.');
     } finally {
       setWorking(false);
     }
@@ -396,6 +426,21 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
                 iconColor={theme.colors.white}
               />
             </View>
+            {availabilityError ? (
+              <View accessibilityRole="alert" style={styles.availabilityErrorCard}>
+                <Text style={styles.availabilityErrorText}>{availabilityError}</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={working}
+                  onPress={() => void retryAvailability()}
+                  style={styles.availabilityRetryButton}
+                >
+                  {working
+                    ? <ActivityIndicator size="small" color={colors.errorDark} />
+                    : <Text style={styles.availabilityRetryText}>Try again</Text>}
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
           {roleAccounts.length > 1 ? (
             <View style={styles.roleSwitchRow}>
@@ -611,6 +656,15 @@ const build_styles = () => StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing.sm,
   },
+  availabilityErrorCard: {
+    marginTop: theme.spacing.xs,
+    padding: theme.spacing.sm,
+    backgroundColor: theme.colors.errorLight,
+    borderRadius: theme.borderRadius.md,
+  },
+  availabilityErrorText: { color: theme.colors.errorDark, fontSize: 11, lineHeight: 16 },
+  availabilityRetryButton: { alignSelf: 'flex-start', marginTop: 6, minHeight: 32, justifyContent: 'center' },
+  availabilityRetryText: { color: theme.colors.errorDark, fontSize: 12, fontWeight: '700' },
   availabilityCopy: { flex: 1 },
   availabilityTitle: { color: theme.colors.mainText, fontSize: 13, fontWeight: '700' },
   availabilitySubtitle: { color: theme.colors.secondaryText, fontSize: 10, lineHeight: 13, marginTop: 1 },

@@ -17,9 +17,12 @@ function errorHandler(err, req, res, next) {
     return next(err);
   }
 
-  logError(err);
-
   const requestId = req && req.requestId ? req.requestId : undefined;
+  logError(err, {
+    requestId,
+    method: req && req.method,
+    path: req && req.originalUrl ? req.originalUrl.split('?')[0] : undefined,
+  });
 
   if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400)) {
     return res.status(400).json({

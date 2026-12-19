@@ -285,6 +285,9 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     flow.push({ id: 'review', title: 'Review & Submit', caption: 'Check your application before submitting' });
     return flow;
   }, [needsServiceArea]);
+  const visibleSections = sections.filter((section, index) => (
+    sections.slice(0, index).every((previous) => completedSections.includes(previous.id))
+  ));
 
   const currentStep = useMemo(() => {
     return SECTION_ORDER.indexOf(activeSection) + 1;
@@ -391,6 +394,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   };
 
   useEffect(() => {
+    if (loadingRegistration) return;
     setCompletedSections((current) => {
       if (!current.length) return current;
       const next: SectionId[] = [];
@@ -411,7 +415,13 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       if (next.length === current.length && next.every((section, index) => section === current[index])) return current;
       return next;
     });
-  }, [personal, partnerType, experience, qualification, categories, documents, bankDetails, serviceAreas, needsServiceArea, sections]);
+  }, [loadingRegistration, personal, partnerType, experience, qualification, categories, documents, bankDetails, serviceAreas, needsServiceArea, sections]);
+
+  useEffect(() => {
+    if (activeSection && !visibleSections.some((section) => section.id === activeSection)) {
+      setActiveSection(visibleSections[visibleSections.length - 1]?.id || sections[0]?.id || null);
+    }
+  }, [activeSection, sections, visibleSections]);
 
   const markCompleted = (section: SectionId) => {
     setCompletedSections((current) => current.includes(section) ? current : [...current, section]);
@@ -1113,11 +1123,11 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     section: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: theme.spacing.sm, overflow: 'hidden', ...theme.elevation.low },
     sectionActive: { borderColor: colors.primary },
     sectionHeader: { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm, gap: theme.spacing.sm },
-    sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
+    sectionHeaderRow: { flexDirection: 'column', alignItems: 'flex-start', gap: 3 },
     sectionIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight },
-    sectionCopy: { flex: 1 },
-    sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
-    sectionCaption: { color: colors.secondaryText, fontSize: 11, marginTop: 3 },
+    sectionCopy: { flex: 1, minWidth: 0 },
+    sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', flexShrink: 1 },
+    sectionCaption: { color: colors.secondaryText, fontSize: 11, flexShrink: 1 },
     completionIcon: { color: theme.colors.success, fontSize: 16 },
     sectionBody: { borderTopWidth: 1, borderTopColor: colors.border, padding: theme.spacing.md },
     photoPicker: { alignItems: 'center', marginBottom: theme.spacing.md },
@@ -1173,7 +1183,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             </View>
           </View>
           {error ? <ErrorMessage message={error} /> : null}
-          {sections.map((section, index) => {
+          {visibleSections.map((section) => {
+            const index = sections.indexOf(section);
             const expanded = activeSection === section.id;
             const completed = completedSections.includes(section.id);
             const canOpen = sections.slice(0, index).every((previous) => completedSections.includes(previous.id));

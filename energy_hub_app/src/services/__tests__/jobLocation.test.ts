@@ -1,6 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import Geolocation, { GeolocationResponse } from '@react-native-community/geolocation';
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { captureJobLocation } from '../jobLocation';
 
 const realDevicePosition: GeolocationResponse = {
@@ -17,38 +17,84 @@ const realDevicePosition: GeolocationResponse = {
 };
 
 describe('job GPS capture', () => {
+  const platformDescriptor = Object.getOwnPropertyDescriptor(Platform, 'OS');
+
+  beforeEach(() => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    if (platformDescriptor) Object.defineProperty(Platform, 'OS', platformDescriptor);
   });
 
-  it('uses the device GPS coordinates in a demo build', async () => {
-    const demoGlobal = globalThis as typeof globalThis & { __DEMO_BUILD__?: boolean };
-    const previousDemoBuild = demoGlobal.__DEMO_BUILD__;
-    const platformDescriptor = Object.getOwnPropertyDescriptor(Platform, 'OS');
-    demoGlobal.__DEMO_BUILD__ = true;
-    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
-    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+  it('uses coarse location when Android grants approximate location only', async () => {
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
+    jest.spyOn(PermissionsAndroid, 'requestMultiple').mockResolvedValue({
+      [PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]: PermissionsAndroid.RESULTS.GRANTED,
+      [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]: PermissionsAndroid.RESULTS.DENIED,
+    } as Awaited<ReturnType<typeof PermissionsAndroid.requestMultiple>>);
     jest.mocked(Geolocation.getCurrentPosition).mockImplementation((success) => {
       success(realDevicePosition);
     });
 
-    try {
-      await expect(captureJobLocation()).resolves.toEqual({
-        status: 'granted',
-        location: {
-          latitude: 12.9716,
-          longitude: 77.5946,
-          accuracyM: 8,
-          headingDegrees: 120,
-          speedMps: 1.5,
-        },
+    await expect(captureJobLocation()).resolves.toMatchObject({ status: 'granted' });
+    expect(PermissionsAndroid.requestMultiple).toHaveBeenCalledWith(
+      [
+        PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+      ],
+    );
+    expect(Geolocation.getCurrentPosition).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining({ enableHighAccuracy: false }),
+    );
+  });
+
+  it('falls back to network location when a fine-accuracy request is unavailable', async () => {
+    jest.spyOn(PermissionsAndroid, 'check').mockImplementation(async (permission) => (
+      permission === PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+    ));
+    const getCurrentPosition = jest.mocked(Geolocation.getCurrentPosition);
+    getCurrentPosition
+      .mockImplementationOnce((_success, failure) => {
+        failure({
+          code: 2,
+          message: 'GPS fix timed out',
+          PERMISSION_DENIED: 1,
+          POSITION_UNAVAILABLE: 2,
+          TIMEOUT: 3,
+        });
+      })
+      .mockImplementationOnce((success) => {
+        success(realDevicePosition);
       });
-      expect(Geolocation.getCurrentPosition).toHaveBeenCalled();
-    } finally {
-      if (previousDemoBuild === undefined) delete demoGlobal.__DEMO_BUILD__;
-      else demoGlobal.__DEMO_BUILD__ = previousDemoBuild;
-      if (platformDescriptor) Object.defineProperty(Platform, 'OS', platformDescriptor);
-    }
+
+    await expect(captureJobLocation()).resolves.toMatchObject({ status: 'granted' });
+    expect(getCurrentPosition).toHaveBeenNthCalledWith(
+      1,
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining({ enableHighAccuracy: true }),
+    );
+    expect(getCurrentPosition).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining({ enableHighAccuracy: false }),
+    );
+  });
+
+  it('does not request a location fix when both Android permissions are denied', async () => {
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
+    jest.spyOn(PermissionsAndroid, 'requestMultiple').mockResolvedValue({
+      [PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]: PermissionsAndroid.RESULTS.DENIED,
+      [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]: PermissionsAndroid.RESULTS.DENIED,
+    } as Awaited<ReturnType<typeof PermissionsAndroid.requestMultiple>>);
+
+    await expect(captureJobLocation()).resolves.toEqual({ status: 'denied', location: null });
+    expect(Geolocation.getCurrentPosition).not.toHaveBeenCalled();
   });
 });
