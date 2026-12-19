@@ -18,9 +18,8 @@ import { useRegistration } from '../../providers/RegistrationProvider';
 
 const PARTNER_ROLES = [
   { value: 'service_partner', label: 'Service Partner', description: 'On-site installation, maintenance and delivery work', icon: 'construct-outline', tint: '#155EEF', soft: '#EAF1FF' },
-  { value: 'repairing_partner', label: 'Repairing Partner', description: 'Workshop diagnosis and hardware repair', icon: 'build-outline', tint: '#0B8F70', soft: '#E4F7F1' },
-  { value: 'panel_maker', label: 'Panel Maker', description: 'Panel design, fabrication and quality checks', icon: 'hardware-chip-outline', tint: '#7546C8', soft: '#F2EBFF' },
-  { value: 'supplier', label: 'Supplier', description: 'Manage products, stock and marketplace listings', icon: 'storefront-outline', tint: '#E66B12', soft: '#FFF0DF' },
+  // repairing_partner, panel_maker, and supplier are intentionally hidden,
+  // not removed, so their existing role-specific registration support remains available.
 ] as const;
 
 interface RegisterScreenProps {
@@ -206,6 +205,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
             <Text style={styles.accountNoteText}>Your mobile number is your secure account ID. If you add another partner role later, verify the same number again.</Text>
           </View>
           <Text style={styles.formLabel}>Choose your first partner role</Text>
+          <Text accessibilityLabel="Service Partner is the only available role" style={styles.roleDescription}>
+            Only Service Partner registration is currently available.
+          </Text>
           <View style={styles.roleGrid}>
             {PARTNER_ROLES.map((role) => {
               const selected = selectedRole === role.value;

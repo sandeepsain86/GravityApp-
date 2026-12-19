@@ -5,6 +5,7 @@ import { companyApi, profileApi } from '../../api/resources';
 import { AppBar } from '../../components/AppBar';
 import { Glyph } from '../../components/Glyph';
 import { ProfileForm } from '../../components/forms/ProfileForm';
+import { TextField } from '../../components/TextField';
 import { ProgressHeader } from '../../components/ProgressHeader';
 import { Screen } from '../../components/Screen';
 import { Avatar } from '../../components/ui/Avatar';
@@ -36,6 +37,8 @@ export function ProfileScreen() {
     applyAccount,
     logout,
     newCompanyRegistration,
+    verifyEmail,
+    resendVerification,
   } = useAuth();
   const { colors, space, type, scheme } = useTheme();
   useCatalog('account_role');
@@ -47,6 +50,10 @@ export function ProfileScreen() {
   const [companies, setCompanies] = useState([]);
   const [companyError, setCompanyError] = useState('');
   const [switchingCompany, setSwitchingCompany] = useState('');
+  const [emailToken, setEmailToken] = useState('');
+  const [emailActionBusy, setEmailActionBusy] = useState(false);
+  const [emailActionError, setEmailActionError] = useState('');
+  const [emailActionMessage, setEmailActionMessage] = useState('');
 
   useEffect(() => {
     if (!settings) return undefined;
@@ -77,8 +84,7 @@ export function ProfileScreen() {
       return;
     }
     if (!settings) {
-      const complete = account.onboardingStatus === ONBOARDING.ONBOARDING_COMPLETED
-        || (saved && saved.onboardingStatus === ONBOARDING.ONBOARDING_COMPLETED);
+      const complete = account?.onboardingStatus === ONBOARDING.ONBOARDING_COMPLETED;
       if (complete) {
         if (newCompanyRegistration) navigation.navigate('OnboardingComplete');
         return;
@@ -114,6 +120,44 @@ export function ProfileScreen() {
       setPhotoError(getErrorMessage(err));
     } finally {
       setPhotoBusy(false);
+    }
+  }
+
+  async function onVerifyEmail() {
+    const token = emailToken.trim();
+    if (token.length < 20) {
+      setEmailActionError('Paste the complete verification token from the email.');
+      return;
+    }
+    setEmailActionBusy(true);
+    setEmailActionError('');
+    setEmailActionMessage('');
+    try {
+      await verifyEmail(token);
+      setEmailToken('');
+      setEmailActionMessage('Your email has been verified.');
+    } catch (error) {
+      setEmailActionError(getErrorMessage(error));
+    } finally {
+      setEmailActionBusy(false);
+    }
+  }
+
+  async function onResendVerification() {
+    setEmailActionBusy(true);
+    setEmailActionError('');
+    setEmailActionMessage('');
+    try {
+      const result = await resendVerification();
+      setEmailToken('');
+      if (result && result.alreadyVerified) {
+        await refreshAccount();
+      }
+      setEmailActionMessage(result?.message || 'A new verification token has been sent to your email.');
+    } catch (error) {
+      setEmailActionError(getErrorMessage(error));
+    } finally {
+      setEmailActionBusy(false);
     }
   }
 
@@ -193,6 +237,43 @@ export function ProfileScreen() {
             ) : null}
           </View>
         </Card>
+        {user && user.email && !user.emailVerified ? (
+          <Card style={[styles.verificationCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[type.heading, { color: colors.text }]}>Verify your email</Text>
+            <Text style={[type.small, { color: colors.textSecondary }]}>
+              We sent a verification token to {user.email}. Paste the complete token here to confirm your email.
+            </Text>
+            <TextField
+              label="Email verification token"
+              value={emailToken}
+              onChangeText={(value) => {
+                setEmailToken(value);
+                setEmailActionError('');
+                setEmailActionMessage('');
+              }}
+              placeholder="Paste the token from your email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              autoComplete="off"
+              maxLength={512}
+            />
+            <Banner message={emailActionError} />
+            <Button
+              title="Verify email"
+              onPress={onVerifyEmail}
+              loading={emailActionBusy}
+              disabled={!emailToken.trim()}
+            />
+            <Button
+              title="Resend verification email"
+              onPress={onResendVerification}
+              variant="outline"
+              disabled={emailActionBusy}
+            />
+          </Card>
+        ) : null}
+        {emailActionMessage ? <Banner message={emailActionMessage} tone="success" /> : null}
         <Banner message={photoError} />
         <Banner message={companyError} />
 
@@ -412,6 +493,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  verificationCard: {
+    gap: 12,
   },
   heroCopy: {
     flex: 1,

@@ -177,8 +177,8 @@ export function ProfileForm({
         autoComplete="email"
         textContentType="emailAddress"
         hint={emailChanged
-          ? 'Changed — verification pending. Confirm the new address from the link we email you.'
-          : 'Changing this starts a verification; the new email stays pending until verified.'}
+          ? 'Changed — verification pending. Paste the token from your email in Profile & settings.'
+          : 'Changing this starts verification; paste the token we email you in Profile & settings.'}
       />
       <TextField
         label="Alternate mobile number (optional)"

@@ -175,9 +175,10 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const specializationStateForCompletion = readSpecializationState(profile?.specializations, profile?.specializationDetails);
   const hasSpecialization = Object.values(specializationStateForCompletion.categories)
     .some((value) => value?.enabled || categorySkills(value).length > 0);
+  const profilePhotoUri = avatarUri || profile?.profilePhoto || null;
   const completion = calculateProfileCompletion(
     profile,
-    Boolean(avatarUri || profile?.profilePhoto),
+    Boolean(profilePhotoUri),
     hasSpecialization,
   );
 
@@ -409,8 +410,14 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         {/* ══ COMPACT hero — tight paddings so the card height stays small ══ */}
         <View style={[styles.hero, { borderBottomColor: UI.bd, backgroundColor: UI.surface }]}>
           <View style={styles.avatarWrap}>
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+            {profilePhotoUri ? (
+              <Image
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel="Profile photo"
+                source={{ uri: profilePhotoUri }}
+                style={styles.avatarImage}
+              />
             ) : (
               <View style={styles.avatarPlaceholder}><Text style={styles.avatarInitial}>{getInitial(name)}</Text></View>
             )}

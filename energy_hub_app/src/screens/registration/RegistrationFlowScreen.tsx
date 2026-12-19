@@ -46,9 +46,8 @@ interface RegistrationDocument {
 
 const PARTNER_TYPES: Array<{ value: UserRole; label: string }> = [
   { value: 'service_partner', label: 'Service Partner' },
-  { value: 'repairing_partner', label: 'Repairing Partner' },
-  { value: 'panel_maker', label: 'Panel Maker' },
-  { value: 'supplier', label: 'Supplier' },
+  // repairing_partner, panel_maker, and supplier remain supported in code/data,
+  // but are intentionally hidden from this new Service Partner registration flow.
 ];
 
 const EXPERIENCE_OPTIONS = ['Less than 1 year', '1 – 3 years', '3 – 5 years', '5 – 10 years', '10+ years'];
@@ -194,7 +193,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [photoMimeType, setPhotoMimeType] = useState('image/jpeg');
   const [partnerType, setPartnerType] = useState<UserRole | null>(
-    partnerRole || draft?.professionalDetails?.partnerType || null
+    partnerRole || draft?.professionalDetails?.partnerType || 'service_partner'
   );
   const [experience, setExperience] = useState(draft?.professionalDetails?.experience || '');
   const [qualification, setQualification] = useState(draft?.professionalDetails?.qualification || '');
@@ -250,7 +249,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           emergencyContact: savedPersonal.emergencyContact || current.emergencyContact,
           profilePhoto: savedPersonal.profilePhoto || current.profilePhoto,
         }));
-        setPartnerType(application.partnerRole || partnerRole || null);
+        setPartnerType(application.partnerRole || partnerRole || 'service_partner');
         setExperience(savedProfessional.experience || '');
         setQualification(savedProfessional.qualification || '');
         setCategories(Array.isArray(savedProfessional.categories) ? savedProfessional.categories : application.categories || []);
@@ -849,30 +848,9 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
           <Text style={styles.fieldLabel}>Partner Type</Text>
-          {partnerRole ? (
-            <Text style={[styles.helper, { color: colors.text }]}>
-              {theme.roleLabels[partnerRole]}
-            </Text>
-          ) : (
-            <View style={styles.roleGrid}>
-              {PARTNER_TYPES.map((option) => (
-                <SelectionCard
-                  key={option.value}
-                  title={option.label}
-                  value={option.value}
-                  selected={partnerType === option.value}
-                  onPress={() => {
-                    if (partnerType !== option.value) {
-                      setCategories([]);
-                      setPartnerType(option.value);
-                      setFieldError('partnerType');
-                      setFieldError('categories');
-                    }
-                  }}
-                />
-              ))}
-            </View>
-          )}
+          <Text style={[styles.helper, { color: colors.text }]}>
+            {theme.roleLabels[partnerType || 'service_partner']}
+          </Text>
           {partnerType ? (
             <>
               <Text style={styles.fieldLabel}>{CATEGORIES_BY_ROLE[partnerType].title}</Text>

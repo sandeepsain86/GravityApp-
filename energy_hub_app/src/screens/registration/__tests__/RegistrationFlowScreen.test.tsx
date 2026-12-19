@@ -80,7 +80,7 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.getByText(/Step \d+ of 5/)).toBeTruthy();
     expect(screen.getByText('Current Address')).toBeTruthy();
     expect(screen.getByText('Emergency Contact Name')).toBeTruthy();
-    expect(screen.getByText('Emergency Contact Phone')).toBeTruthy();
+    expect(screen.getByText('Alternative Number (required · different from registered number)')).toBeTruthy();
     expect(screen.getByText('Add profile photo')).toBeTruthy();
     expect(screen.getByText('Tell us about yourself')).toBeTruthy();
   });
@@ -129,10 +129,10 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Emergency Contact Phone'), '987654321');
+    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '987654321');
     fireEvent.press(screen.getByText('Save personal details'));
 
-    await waitFor(() => expect(screen.getByText('Enter a valid 10-digit Indian emergency contact mobile number.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Enter a valid 10-digit Indian alternative (emergency contact) mobile number.')).toBeTruthy());
     expect(mockSavePersonalDetails).not.toHaveBeenCalled();
   });
 
@@ -145,7 +145,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '31/02/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Emergency Contact Phone'), '9876543210');
+    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '9876543210');
     fireEvent.press(screen.getByText('Save personal details'));
 
     await waitFor(() => expect(screen.getByText('Enter a valid date of birth in DD/MM/YYYY format.')).toBeTruthy());
@@ -162,7 +162,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Emergency Contact Phone'), '9876543210');
+    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '8765432109');
     fireEvent.press(screen.getByText('Save personal details'));
     await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
     expect(screen.queryByText('Documents 3')).toBeNull();

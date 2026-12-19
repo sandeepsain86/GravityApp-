@@ -1,7 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { apiService } from '../../../services/api';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 import { apiService } from '../../../services/api';
 import { EarningsScreen } from '../EarningsScreen';

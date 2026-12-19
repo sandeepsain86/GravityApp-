@@ -39,6 +39,33 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 describe('specialization profile screens', () => {
+  it('shows the profile photo saved during registration without another upload', async () => {
+    jest.useFakeTimers();
+    const registrationPhoto = 'data:image/jpeg;base64,cGhvdG8=';
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: {
+        role: 'service_partner',
+        status: 'under_review',
+        profilePhoto: registrationPhoto,
+        specializations: {},
+      },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText('Service Areas');
+    const profileImage = screen.UNSAFE_root.findAll(
+      (instance) => instance.props.accessibilityLabel === 'Profile photo',
+    )[0];
+    expect(profileImage).toBeDefined();
+    expect(profileImage.props.source.uri).toBe(registrationPhoto);
+    jest.useRealTimers();
+  });
+
   it('builds complete stable specialization signatures and category payloads', () => {
     const selections = ['Electrical work::MCB / MCCB / RCCB', 'Electrical work::Earthing & Lightning'];
     const first = categorySignature(true, selections);

@@ -223,7 +223,7 @@ export class ApiService {
   }
 
   async getApplicationStatus(registrationId: string) {
-    const response = await this.client.get(`/registration/${registrationId}/status`);
+    const response = await this.client.get(`/registration/${registrationId}/status`, { timeout: 10000 });
     return response.data;
   }
 

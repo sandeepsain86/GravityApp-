@@ -9,7 +9,6 @@ import { theme } from '../../components/theme';
 import { AppHeader } from '../../components/AppHeader';
 import { ApplicationStatusCard } from '../../components/ApplicationStatusCard';
 import { AppButton } from '../../components/AppButton';
-import { LoadingOverlay } from '../../components/LoadingOverlay';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface StatusScreenProps {
@@ -26,12 +25,22 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
   const [reason, setReason] = useState<string | null>(null);
   const [partnerName, setPartnerName] = useState(initialPartnerName || '');
   const [loading, setLoading] = useState(false);
+  const [statusError, setStatusError] = useState('');
   const { user, logout } = useAuth();
   const statusRef = useRef(initialStatus);
   const statusRequestInFlight = useRef(false);
+  const manualRefreshQueued = useRef(false);
 
   const fetchStatus = useCallback(async (showLoading = true) => {
-    if (!registrationId || statusRequestInFlight.current) return;
+    if (!registrationId) return;
+    if (statusRequestInFlight.current) {
+      if (showLoading) {
+        manualRefreshQueued.current = true;
+        setLoading(true);
+      }
+      return;
+    }
+
     statusRequestInFlight.current = true;
     if (showLoading) setLoading(true);
     try {
@@ -42,11 +51,23 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
       setStatus(nextStatus);
       if (data.message) setMessage(data.message);
       setReason(data.reason || null);
+      setStatusError('');
     } catch (err: any) {
-      // Keep the last known status and retry on the next poll.
+      setStatusError(
+        err.response?.data?.message
+          || err.message
+          || 'Could not refresh application status. Check your connection and try again.',
+      );
     } finally {
       statusRequestInFlight.current = false;
-      if (showLoading) setLoading(false);
+      const shouldRunManualRefresh = manualRefreshQueued.current;
+      manualRefreshQueued.current = false;
+      if (showLoading && !shouldRunManualRefresh) setLoading(false);
+      if (shouldRunManualRefresh && statusRef.current !== 'approved') {
+        void fetchStatus(true);
+      } else if (shouldRunManualRefresh) {
+        setLoading(false);
+      }
     }
   }, [registrationId]);
 
@@ -81,7 +102,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
     if (!registrationId || (status !== 'under_review' && status !== 'pending')) return undefined;
     const interval = setInterval(() => {
       void fetchStatus(false);
-    }, 5000);
+    }, 3000);
     return () => clearInterval(interval);
   }, [fetchStatus, registrationId, status]);
 
@@ -135,11 +156,11 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
     timelineText: { color: theme.colors.secondaryText, fontSize: 12, lineHeight: 18, flex: 1 },
     refreshButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: theme.spacing.md, paddingVertical: 11 },
     refreshText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' },
+    refreshError: { color: theme.colors.errorDark, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 6 },
   });
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <LoadingOverlay visible={loading} text="Loading..." />
       <AppHeader title="Application Status" subtitle="Track your EnergyHub Partner application" />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.heading}>Your Partner Application</Text>
@@ -152,6 +173,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
         <View style={styles.statusSurface}>
           <ApplicationStatusCard status={status} message={message} reason={reason} />
         </View>
+        {statusError ? <Text accessibilityRole="alert" style={styles.refreshError}>{statusError}</Text> : null}
         <View style={styles.timeline}>
           <Text style={styles.timelineTitle}>What happens next</Text>
           <View style={styles.timelineRow}>
@@ -164,7 +186,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
           </View>
           <TouchableOpacity accessibilityRole="button" onPress={() => fetchStatus(true)} style={styles.refreshButton}>
             <Ionicons name="refresh-outline" size={17} color={theme.colors.primary} />
-            <Text style={styles.refreshText}>Refresh status</Text>
+            <Text style={styles.refreshText}>{loading ? 'Refreshing status…' : 'Refresh status'}</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.buttonContainer}>

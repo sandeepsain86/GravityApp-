@@ -33,13 +33,18 @@ const ROLE_META: Record<string, { icon: 'construct-outline' | 'build-outline' | 
 export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({ route }) => {
   useUserPreferences();
 
-  const { mobile, roleSelectionToken, roles } = route.params;
+  const { mobile, roleSelectionToken, roles: availableRoles } = route.params;
+  const roles = availableRoles.filter((account) => account.role === 'service_partner');
   const { login } = useAuth();
   const [selected, setSelected] = useState<UserRole | null>(roles[0]?.role || null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const confirmRole = async () => {
+    if (roles.length === 0) {
+      setError('No Service Partner role is available for this number yet. Please check your application status.');
+      return;
+    }
     if (!selected) {
       setError('Select a role to continue');
       return;
@@ -77,10 +82,12 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({ route }) => 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <AuthHero
           title="Choose a workspace"
-          subtitle={`Multiple partner roles are approved for ${mobile}. Select the role you want to work in.`}
+          subtitle={`Service Partner access is available for ${mobile}.`}
         />
         <View style={styles.card}>
-          {roles.map((account) => {
+          {roles.length === 0 ? (
+            <ErrorMessage message="No Service Partner role is available for this number yet. Please check your application status." />
+          ) : roles.map((account) => {
             const meta = ROLE_META[account.role] || { icon: 'briefcase-outline', title: account.role, sub: 'Partner workspace' };
             const active = selected === account.role;
             return (
@@ -103,7 +110,9 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({ route }) => 
             );
           })}
           {error ? <ErrorMessage message={error} /> : null}
-          <AppButton title="Continue" onPress={confirmRole} loading={loading} />
+          {roles.length > 0 ? (
+            <AppButton title="Continue" onPress={confirmRole} loading={loading} />
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>

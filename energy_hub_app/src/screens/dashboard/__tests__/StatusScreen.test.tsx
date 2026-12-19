@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { StatusScreen } from '../StatusScreen';
 
@@ -99,7 +99,7 @@ describe('StatusScreen approval polling', () => {
     jest.useRealTimers();
   });
 
-  it('polls every five seconds and opens Home automatically when approved', async () => {
+  it('polls every three seconds and opens Home automatically when approved', async () => {
     mockGetApplicationStatus
       .mockResolvedValueOnce({
         data: { status: 'under_review', message: 'Your application is being reviewed.' },
@@ -118,7 +118,7 @@ describe('StatusScreen approval polling', () => {
     expect(navigation.replace).not.toHaveBeenCalled();
 
     await act(async () => {
-      jest.advanceTimersByTime(4999);
+      jest.advanceTimersByTime(2999);
     });
     expect(mockGetApplicationStatus).toHaveBeenCalledTimes(1);
 
@@ -136,5 +136,50 @@ describe('StatusScreen approval polling', () => {
       jest.advanceTimersByTime(5000);
     });
     expect(mockGetApplicationStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs a manual refresh after an in-flight status request finishes', async () => {
+    let finishInitialRequest: ((value: { data: { status: string } }) => void) | undefined;
+    mockGetApplicationStatus.mockImplementationOnce(() => new Promise((resolve) => {
+      finishInitialRequest = resolve;
+    }));
+
+    screen = render(<StatusScreen route={route} navigation={navigation} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockGetApplicationStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      fireEvent.press(screen!.getByText('Refreshing status…'));
+    });
+    expect(mockGetApplicationStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishInitialRequest?.({ data: { status: 'under_review' } });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockGetApplicationStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a refresh error and clears it after a successful manual retry', async () => {
+    mockGetApplicationStatus
+      .mockRejectedValueOnce(new Error('Network unavailable'))
+      .mockResolvedValueOnce({ data: { status: 'under_review' } });
+
+    screen = render(<StatusScreen route={route} navigation={navigation} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen?.getByText('Network unavailable')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen!.getByText('Refresh status'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen?.queryByText('Network unavailable')).toBeNull();
   });
 });

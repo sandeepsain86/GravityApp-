@@ -88,7 +88,7 @@ async function upsertProfile(userId, input, req) {
       email: input.email,
       secondaryPhone: input.secondaryPhone,
     }, client);
-    if (emailChanged) await userModel.setEmailVerified(userId, null, client);
+    if (emailChanged) await userModel.setEmailVerified(userId, false, client);
     if (requestedRole) {
       await userModel.setRole(userId, requestedRole.id, client);
       return userModel.findById(userId, client);
