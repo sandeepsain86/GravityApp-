@@ -5,6 +5,7 @@ import { categorySignature, categorySkills, readSpecializationState } from '../s
 import { apiService } from '../../../services/api';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 import { PartnerProfileScreen } from '../PartnerProfileScreen';
+import { SpecializationsScreen } from '../SpecializationsScreen';
 
 jest.mock('../../../providers/AuthProvider', () => ({
   useAuth: () => ({ user: { role: 'service_partner' }, previewRole: null }),
@@ -31,7 +32,18 @@ jest.mock('../../../providers/UserPreferencesProvider', () => ({
   UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+jest.mock('../../../components/AppHeader', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    AppHeader: ({ title }: { title: string }) => React.createElement(Text, null, title),
+    goBackOrHome: jest.fn(),
+  };
+});
+
 jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ navigate: jest.fn() }),
+  useRoute: () => ({ name: 'Specializations' }),
   useFocusEffect: (effect: () => void | (() => void)) => {
     const { useEffect } = require('react');
     useEffect(effect, []);
@@ -98,6 +110,45 @@ describe('specialization profile screens', () => {
     expect(state.status).toBe('pending');
     expect(categorySkills(state.approvedCategories.plcScada)).toEqual(['Siemens']);
     expect(categorySkills(state.categories.plcScada)).toEqual(['Siemens', 'Omron']);
+  });
+
+  it('keeps only one specialization active and saves only its selected skills', async () => {
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: {
+        role: 'technician',
+        status: 'approved',
+        registrationId: 'registration-1',
+        specializations: {
+          categories: {
+            electrician: { enabled: true, skills: ['General Wiring & Repair'] },
+            plcScada: { enabled: true, skills: ['Siemens'] },
+          },
+        },
+      },
+    });
+    const save = jest.spyOn(apiService, 'saveSpecializations').mockResolvedValueOnce({
+      data: { specializationStatus: 'pending' },
+    });
+    const screen = render(
+      <UserPreferencesProvider>
+        <SpecializationsScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText('Electrical work');
+    expect(screen.queryByText('PLC Programming')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Enable PLC / SCADA'));
+    expect(screen.queryByText('Electrical work')).toBeNull();
+    expect(screen.getByText('PLC Programming')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Save Electrician'));
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const payload = save.mock.calls[0][1] as {
+      categories: Record<string, { enabled: boolean; skills: string[]; groups: Record<string, string[]> }>;
+    };
+    expect(Object.entries(payload.categories).filter(([, value]) => value.enabled).map(([key]) => key)).toEqual(['plcScada']);
+    expect(payload.categories.plcScada.skills).toEqual(['Siemens']);
+    expect(payload.categories.plcScada.groups['PLC Programming']).toEqual(['Siemens']);
   });
 
   it('saves Jaipur service-area details without crashing or losing the profile', async () => {

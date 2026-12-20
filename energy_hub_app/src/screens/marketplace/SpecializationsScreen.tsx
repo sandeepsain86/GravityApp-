@@ -37,7 +37,7 @@ const DEFAULT_SPECIALIZATIONS: Specialization[] = [
     ],
   },
   {
-    key: 'vfdDrives', title: 'VFD / Drives', summary: 'Servo, motor, inverter', icon: '↻', enabled: true,
+    key: 'vfdDrives', title: 'VFD / Drives', summary: 'Servo, motor, inverter', icon: '↻', enabled: false,
     groups: [
       { title: 'VFD parameter tuning', options: ['ABB Drive', 'Siemens SINAMICS', 'Danfoss', 'Schneider Altivar (ATV)', 'Delta / Yaskawa', 'DC Drive'] },
       { title: 'Servo / motion control', options: ['Yaskawa', 'Panasonic', 'Mitsubishi', 'Siemens', 'Fanuc', 'Bosch Rexroth'] },
@@ -47,7 +47,7 @@ const DEFAULT_SPECIALIZATIONS: Specialization[] = [
   { key: 'panelMcc', title: 'Panel / MCC', summary: 'Build, repair, upgrade', icon: '▰', enabled: false, groups: [{ title: 'Panel work', options: ['MCC Panel Fault / Repair', 'VFD Panel Build / Repair', 'Control Panel Wiring', 'Busbar / ACB / VCB', 'Capacitor Bank / APFC'] }] },
   { key: 'cabling', title: 'Cabling', summary: 'HT/LT, fiber, LAN', icon: '⌁', enabled: false, groups: [{ title: 'Cabling', options: ['Power Cable — HT / LT', 'Instrumentation Cabling', 'Fiber Optic', 'Structured LAN / Network'] }] },
   {
-    key: 'complianceAudit', title: 'Compliance & Audit', summary: 'IS/IEC, compliance', icon: '▤', enabled: true,
+    key: 'complianceAudit', title: 'Compliance & Audit', summary: 'IS/IEC, compliance', icon: '▤', enabled: false,
     groups: [{ title: 'Compliance & audit', options: ['IS 5216 Electrical Safety', 'Fire NOC Compliance', 'Energy Audit', 'Arc Flash Study'] }],
   },
 ];
@@ -146,6 +146,7 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
   const [reviewStatus, setReviewStatus] = useState<ExpertiseReviewStatus>('unsubmitted');
   const [savedSignatures, setSavedSignatures] = useState<Record<string, string>>({});
   const [cardStates, setCardStates] = useState<Record<string, CardSaveState>>({});
+  const isSaving = Object.values(cardStates).some((state) => state.saving);
 
   useEffect(() => {
     const load = async () => {
@@ -189,15 +190,26 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
           const storedCategories = categories && typeof categories === 'object' && !Array.isArray(categories)
             ? categories as Record<string, unknown>
             : storedRecord;
-          setSpecializations((current) => current.map((item) => {
-            const value = storedCategories[item.key];
-            const settings = value && typeof value === 'object' && !Array.isArray(value)
-              ? value as { enabled?: unknown }
-              : null;
-            return settings && typeof settings.enabled === 'boolean'
-              ? { ...item, enabled: item.locked ? true : settings.enabled }
-              : item;
-          }));
+          setSpecializations((current) => {
+            const settingsFor = (item: Specialization) => {
+              const value = storedCategories[item.key];
+              return value && typeof value === 'object' && !Array.isArray(value)
+                ? value as { enabled?: unknown }
+                : null;
+            };
+            const hasStoredEnabledState = current.some((item) => typeof settingsFor(item)?.enabled === 'boolean');
+            let activeCategoryFound = false;
+            return current.map((item) => {
+              const enabled = settingsFor(item)?.enabled;
+              const shouldEnable = item.locked || (
+                typeof enabled === 'boolean'
+                  ? enabled
+                  : !hasStoredEnabledState && item.enabled
+              ) && !activeCategoryFound;
+              if (!item.locked && shouldEnable) activeCategoryFound = true;
+              return { ...item, enabled: shouldEnable };
+            });
+          });
           setSelectedSkills((current) => {
             const next = { ...current, ...(role === 'repairing_partner' ? REPAIR_CENTER_DEFAULT_SKILLS : {}) };
             Object.entries(storedCategories).forEach(([key, value]) => {
@@ -259,11 +271,16 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
   }, []);
 
   const toggleCategory = (key: string, enabled: boolean) => {
-    setCardStates((current) => ({ ...current, [key]: { saving: false, saved: false, error: '' } }));
-    setSpecializations((current) => current.map((item) => item.key === key ? { ...item, enabled } : item));
+    if (isSaving) return;
+    setCardStates({});
+    setSpecializations((current) => current.map((item) => ({
+      ...item,
+      enabled: item.locked || (item.key === key ? enabled : enabled ? false : item.enabled),
+    })));
   };
 
   const toggleSkill = (key: string, group: string, skill: string) => {
+    if (isSaving) return;
     setCardStates((current) => ({ ...current, [key]: { saving: false, saved: false, error: '' } }));
     setSelectedSkills((current) => {
       const skills = current[key] || [];
@@ -298,6 +315,7 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
   };
 
   const saveCategory = async (key: string) => {
+    if (isSaving) return;
     if (!registrationId) {
       setCardStates((current) => ({
         ...current,
@@ -429,6 +447,7 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
                   accessibilityState={{ checked: category.enabled }}
                   accessibilityLabel={`${category.enabled ? 'Disable' : 'Enable'} ${category.title}`}
                   onPress={() => toggleCategory(category.key, !category.enabled)}
+                  disabled={isSaving}
                   activeOpacity={theme.interaction.pressedOpacity}
                   style={[
                     styles.categoryToggle,
@@ -460,6 +479,7 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: selected }}
                             onPress={() => toggleSkill(category.key, group.title, skill)}
+                            disabled={isSaving}
                             style={[styles.skillChip, { backgroundColor: colors.surface, borderColor: accentColors.border }, selected && { ...styles.skillChipSelected, borderColor: colors.primary, backgroundColor: colors.primaryLight }]}
                           >
                             <Text style={[styles.skillText, { color: colors.secondaryText }, selected && { ...styles.skillTextSelected, color: colors.primary }]}>{skill}</Text>
@@ -488,7 +508,7 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`Save ${category.title}`}
-                disabled={!isCategoryDirty(category) || cardStates[category.key]?.saving}
+                disabled={!isCategoryDirty(category) || isSaving}
                 onPress={() => saveCategory(category.key)}
                 style={[
                   styles.cardSaveButton,
