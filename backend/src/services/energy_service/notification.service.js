@@ -2,6 +2,7 @@ const AppError = require('../../utils/energy_service/AppError');
 const notificationModel = require('../../models/energy_service/notification.model');
 const serviceModel = require('../../models/energy_service/customer/service.model');
 const repairModel = require('../../models/energy_service/customer/repair.model');
+const emailService = require('./email.service');
 
 function present(row) {
   if (row.action === 'customer.service.signoff_otp') {
@@ -84,16 +85,20 @@ async function list(user) {
   // Until the email is verified, a standing notification keeps the pending
   // verification in front of the user. It disappears once verified.
   if (user.email && !user.email_verified) {
+    const verificationToken = emailService.peekDevVerification(user.email);
     notifications.push({
       id: 'email-verification-pending',
       action: 'user.email_verification_pending',
       title: 'Email verification pending',
-      message: `Your email ${user.email} is not verified yet. Open the verification link we emailed you, or request a new one from your profile.`,
+      message: verificationToken
+        ? `Testing verification code for ${user.email}: ${verificationToken}`
+        : `Your email ${user.email} is not verified yet. Open the verification link or request a new code from your profile.`,
       entityType: 'user',
       entityId: user.id,
       createdAt: new Date(0).toISOString(),
       isRead: false,
       status: 'pending',
+      verificationToken: verificationToken || null,
     });
   }
   notifications.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));

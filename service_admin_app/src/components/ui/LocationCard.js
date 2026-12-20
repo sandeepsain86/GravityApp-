@@ -43,6 +43,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 12,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
   },
@@ -54,6 +55,7 @@ const styles = StyleSheet.create({
   },
   copy: {
     flex: 1,
+    minWidth: 160,
     gap: 2,
   },
   action: {

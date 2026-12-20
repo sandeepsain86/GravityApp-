@@ -1,5 +1,6 @@
 const { db: providerDb } = require('../../../../db/energy_provider');
 const { pool: servicePool } = require('../../../../config/energy_service/db');
+const { ratingSummarySql } = require('../../../../models/partner-rating-summary');
 
 const text = (value) => (value === null || value === undefined || value === '' ? null : String(value));
 const numeric = (value) => {
@@ -330,7 +331,7 @@ function shortText(value, limit = 240) {
 
 async function getProviderDetails(connections, userId) {
   const { providerDb } = connections;
-  const [users, applications, jobs, earningsRows, documents, vehicles, stageRows, workflowRows, liveLocations] = await Promise.all([
+  const [users, applications, jobs, earningsRows, documents, vehicles, stageRows, workflowRows, liveLocations, customerRatingRows] = await Promise.all([
     providerDb.query(
       `SELECT id, mobile, email, role, status, full_name, business_name, address, profile_photo,
               years_experience, qualification, qualification_details, specialization_details,
@@ -409,6 +410,7 @@ async function getProviderDetails(connections, userId) {
         ORDER BY step.job_id, step.step_number`,
       [userId],
     ),
+    providerDb.query(ratingSummarySql('WHERE partner_id = ?'), [userId]),
     providerDb.query(
       `SELECT live.job_id, live.latitude, live.longitude, live.updated_at
          FROM job_live_locations live
@@ -451,6 +453,7 @@ async function getProviderDetails(connections, userId) {
     activeJobs,
     [{ assigned_partner_id: user.id, total_services: jobs.length }],
     earningsRows,
+    customerRatingRows,
   )[0];
   const stagesByJob = groupBy(stageRows, 'job_id');
   const workflowByJob = groupBy(workflowRows, 'job_id');
@@ -1056,11 +1059,7 @@ function createPlatformDirectory(connections = { providerDb, servicePool }) {
         connections.providerDb.query(
           `SELECT partner_id, status, net_amount FROM earnings`,
         ),
-        connections.providerDb.query(
-          `SELECT partner_id, AVG(rating)::numeric AS average_rating, COUNT(*)::int AS rating_count
-             FROM job_ratings
-            GROUP BY partner_id`,
-        ),
+        connections.providerDb.query(ratingSummarySql()),
         connections.servicePool.query(
           `WITH service_totals AS (
              SELECT customer.user_id,

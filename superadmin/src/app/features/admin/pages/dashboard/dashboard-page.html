@@ -218,7 +218,7 @@
       <div class="panel-heading">
         <div>
           <h2>Provider leaderboard</h2>
-          <p>Customer ratings first, then review count, experience and completed services</p>
+          <p>Customer review average (weighted filled stars), review count, experience and completed services</p>
         </div>
         <a class="panel-link" routerLink="/directory">Providers <span aria-hidden="true">→</span></a>
       </div>
@@ -260,8 +260,8 @@
               <span class="provider-rating">
                 <span class="provider-stars" role="img"
                   [attr.aria-label]="provider.profile.rating === null ? 'No saved rating' : formatRating(provider.profile.rating) + ' out of 5'">
-                  @for (filled of provider.stars; track $index) {
-                    <span [class.filled]="filled">★</span>
+                  @for (star of provider.stars; track $index) {
+                    <span class="star-glyph">★@if (star.fill > 0) {<span class="star-fill" [style.width.%]="star.fill">★</span>}</span>
                   }
                 </span>
                 @if ((provider.profile.ratingCount ?? 0) > 0) {

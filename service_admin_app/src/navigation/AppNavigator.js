@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppDock, APP_TABS } from '../components/AppDock';
+import { PendingServiceRatingPrompt } from '../components/PendingServiceRatingPrompt';
 import { APIKeysScreen } from '../screens/app/APIKeys/APIKeysScreen';
 import { LicenseScreen } from '../screens/app/Legal/LicenseScreen';
 import { TalkToExpertScreen } from '../screens/app/Support/TalkToExpertScreen';
@@ -88,6 +89,7 @@ export function AppNavigator({ initialRouteName = 'Dashboard' }) {
         <Stack.Screen name="Appearance" component={AppearanceScreen} />
         <Stack.Screen name="License" component={LicenseScreen} />
       </Stack.Navigator>
+      <PendingServiceRatingPrompt />
       {dockNavigation ? (
         <View
           style={[

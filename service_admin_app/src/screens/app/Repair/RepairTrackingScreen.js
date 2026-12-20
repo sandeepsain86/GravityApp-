@@ -9,6 +9,7 @@ import { Facts } from '../../../components/Facts';
 import { Screen } from '../../../components/Screen';
 import { SkeletonStack } from '../../../components/Skeleton';
 import { Card } from '../../../components/ui/Card';
+import { CompletionRatingPopup } from '../../../components/CompletionRatingPopup';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { labelStatus } from '../../../flows/customerFlow';
 import { useTheme } from '../../../theme/ThemeContext';
@@ -34,6 +35,8 @@ export function RepairTrackingScreen() {
   const [selectedRating, setSelectedRating] = useState(0);
   const [ratingFeedback, setRatingFeedback] = useState('');
   const [ratingError, setRatingError] = useState('');
+  const [ratingPopupDismissed, setRatingPopupDismissed] = useState(false);
+  const [ratingPopupResult, setRatingPopupResult] = useState(false);
 
   const load = useCallback(async () => {
     if (!ticketId) {
@@ -51,8 +54,8 @@ export function RepairTrackingScreen() {
           const rating = await customerApi.repairRating(ticketId);
           setRatingInfo(rating);
           if (rating?.rating) {
-            setSelectedRating(rating.rating.stars);
-            setRatingFeedback(rating.rating.feedback || '');
+            setSelectedRating(0);
+            setRatingFeedback('');
           }
           setRatingError('');
         } catch (ratingLoadError) {
@@ -100,8 +103,11 @@ export function RepairTrackingScreen() {
     setNotice('');
     try {
       const result = await customerApi.setRepairTicketStatus(ticketId, { status: 'completed' });
+      setRatingPopupResult(false);
+      setSelectedRating(0);
+      setRatingFeedback('');
       if (result && result.ticket) setTicket(result.ticket);
-      else await load();
+      await load();
       setNotice('Repair completed. Thank you for confirming delivery.');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -127,6 +133,7 @@ export function RepairTrackingScreen() {
         setSelectedRating(result.rating.stars);
         setRatingFeedback(result.rating.feedback || '');
       }
+      setRatingPopupResult(true);
       setNotice('Thank you. Your repair rating has been submitted.');
     } catch (err) {
       setRatingError(getErrorMessage(err));
@@ -135,15 +142,17 @@ export function RepairTrackingScreen() {
     }
   }
 
+  const ratingOpen = ticket?.status === 'completed'
+    && ratingInfo?.eligible && ratingInfo.assigned && !ratingPopupDismissed;
   const history = ticket && Array.isArray(ticket.statusHistory) ? ticket.statusHistory : [];
   const assignmentPending = !ticket || !ticket.assignedEngineerName;
 
   return (
     <Screen
-      header={<AppBar title="Track Specialist" onBack={() => navigation.goBack()} />}
+      header={<AppBar title="Track Specialist" onBack={ratingOpen ? () => {} : () => navigation.goBack()} />}
       headerColor={colors.background}
-      refreshing={!loading}
-      onRefresh={load}
+      refreshing={loading}
+      onRefresh={ratingOpen ? undefined : load}
     >
       <Banner message={error} />
       <Banner message={notice} tone="success" />
@@ -200,7 +209,7 @@ export function RepairTrackingScreen() {
               />
             </Card>
           ) : null}
-          {ticket.status === 'completed' && ratingInfo?.eligible ? (
+          {ticket.status === 'completed' && ratingInfo?.eligible && ratingInfo.rating ? (
             <Card style={styles.card}>
               <Text style={[type.heading, { color: colors.text }]}>Rate your repair</Text>
               {ratingInfo.rating ? (
@@ -285,6 +294,22 @@ export function RepairTrackingScreen() {
             </Text>
           )}
         </>
+      ) : null}
+      {ticket?.status === 'completed' && ratingInfo?.eligible && ratingInfo.assigned ? (
+        <CompletionRatingPopup
+          visible={!ratingPopupDismissed}
+          partnerName={ticket.assignedEngineerName}
+          selectedRating={selectedRating}
+          feedback={ratingFeedback}
+          loading={working}
+          submitted={ratingPopupResult || Boolean(ratingInfo.rating)}
+          error={ratingError}
+          onSelect={setSelectedRating}
+          onFeedback={setRatingFeedback}
+          onSubmit={submitRating}
+          onAcknowledge={() => setRatingPopupDismissed(true)}
+          onDiscard={() => setRatingPopupDismissed(true)}
+        />
       ) : null}
     </Screen>
   );

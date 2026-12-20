@@ -196,6 +196,10 @@ async function getServiceCancellationEstimate(req, res) {
   sendSuccess(res, await services.getCancellationEstimate(req.user, req.params.id));
 }
 
+async function getPendingServiceRating(req, res) {
+  sendSuccess(res, await services.getPendingServiceRating(req.user));
+}
+
 async function getServiceRating(req, res) {
   sendSuccess(res, await services.getServiceRating(req.user, req.params.id));
 }
@@ -389,6 +393,7 @@ module.exports = {
   listServiceRequests,
   getServiceRequest,
   getServiceCancellationEstimate,
+  getPendingServiceRating,
   getServiceRating,
   submitServiceRating,
   getServiceLiveLocation,

@@ -231,7 +231,10 @@
           @for (partner of partners(); track partner.id) {
             <tr>
               <td><button class="link-button" type="button" (click)="selectPartnerDrilldown(partner)">{{ partner.name }}</button></td>
-              <td>{{ partner.rating === null ? '—' : partner.rating.toFixed(1) }}</td>
+              <td>
+                @if (partner.rating === null) { — }
+                @else { ★ {{ partner.rating.toFixed(1) }} }
+              </td>
               <td>{{ partner.jobs }}</td>
               <td>{{ partner.completed }}</td>
               <td>{{ formatCurrency(partner.revenue) }}</td>

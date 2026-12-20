@@ -29,12 +29,14 @@ export const SelectionCard: React.FC<SelectionCardProps> = ({
       paddingVertical: 10,
       minHeight: 44,
       minWidth: '46%',
+      maxWidth: '100%',
       flexGrow: 1,
     },
     title: {
       color: selected ? colors.primary : colors.text,
       fontSize: theme.typography.bodySmall.fontSize,
       fontWeight: selected ? '700' as const : '500' as const,
+      flexShrink: 1,
     },
     checkmark: {
       color: theme.colors.success,
@@ -51,8 +53,8 @@ export const SelectionCard: React.FC<SelectionCardProps> = ({
       style={styles.container}
       onPress={onPress}
     >
-      <View style={{ flex: 1 }}>
-        <Text style={styles.title}>{title}</Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.title} numberOfLines={2}>{title}</Text>
       </View>
       {selected && <Text style={styles.checkmark}>✓</Text>}
     </TouchableOpacity>

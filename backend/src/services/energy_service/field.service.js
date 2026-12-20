@@ -214,6 +214,21 @@ async function snapshot(user, access) {
   const certs = certRows.map((row) => toCert(row, now));
   const plans = amcRows.map(toAmc);
   const recommendationRecord = recommendation ? await presentSignal(recommendation) : null;
+  let amcRequestCount = 0;
+  let latestAmcRequest = null;
+  try {
+    const amcRequests = await amcModel.listRequests({
+      companyId,
+      limit: 100,
+      offset: 0,
+    });
+    amcRequestCount = Number(amcRequests.total || amcRequests.items?.length || 0);
+    latestAmcRequest = amcRequests.items && amcRequests.items.length
+      ? customerPresenters.amcRequest(amcRequests.items[0])
+      : null;
+  } catch (_amcRequestError) {
+    amcRequestCount = 0;
+  }
   let emergencyRequest = null;
   try {
     const requestList = await serviceRequestService.listRequests(user, { page: 1, limit: 40 });
@@ -256,6 +271,7 @@ async function snapshot(user, access) {
       activeJobs: counts.active || 0,
       slaRisk: counts.sla_risk || 0,
       amcActive: activeAmcContracts,
+      amcRequests: amcRequestCount,
       certsExpiring: certs.filter((cert) => cert.status !== 'valid').length,
     },
     services: services.map((row) => ({
@@ -275,6 +291,8 @@ async function snapshot(user, access) {
     amc: {
       active: activeAmcContracts,
       quoted: plans.filter((plan) => plan.status === 'quoted').length,
+      requestCount: amcRequestCount,
+      latestRequest: latestAmcRequest,
       plans,
     },
     certs,

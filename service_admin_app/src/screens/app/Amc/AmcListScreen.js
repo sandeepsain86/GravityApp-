@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { customerApi } from '../../../api/resources';
 import { AppBar } from '../../../components/AppBar';
@@ -49,20 +49,29 @@ export function AmcListScreen() {
   const { colors, radius, type } = useTheme();
   const { clear } = useFlowDraft();
   const [contracts, setContracts] = useState([]);
+  const [requests, setRequests] = useState([]);
   const [activeContractCount, setActiveContractCount] = useState(0);
   const [renewingId, setRenewingId] = useState('');
+  const [selectedRequest, setSelectedRequest] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setError('');
     try {
-      const data = await customerApi.contracts();
+      const [contractResult, requestResult] = await Promise.allSettled([
+        customerApi.contracts(),
+        customerApi.amcRequests(),
+      ]);
+      if (contractResult.status === 'rejected') throw contractResult.reason;
+      const data = contractResult.value;
+      const requestData = requestResult.status === 'fulfilled' ? requestResult.value : { items: [] };
       if (!Number.isSafeInteger(data && data.activeCount) || data.activeCount < 0) {
         throw new Error('The active AMC contract count is unavailable.');
       }
       setContracts(((data && data.items) || []).map(asCard));
       setActiveContractCount(data.activeCount);
+      setRequests(((requestData && requestData.items) || []));
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -101,12 +110,13 @@ export function AmcListScreen() {
   const expiring = rows.filter((item) => item.expiringSoon).length;
   const metrics = [
     { label: 'Active', value: activeContractCount, glyph: 'cover' },
+    { label: 'Requests', value: requests.length, glyph: 'document' },
     { label: 'Visits', value: rows.reduce((sum, item) => sum + (Number(item.visitsDone) || 0), 0), glyph: 'check' },
-    { label: 'Remaining', value: rows.reduce((sum, item) => sum + (Number(item.visitsRemaining) || 0), 0), glyph: 'jobs' },
     { label: 'Renew soon', value: expiring, glyph: 'bolt' },
   ];
 
   return (
+    <>
     <Screen
       header={(
         <AppBar
@@ -164,8 +174,43 @@ export function AmcListScreen() {
       </View>
 
       <Banner message={error} />
+      {requests.length > 0 ? (
+        <View style={styles.requestSection}>
+          <Text style={[type.heading, { color: colors.text }]}>AMC requests</Text>
+          {requests.map((request) => (
+            <Pressable
+              key={request.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Open AMC request ${request.requestNumber || request.id}`}
+              onPress={() => setSelectedRequest(request)}
+              style={[
+                styles.requestCard,
+                { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card },
+              ]}
+            >
+              <View style={styles.contractHead}>
+                <View style={styles.flex}>
+                  <Text style={[type.heading, { color: colors.text }]} numberOfLines={2}>
+                    {request.requestType ? labelStatus(request.requestType) : 'AMC request'}
+                  </Text>
+                  <Text style={[type.small, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {request.requestNumber || `AMC-${String(request.id).slice(0, 8)}`}
+                  </Text>
+                </View>
+                <StatusBadge label={labelStatus(request.status)} status={request.status} />
+              </View>
+              <Text style={[type.small, { color: colors.textSecondary }]}>
+                {[request.serviceRequirement, request.preferredDate, request.preferredTime].filter(Boolean).join(' · ') || 'AMC coverage request'}
+              </Text>
+              {request.contractNumber ? (
+                <Text style={[type.small, { color: colors.primary }]}>Contract · {request.contractNumber}</Text>
+              ) : null}
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {loading && rows.length === 0 ? <SkeletonStack rows={4} /> : null}
-      {!loading && !error && rows.length === 0 ? (
+      {!loading && !error && rows.length === 0 && requests.length === 0 ? (
         <EmptyState
           glyph="cover"
           title="No AMC contracts"
@@ -222,6 +267,56 @@ export function AmcListScreen() {
         );
       })}
     </Screen>
+    <Modal
+      visible={Boolean(selectedRequest)}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setSelectedRequest(null)}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close AMC request details"
+        onPress={() => setSelectedRequest(null)}
+        style={styles.modalBackdrop}
+      >
+        <Pressable onPress={() => {}} style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+          {selectedRequest ? (
+            <>
+              <View style={styles.contractHead}>
+                <View style={styles.flex}>
+                  <Text style={[type.heading, { color: colors.text }]}>
+                    {labelStatus(selectedRequest.requestType) || 'AMC Request'}
+                  </Text>
+                  <Text style={[type.small, { color: colors.textSecondary }]}>
+                    {selectedRequest.requestNumber || `AMC-${String(selectedRequest.id).slice(0, 8)}`}
+                  </Text>
+                </View>
+                <StatusBadge label={labelStatus(selectedRequest.status)} status={selectedRequest.status} />
+              </View>
+              <View style={[styles.detailBlock, { backgroundColor: colors.surfaceTertiary, borderRadius: radius.md }]}>
+                <Text style={[type.small, { color: colors.textSecondary }]}>Service requirement</Text>
+                <Text style={[type.heading, { color: colors.text }]}>{selectedRequest.serviceRequirement || 'AMC coverage'}</Text>
+              </View>
+              {[
+                ['Preferred date', selectedRequest.preferredDate],
+                ['Preferred time', selectedRequest.preferredTime],
+                ['Scheduled date', selectedRequest.scheduledDate],
+                ['Scheduled time', selectedRequest.scheduledTime],
+                ['Contract', selectedRequest.contractNumber || 'New contract'],
+                ['Description', selectedRequest.description],
+              ].filter(([, value]) => value).map(([label, value]) => (
+                <View key={label} style={styles.detailRow}>
+                  <Text style={[type.small, { color: colors.textSecondary }]}>{label}</Text>
+                  <Text style={[type.small, styles.detailValue, { color: colors.text }]}>{value}</Text>
+                </View>
+              ))}
+              <Button title="Close" variant="secondary" onPress={() => setSelectedRequest(null)} />
+            </>
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+    </>
   );
 }
 
@@ -272,6 +367,39 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 12,
     fontWeight: '600',
+  },
+  requestSection: {
+    gap: 8,
+  },
+  requestCard: {
+    borderWidth: 1,
+    padding: 14,
+    gap: 6,
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 18,
+    backgroundColor: 'rgba(4, 10, 22, 0.72)',
+  },
+  modalCard: {
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  detailBlock: {
+    padding: 12,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  detailValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontWeight: '700',
   },
   contract: {
     borderWidth: 1,

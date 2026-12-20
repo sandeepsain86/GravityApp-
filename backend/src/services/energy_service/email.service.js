@@ -4,6 +4,7 @@ const { logError } = require('../../utils/energy_service/logger');
 
 const messages = [];
 const plaintextOtps = new Map();
+const plaintextVerificationTokens = new Map();
 let transporter;
 
 function getTransporter() {
@@ -48,6 +49,9 @@ async function deliver({ to, subject, text }) {
 }
 
 async function sendVerification({ to, fullName, token }) {
+  if (env.nodeEnv !== 'production') {
+    plaintextVerificationTokens.set(to, token);
+  }
   await deliver({
     to,
     subject: 'Verify your Service Admin email',
@@ -101,9 +105,15 @@ function peekDevOtp(email) {
   return plaintextOtps.get(email) || null;
 }
 
+function peekDevVerification(email) {
+  if (env.nodeEnv === 'production') return null;
+  return plaintextVerificationTokens.get(email) || null;
+}
+
 module.exports = {
   sendOtp,
   peekDevOtp,
+  peekDevVerification,
   sendVerification,
   sendPasswordReset,
   listMessages,

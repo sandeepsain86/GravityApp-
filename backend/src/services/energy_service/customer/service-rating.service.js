@@ -3,6 +3,7 @@ const { withTransaction } = require('../../../utils/energy_service/transaction')
 const serviceModel = require('../../../models/energy_service/customer/service.model');
 const customerModel = require('../../../models/energy_service/customer/customer.model');
 const support = require('./support');
+const { readPartnerSummary, refreshPartnerSummary } = require('../../../models/partner-rating-summary');
 
 const MANAGE = 'customer.services.manage';
 
@@ -29,32 +30,23 @@ const ratingRepository = {
     return result.rows[0] || null;
   },
 
-  async partnerSummary(partnerId, client) {
-    const result = await client.query(
-      `SELECT COALESCE(AVG(rating), 0)::real AS rating,
-              COUNT(*)::int AS rating_count
-         FROM energy_provider.job_ratings
-        WHERE partner_id = $1`,
-      [partnerId],
-    );
-    return result.rows[0] || { rating: 0, rating_count: 0 };
-  },
+  partnerSummary: readPartnerSummary,
+  refreshPartnerRating: refreshPartnerSummary,
 
-  async syncPartnerSummary(partnerId, summary, client) {
-    await client.query(
-      `UPDATE energy_provider.users
-          SET rating = $2,
-              rating_count = $3,
-              updated_at = NOW()
-        WHERE id = $1`,
-      [partnerId, summary.rating, summary.rating_count],
+  async findPending(companyId, customerId, client) {
+    const { rows } = await client.query(
+      `SELECT request.id, request.request_number AS reference, partner.full_name AS "partnerName"
+         FROM public.service_requests request
+         JOIN energy_provider.jobs job ON job.reference_id = request.request_number
+         JOIN energy_provider.users partner ON partner.id = job.assigned_partner_id
+        WHERE request.company_id = $1 AND request.customer_id = $2
+          AND request.status = 'completed' AND job.status = 'completed'
+          AND NOT EXISTS (SELECT 1 FROM energy_provider.job_ratings rating WHERE rating.job_id = job.id)
+        ORDER BY job.completed_at DESC NULLS LAST, job.id DESC
+        LIMIT 1`,
+      [companyId, customerId],
     );
-  },
-
-  async refreshPartnerRating(partnerId, client) {
-    const summary = await this.partnerSummary(partnerId, client);
-    await this.syncPartnerSummary(partnerId, summary, client);
-    return summary;
+    return rows[0] || null;
   },
 };
 
@@ -88,6 +80,14 @@ function createServiceRatingService(dependencies = {}) {
     }
 
     return request;
+  }
+
+  async function getPendingRating(user) {
+    return transaction(async (client) => {
+      const companyId = helpers.companyIdOf(user);
+      const customer = await customers.findByUserAndCompany(user.id, companyId, client);
+      return { pending: customer ? await ratings.findPending(companyId, customer.id, client) : null };
+    });
   }
 
   async function getRating(user, id) {
@@ -125,8 +125,9 @@ function createServiceRatingService(dependencies = {}) {
     }
 
     return transaction(async (client) => {
+      const unlocked = await findRequestAndAuthorize(user, id, client);
+      const job = await requests.findMarketplaceJobForUpdate(unlocked.request_number, client);
       const request = await findRequestAndAuthorize(user, id, client, true);
-      const job = await requests.findMarketplaceJobForUpdate(request.request_number, client);
       if (
         request.status !== 'completed' ||
         !job ||
@@ -138,7 +139,7 @@ function createServiceRatingService(dependencies = {}) {
 
       const existing = await ratings.findByJobId(job.id, client);
       if (existing) {
-        const partnerRating = await ratings.refreshPartnerRating(job.assigned_partner_id, client);
+        const partnerRating = await ratings.partnerSummary(job.assigned_partner_id, client);
         return {
           eligible: true,
           rating: presentRating(existing),
@@ -197,7 +198,7 @@ function createServiceRatingService(dependencies = {}) {
     });
   }
 
-  return { getRating, submitRating };
+  return { getPendingRating, getRating, submitRating };
 }
 
 const serviceRatingService = createServiceRatingService();

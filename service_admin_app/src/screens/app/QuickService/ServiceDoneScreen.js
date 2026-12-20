@@ -10,6 +10,7 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ServicePartnerMap } from '../../../components/tracking/ServicePartnerMap';
 import { JobMessagesPanel } from '../../../components/tracking/JobMessagesPanel';
 import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
+import { CompletionRatingPopup } from '../../../components/CompletionRatingPopup';
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
@@ -60,6 +61,8 @@ export function ServiceDoneScreen() {
   const [ratingFeedback, setRatingFeedback] = useState('');
   const [ratingWorking, setRatingWorking] = useState(false);
   const [ratingError, setRatingError] = useState('');
+  const [ratingPopupDismissed, setRatingPopupDismissed] = useState(false);
+  const [ratingPopupResult, setRatingPopupResult] = useState(false);
   const requestId = request && request.id;
   const requestStatus = request && request.status;
   const quoteId = request && request.quote && request.quote.id;
@@ -96,10 +99,8 @@ export function ServiceDoneScreen() {
     try {
       const data = await customerApi.serviceRating(requestId);
       setRatingInfo(data);
-      if (data && data.rating) {
-        setSelectedRating(data.rating.stars);
-        setRatingFeedback(data.rating.feedback || '');
-      }
+      setSelectedRating(0);
+      setRatingFeedback('');
       setRatingError('');
     } catch (err) {
       setRatingError(getErrorMessage(err));
@@ -245,10 +246,7 @@ export function ServiceDoneScreen() {
         feedback: ratingFeedback.trim(),
       });
       setRatingInfo(data);
-      if (data.rating) {
-        setSelectedRating(data.rating.stars);
-        setRatingFeedback(data.rating.feedback || '');
-      }
+      setRatingPopupResult(true);
     } catch (err) {
       setRatingError(getErrorMessage(err));
     } finally {
@@ -256,7 +254,10 @@ export function ServiceDoneScreen() {
     }
   }
 
+  const pendingRating = request.status === 'completed' && ratingInfo?.eligible && !ratingPopupDismissed;
+
   function dashboard() {
+    if (pendingRating) return;
     const parent = navigation.getParent();
     if (parent) parent.navigate('Dashboard');
     else navigation.navigate('Dashboard');
@@ -290,6 +291,7 @@ export function ServiceDoneScreen() {
   return (
     <FlowScreen
       title="Done"
+      disableBack={pendingRating}
       steps={['Category', 'Service', 'Site', 'Review', 'Done']}
       step={4}
       onBack={dashboard}
@@ -585,7 +587,7 @@ export function ServiceDoneScreen() {
           ) : null}
         </View>
       ) : null}
-      {request.status === 'completed' && ratingInfo && ratingInfo.eligible ? (
+      {request.status === 'completed' && ratingInfo && ratingInfo.eligible && ratingInfo.rating ? (
         <View style={styles.ratingCard}>
           {ratingInfo.partnerRating ? (
             <Text style={type.muted} accessibilityLabel={ratingInfo.partnerRating.count > 0
@@ -682,6 +684,24 @@ export function ServiceDoneScreen() {
         reference={request && request.requestNumber ? `Request ID · ${request.requestNumber}` : undefined}
         onOk={() => setCreatePopupVisible(false)}
       />
+      {request.status === 'completed' && ratingInfo && ratingInfo.eligible && ratingInfo.assigned !== false ? (
+        <CompletionRatingPopup
+          visible={!ratingPopupDismissed}
+          partnerName={request.assignedEngineerName}
+          average={ratingInfo.partnerRating ? ratingInfo.partnerRating.average : 0}
+          reviewCount={ratingInfo.partnerRating ? ratingInfo.partnerRating.count : 0}
+          selectedRating={selectedRating}
+          feedback={ratingFeedback}
+          loading={ratingWorking}
+          submitted={ratingPopupResult || Boolean(ratingInfo.rating)}
+          error={ratingError}
+          onSelect={setSelectedRating}
+          onFeedback={setRatingFeedback}
+          onSubmit={submitRating}
+          onAcknowledge={() => setRatingPopupDismissed(true)}
+          onDiscard={() => setRatingPopupDismissed(true)}
+        />
+      ) : null}
     </FlowScreen>
   );
 }

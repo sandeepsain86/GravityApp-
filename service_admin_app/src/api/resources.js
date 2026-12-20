@@ -125,6 +125,7 @@ export const customerApi = {
   serviceCategory: (categoryId) => request(`/api/customer/service-categories/${categoryId}/services`),
   createServiceRequest: (body) => request('/api/customer/service-requests', { method: 'POST', body }),
   serviceRequest: (id) => request(`/api/customer/service-requests/${id}`),
+  pendingServiceRating: () => request('/api/customer/service-requests/pending-rating'),
   serviceCancellationEstimate: (id) => request(`/api/customer/service-requests/${id}/cancellation-estimate`),
   serviceRating: (id) => request(`/api/customer/service-requests/${id}/rating`),
   submitServiceRating: (id, body) => request(`/api/customer/service-requests/${id}/rating`, { method: 'POST', body }),

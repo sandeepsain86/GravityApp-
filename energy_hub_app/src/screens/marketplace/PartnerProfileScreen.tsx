@@ -148,6 +148,9 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         if (active) {
           const loadedProfile = response.data || {};
           setProfile(loadedProfile);
+          if (typeof loadedProfile.profilePhoto === 'string' && loadedProfile.profilePhoto) {
+            void setAvatarUri(loadedProfile.profilePhoto);
+          }
           setUserServiceAreaDetails(Array.isArray(loadedProfile.serviceAreaDetails) ? loadedProfile.serviceAreaDetails : []);
           setPersonalDraft({
             fullName: loadedProfile.fullName || '',
@@ -171,12 +174,12 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [user]));
+  }, [setAvatarUri, user]));
 
   const specializationStateForCompletion = readSpecializationState(profile?.specializations, profile?.specializationDetails);
   const hasSpecialization = Object.values(specializationStateForCompletion.categories)
     .some((value) => value?.enabled || categorySkills(value).length > 0);
-  const profilePhotoUri = avatarUri || profile?.profilePhoto || null;
+  const profilePhotoUri = profile?.profilePhoto || avatarUri || null;
   const completion = calculateProfileCompletion(
     profile,
     Boolean(profilePhotoUri),
@@ -338,8 +341,24 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   };
   const chooseProfilePhoto = async () => {
     try {
-      const result = await launchImageLibraryAsync({ quality: 0.8 });
-      if (!result.canceled && result.assets[0]) await setAvatarUri(result.assets[0].uri);
+      const result = await launchImageLibraryAsync({ quality: 0.7, includeBase64: true });
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        if (!asset.base64) {
+          throw new Error('Could not read the selected photo. Please choose the image again.');
+        }
+        const mimeType = asset.mimeType?.toLowerCase() === 'image/png'
+          ? 'image/png'
+          : asset.mimeType?.toLowerCase() === 'image/webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+        const profilePhoto = `data:${mimeType};base64,${asset.base64}`;
+        const saved = await apiService.updatePartnerProfile({ profilePhoto });
+        const savedProfile = saved.data || saved;
+        const savedPhoto = savedProfile.profilePhoto || profilePhoto;
+        setProfile((current: any) => ({ ...current, profilePhoto: savedPhoto }));
+        await setAvatarUri(savedPhoto);
+      }
     } catch (pickerError) {
       setProfileError(pickerError instanceof Error ? pickerError.message : 'Could not select a profile photo.');
     }
@@ -421,7 +440,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       {/* Sticky profile header with completion progress. */}
       <SafeAreaView edges={['top']} style={[styles.headerWrap, { backgroundColor: UI.surface }]}>
         <View style={[styles.tb, { borderBottomColor: UI.bd }]}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => goBackOrHome(navigation)} style={styles.tbSide}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" disabled={completionModalVisible || celebrationVisible} onPress={() => goBackOrHome(navigation)} style={styles.tbSide}>
             <Text style={[styles.tbBack, { color: UI.red }]}>{'‹'}</Text>
           </TouchableOpacity>
           <Text style={[styles.tbTitle, { color: UI.text }]}>My Profile</Text>
@@ -519,10 +538,26 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             accessibilityLabel={ratingCount > 0
               ? `Customer rating ${rating.toFixed(1)} out of 5 from ${ratingCount} reviews. ${jobs} completed jobs.`
               : `${jobs} completed jobs. No customer ratings yet.`}
-            style={[styles.badge, { backgroundColor: UI.blueLight, borderColor: UI.blueBorder, borderWidth: 1 }]}
+            style={[styles.badge, styles.ratingBadge, { backgroundColor: UI.blueLight, borderColor: UI.blueBorder, borderWidth: 1 }]}
           >
+            <View style={styles.ratingStars} accessible={false}>
+              {Array.from({ length: 5 }, (_, index) => {
+                const fill = Math.max(0, Math.min(1, rating - index));
+                const tint = ratingCount > 0 ? theme.colors.warningDark : UI.text3;
+                return (
+                  <View key={index} style={styles.starLayers}>
+                    <Text style={[styles.starLayer, { color: UI.bd2 }]} importantForAccessibility="no">★</Text>
+                    {fill > 0 ? (
+                      <View style={[styles.starClip, { width: `${fill * 100}%` }]} importantForAccessibility="no">
+                        <Text style={[styles.starLayer, { color: tint }]} importantForAccessibility="no">★</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
             <Text style={[styles.badgeText, { color: UI.blueText }]}>
-              {ratingCount > 0 ? `★ ${rating.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? 'review' : 'reviews'}` : '★ No ratings yet'}
+              {ratingCount > 0 ? `${rating.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? 'review' : 'reviews'}` : 'No ratings yet'}
               {` · ${jobs} jobs`}
             </Text>
           </View>
@@ -1069,6 +1104,11 @@ const build_styles = () => StyleSheet.create({
 
   /* mini badge strip below the hero */
   stripRow: { flexDirection: 'row', gap: 8, marginTop: 12, paddingHorizontal: 18, flexWrap: 'wrap' },
+  ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
+  ratingStars: { flexDirection: 'row', gap: 1 },
+  starLayers: { width: 12, height: 14 },
+  starLayer: { fontSize: 12, lineHeight: 14, textAlign: 'center' },
+  starClip: { position: 'absolute', left: 0, top: 0, height: 14, overflow: 'hidden' },
   badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   badgeText: { fontSize: 11, fontWeight: '700' },
 

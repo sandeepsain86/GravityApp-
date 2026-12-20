@@ -172,18 +172,23 @@ export class DashboardPage {
   readonly providerPerformance = computed(() =>
     this.registrations()
       .filter((registration) => registration.app === 'energy-hub')
-      .map((registration) => ({
-        ...registration,
-        displayName: registration.profile.businessName ||
-          registration.profile.companyName ||
-          registration.name,
-        experienceValue: this.experienceValue(registration.profile.experienceYears),
-        barHeight: Math.round(((registration.profile.rating ?? 0) / 5) * 90),
-        stars: Array.from(
-          { length: 5 },
-          (_, index) => index < Math.round(registration.profile.rating ?? 0),
-        ),
-      }))
+      .map((registration) => {
+        const rating = (registration.profile.ratingCount ?? 0) > 0
+          ? Math.max(0, Math.min(5, registration.profile.rating ?? 0))
+          : 0;
+        return {
+          ...registration,
+          profile: { ...registration.profile, rating: (registration.profile.ratingCount ?? 0) > 0 ? rating : null },
+          displayName: registration.profile.businessName ||
+            registration.profile.companyName ||
+            registration.name,
+          experienceValue: this.experienceValue(registration.profile.experienceYears),
+          barHeight: Math.round((rating / 5) * 90),
+          stars: Array.from({ length: 5 }, (_, index) => ({
+            fill: Math.max(0, Math.min(1, rating - index)) * 100,
+          })),
+        };
+      })
       .sort((a, b) =>
         (b.profile.rating ?? -1) - (a.profile.rating ?? -1) ||
         (b.profile.ratingCount ?? 0) - (a.profile.ratingCount ?? 0) ||

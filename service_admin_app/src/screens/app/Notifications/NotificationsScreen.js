@@ -20,6 +20,7 @@ import { Card } from '../../../components/ui/Card';
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { labelStatus } from '../../../flows/customerFlow';
+import Clipboard from '@react-native-clipboard/clipboard';
 
 function formatDate(value) {
   const date = new Date(value);
@@ -108,6 +109,9 @@ export function NotificationsScreen() {
       } finally {
         setRepairLoading(false);
       }
+      return;
+    }
+    if (item.action === 'user.email_verification_pending') {
       return;
     }
     if (item.isRead) return;
@@ -294,6 +298,25 @@ export function NotificationsScreen() {
                   {selected.signoffOtp}
                 </Text>
                 <Text style={type.muted}>Share this code with the partner to complete the service.</Text>
+              </View>
+            ) : selected && selected.action === 'user.email_verification_pending' && selected.verificationToken ? (
+              <View style={{ gap: 8 }}>
+                <Text style={[type.small, { color: colors.textSecondary }]}>Temporary testing verification code</Text>
+                <Text selectable style={[type.display, { fontSize: 18, letterSpacing: 1 }]}>
+                  {selected.verificationToken}
+                </Text>
+                <Button
+                  title="Copy verification code"
+                  variant="secondary"
+                  onPress={() => Clipboard.setString(selected.verificationToken)}
+                />
+                <Button
+                  title="Open profile verification"
+                  onPress={() => {
+                    setSelected(null);
+                    navigation.navigate('ProfileSettings');
+                  }}
+                />
               </View>
             ) : selected && selected.entityType ? (
               <Text style={type.small}>Related to: {selected.entityType}</Text>

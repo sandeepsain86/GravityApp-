@@ -264,6 +264,8 @@ function serviceRequest(row, extras = {}) {
     categoryId: row.category_id,
     categoryCode: row.category_code,
     categoryName: row.category_name,
+    requestTitle: row.request_title || row.title || null,
+    requestDetails: row.request_details || row.description || null,
     status: row.status,
     statusLabel: row.status_label,
     priority: row.priority,

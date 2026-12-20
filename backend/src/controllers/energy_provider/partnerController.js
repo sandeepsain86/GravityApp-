@@ -7,6 +7,7 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const { db } = require('../../db/energy_provider/index');
+const { readPartnerSummary } = require('../../models/partner-rating-summary');
 const RegistrationService = require('../../services/energy_provider/registrationService');
 const { asyncHandler, ok, ApiError } = require('../../utils/energy_provider/apiError');
 
@@ -18,10 +19,7 @@ const getProfile = asyncHandler(async (req, res) => {
     UserModel.findRoleAccounts(user.mobile),
     RegistrationModel.findByMobile(user.mobile),
   ]);
-  const ratingSummary = await db.get(
-    'SELECT COALESCE(AVG(rating), 0) AS rating, COUNT(*) AS rating_count FROM `job_ratings` WHERE `partner_id` = ?',
-    [user.id],
-  );
+  const ratingSummary = await readPartnerSummary(user.id, db);
   const [roleApplication, legacyApplication, documents] = await Promise.all([
     RegistrationModel.findLatestByUserAndRole(user.id, user.role),
     RegistrationModel.findLatestByUser(user.id),

@@ -651,7 +651,7 @@ const RegistrationService = {
   },
 
   async updateProfile(user, updates) {
-    const editableKeys = ['fullName', 'dateOfBirth', 'address', 'emergencyContact', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails'];
+    const editableKeys = ['fullName', 'dateOfBirth', 'address', 'emergencyContact', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
     if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw ApiError.badRequest('Profile updates are required');
     if (Object.keys(updates).some((key) => !editableKeys.includes(key))) throw ApiError.badRequest('Mobile, role and protected fields cannot be changed here');
     const dbUpdates = {};
@@ -669,6 +669,10 @@ const RegistrationService = {
       const address = String(updates.address).trim();
       if (address.length < 5) throw ApiError.badRequest('Enter a complete address');
       dbUpdates.address = address;
+    }
+    if (updates.profilePhoto !== undefined) {
+      const profilePhoto = validateProfilePhoto(updates.profilePhoto);
+      dbUpdates.profile_photo = profilePhoto.dataUrl;
     }
     if (updates.emergencyContact !== undefined) {
       dbUpdates.emergency_contact_phone = normalizeIndianMobile(updates.emergencyContact);
@@ -708,6 +712,7 @@ const RegistrationService = {
       if (updates.dateOfBirth !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), dateOfBirth: dbUpdates.date_of_birth };
       if (updates.address !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), address: dbUpdates.address };
       if (updates.emergencyContact !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), emergencyContact: dbUpdates.emergency_contact_phone };
+      if (updates.profilePhoto !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), profilePhoto: dbUpdates.profile_photo };
       if (serviceAreaDetails) {
         registrationUpdates.service_area_details = serviceAreaDetails;
         registrationUpdates.service_areas = dbUpdates.service_areas;
@@ -720,6 +725,7 @@ const RegistrationService = {
       dateOfBirth: updated.date_of_birth,
       address: updated.address,
       emergencyContact: updated.emergency_contact_phone,
+      profilePhoto: updated.profile_photo || '',
       qualificationDetails: updated.qualification_details,
       specializationDetails: updated.specialization_details || {},
       serviceAreas: updated.service_area_details || [],

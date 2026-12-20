@@ -355,6 +355,7 @@ async function getRepairRating(user, id) {
   const rating = await repairModel.findRepairRating(id);
   return {
     eligible: row.status === 'completed',
+    assigned: Boolean(ticket.assignedPartnerId),
     rating: rating ? {
       stars: Number(rating.rating),
       feedback: rating.feedback || '',
@@ -374,6 +375,8 @@ async function submitRepairRating(user, id, body, req) {
   }
   const companyId = support.companyIdOf(user);
   return withTransaction(async (client) => {
+    const unlocked = await repairModel.findTicket(id, companyId, client);
+    if (!unlocked) support.notFound('Repair ticket');
     const row = await repairModel.findTicket(id, companyId, client, true);
     if (!row) support.notFound('Repair ticket');
     if (support.actorKind(user, MANAGE) !== 'manage') {

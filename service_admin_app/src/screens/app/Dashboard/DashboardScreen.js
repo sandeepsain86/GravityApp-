@@ -20,6 +20,7 @@ import { getErrorMessage } from '../../../utils/errors';
 import { avatarUri } from '../../../utils/avatar';
 import { config } from '../../../config/env';
 import { buildLiveTrackMapHtml } from '../../../utils/googleMapsHtml';
+import { labelStatus } from '../../../flows/customerFlow';
 
 
 
@@ -90,6 +91,7 @@ export function DashboardScreen() {
     ].filter(Boolean).join(' · ')
     : '';
   const emergencyRequest = operations && operations.emergencyRequest;
+  const latestAmcRequest = operations && operations.amc && operations.amc.latestRequest;
   const showEmergencyRequest = Boolean(
     emergencyRequest
     && !['cancelled', 'completed', 'closed'].includes(emergencyRequest.status),
@@ -144,13 +146,13 @@ export function DashboardScreen() {
   }, [emergencyRequestId, showEmergencyRequest]);
 
   useEffect(() => {
-    const targetHeight = emergencyMapLocation ? 306 : 102;
+    const targetHeight = emergencyAccepted && emergencyMapLocation ? 306 : 102;
     Animated.timing(emergencyCardHeight, {
       toValue: targetHeight,
       duration: 420,
       useNativeDriver: false,
     }).start();
-  }, [emergencyCardHeight, emergencyMapLocation]);
+  }, [emergencyAccepted, emergencyCardHeight, emergencyMapLocation]);
 
   useEffect(() => {
     if (!emergencyAccepted) {
@@ -335,6 +337,31 @@ export function DashboardScreen() {
 
       {operations ? (
         <>
+          {latestAmcRequest ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`AMC request ${latestAmcRequest.requestNumber || ''}, ${labelStatus(latestAmcRequest.status)}`}
+              onPress={() => navigation.navigate('Amc', { screen: 'AmcList' })}
+              style={[
+                styles.amcStatusCard,
+                { backgroundColor: colors.amcSurface, borderColor: colors.amc, borderRadius: radius.card },
+              ]}
+            >
+              <View style={[styles.amcStatusIcon, { backgroundColor: colors.amc, borderRadius: radius.pill }]}>
+                <Glyph name="cover" color={colors.onAccent} size={19} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[type.label, { color: colors.amc }]}>AMC REQUEST</Text>
+                <Text style={[type.heading, styles.amcStatusTitle, { color: colors.text }]} numberOfLines={1}>
+                  {latestAmcRequest.requestNumber || 'New AMC request'}
+                </Text>
+                <Text style={[type.small, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {latestAmcRequest.serviceRequirement || 'Coverage request'} · {labelStatus(latestAmcRequest.status)}
+                </Text>
+              </View>
+              <Glyph name="chevron" color={colors.amc} size={17} />
+            </Pressable>
+          ) : null}
           {showEmergencyRequest ? (
             <Animated.View
               style={[
@@ -528,51 +555,9 @@ export function DashboardScreen() {
               <Glyph name="chevron" color={colors.textOnPrimary} size={18} />
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigation.navigate('RepairCenter', {
-                screen: 'RepairDevice',
-                params: { freshFlowKey: Date.now(), recommendedScope: null },
-              })}
-              style={[styles.promoCard, { backgroundColor: colors.warningSurface, borderColor: colors.warning, borderRadius: radius.card }]}
-            >
-              <View style={[styles.promoIcon, { backgroundColor: colors.surface, borderRadius: radius.md }]}>
-                <Glyph name="box" color={colors.warning} size={26} />
-              </View>
-              <View style={styles.promoCopy}>
-                <View style={styles.promoTitleRow}>
-                  <Text style={[styles.cardTitle, { color: colors.text }]}>Repair Center</Text>
-                  <View style={[styles.badgePill, { backgroundColor: colors.warning }]}>
-                    <Text style={[styles.badgeText, { color: colors.onAccent }]}>SEND-IN</Text>
-                  </View>
-                </View>
-                <Text style={[styles.cardCaption, { color: colors.textSecondary }]}>
-                  Send your damaged VFD / PLC / HMI to Gravity Hub workshop for component-level repair
-                </Text>
-                <Text style={[type.small, { color: colors.warning }]}>✓ 3-7 day turnaround   ✓ GST invoice</Text>
-              </View>
-              <Glyph name="chevron" color={colors.warning} size={17} />
-            </Pressable>
-
             <View style={[styles.actionCardRow, tabletLayout && styles.tabletActionCardRow]}>
               <MiniCard
-                style={styles.actionCell}
-                glyph="hammer"
-                tone="project"
-                title="Projects"
-                subtitle="New installation"
-                onPress={() => navigation.navigate('Projects', { screen: 'ProjectCategory' })}
-              />
-              <MiniCard
-                style={styles.actionCell}
-                glyph="box"
-                tone="market"
-                title="Marketplace"
-                subtitle="Buy products"
-                onPress={() => navigation.navigate('Marketplace', { screen: 'MarketplaceHome' })}
-              />
-              <MiniCard
-                style={styles.actionCell}
+                style={[styles.actionCell, styles.complianceCell]}
                 glyph="document"
                 tone="cert"
                 title="Compliance"
@@ -617,18 +602,18 @@ export function DashboardScreen() {
       style={({ pressed }) => [
         styles.aiAssistButton,
         {
-          backgroundColor: colors.aiGlass,
-          borderColor: colors.primarySoft,
+          backgroundColor: 'transparent',
+          borderColor: 'transparent',
           borderRadius: 999,
-          shadowColor: colors.text,
+          shadowColor: 'transparent',
           width: 44,
           height: 44,
         },
         pressed && styles.aiAssistPressed,
       ]}
     >
-      <View style={[styles.aiAssistIcon, { backgroundColor: colors.primaryLight }]}>
-        <Glyph name="spark" color={colors.aiBlue} size={14} />
+      <View style={styles.aiAssistIcon}>
+        <Glyph name="spark" color="#7C3AED" size={15} />
       </View>
     </Pressable>
     </View>
@@ -784,17 +769,20 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    elevation: 6,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 7,
+    borderWidth: 0,
+    elevation: 0,
+    backgroundColor: 'transparent',
+    shadowColor: 'transparent',
   },
   aiAssistIcon: {
     width: 25,
     height: 25,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 13,
+    borderColor: '#60A5FA',
+    backgroundColor: 'rgba(96,165,250,0.18)',
   },
   aiAssistPressed: {
     opacity: 0.9,
@@ -834,6 +822,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
+  },
+  amcStatusCard: {
+    minHeight: 102,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+  },
+  amcStatusIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amcStatusTitle: {
+    marginTop: 1,
   },
   emergencyStatusCard: {
     overflow: 'hidden',
@@ -1026,6 +1032,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexBasis: 0,
     minHeight: 96,
+  },
+  complianceCell: {
+    flex: 1,
+    flexBasis: '100%',
   },
   jobsSection: {
     gap: 10,

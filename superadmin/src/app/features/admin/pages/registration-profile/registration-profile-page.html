@@ -63,7 +63,13 @@
       @if (person.app === 'energy-hub') {
         <span>Partner rating</span>
         <strong class="rating-value">{{ person.profile.rating === null ? '—' : '★ ' + person.profile.rating.toFixed(1) }}</strong>
-        <small>{{ person.profile.rating === null ? 'No rating saved' : 'Aggregate score; no written reviews stored' }}</small>
+        @if (person.profile.rating === null) {
+          <small>No rating saved</small>
+        } @else if ((person.profile.ratingCount ?? 0) > 0) {
+          <small>{{ person.profile.ratingCount }} customer {{ person.profile.ratingCount === 1 ? 'review' : 'reviews' }}</small>
+        } @else {
+          <small>No customer reviews yet</small>
+        }
       } @else {
         <span>Last sign-in</span>
         <strong class="metric-date">{{ data.account.lastLoginAt ? formatDate(data.account.lastLoginAt) : '—' }}</strong>

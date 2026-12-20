@@ -1,4 +1,5 @@
 const { db, addEq, addLike, selectPaged } = require('./query');
+const { refreshPartnerSummary } = require('../../partner-rating-summary');
 
 const DEVICE_COLUMNS = `
   id, customer_id, company_id, site_id, device_type, manufacturer, model,
@@ -173,17 +174,7 @@ async function createRepairRating({ ticketId, partnerId, customerUserId, rating,
 }
 
 async function refreshRepairPartnerRating(partnerId, client) {
-  await db(client).query(
-    `UPDATE energy_provider.users
-     SET rating = (
-       SELECT AVG(rating)::real
-       FROM public.repair_ratings
-       WHERE partner_id = $1
-     ),
-     updated_at = NOW()
-     WHERE id = $1`,
-    [partnerId],
-  );
+  return refreshPartnerSummary(partnerId, db(client));
 }
 
 async function listTickets({ companyId, status, siteId, deviceId, priority, q, limit, offset }, client) {

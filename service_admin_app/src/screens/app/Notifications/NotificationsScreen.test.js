@@ -13,6 +13,11 @@ jest.mock('@react-navigation/native', () => {
   };
 });
 
+jest.mock('@react-native-clipboard/clipboard', () => ({
+  __esModule: true,
+  default: { setString: jest.fn() },
+}));
+
 jest.mock('../../../api/resources', () => ({
   customerApi: {
     serviceRequest: jest.fn(),

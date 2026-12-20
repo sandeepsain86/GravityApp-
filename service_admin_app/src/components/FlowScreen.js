@@ -14,6 +14,7 @@ function bannerMessage(error) {
 export function FlowScreen({
   title,
   onBack,
+  disableBack = false,
   steps,
   step = 0,
   error,
@@ -28,7 +29,7 @@ export function FlowScreen({
   const stepsBar = steps ? <StepBar steps={steps} step={step} /> : null;
   return (
     <Screen
-      header={<AppBar title={title} onBack={onBack} />}
+      header={<AppBar title={title} onBack={disableBack ? () => {} : onBack} />}
       headerColor={colors.background}
       scrollRef={scrollRef}
       footer={footer}

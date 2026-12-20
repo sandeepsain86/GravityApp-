@@ -116,6 +116,7 @@ export function operationMetrics(operations) {
     { id: 'jobs', label: 'Active jobs', value: String(metrics.activeJobs), tone: 'transit' },
     { id: 'sla', label: 'SLA risk', value: String(metrics.slaRisk), tone: 'emergency' },
     { id: 'amc', label: 'AMC active', value: String(metrics.amcActive), tone: 'amc' },
+    { id: 'amcRequests', label: 'AMC requests', value: String(metrics.amcRequests || 0), tone: 'amc' },
     { id: 'certs', label: 'Cert expiring', value: String(metrics.certsExpiring), tone: 'cert' },
   ];
 }

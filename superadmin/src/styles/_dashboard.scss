@@ -1019,7 +1019,14 @@
   font-size: 13px;
   line-height: 1;
 
-  .filled { color: var(--theme-accent-2); }
+  .star-glyph { display: inline-block; position: relative; }
+  .star-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    overflow: hidden;
+    color: var(--theme-accent-2);
+    white-space: nowrap;
+  }
 }
 
 .provider-podium {
