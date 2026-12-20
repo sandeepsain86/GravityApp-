@@ -31,6 +31,7 @@ const DashboardService = {
         name: user.full_name,
         businessName: user.business_name,
         rating: profile ? profile.rating : 0,
+        ratingCount: profile ? profile.rating_count : 0,
         jobsCompleted: profile ? profile.jobs_completed : 0,
         isOnline: !!user.is_online,
         isBusy: !!user.is_busy,
@@ -47,6 +48,7 @@ const DashboardService = {
             .reduce((total, row) => total + Number(row.net_amount || 0), 0) * 100
         ) / 100,
         rating: profile ? profile.rating : 0,
+        ratingCount: profile ? profile.rating_count : 0,
         unreadNotifications: notifications.filter((note) => !note.is_read).length,
       },
       activeJobs,

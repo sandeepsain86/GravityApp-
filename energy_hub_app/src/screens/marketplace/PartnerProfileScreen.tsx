@@ -83,6 +83,7 @@ interface ProfileData extends ProfileCompletionData {
   state?: string;
   yearsExperience?: number;
   rating?: number;
+  ratingCount?: number;
   jobsCompleted?: number;
   status?: string;
   specializationStatus?: 'unsubmitted' | 'pending' | 'approved' | 'rejected';
@@ -210,6 +211,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     || 'Location not added';
   const experience = profile?.yearsExperience;
   const rating = Number(profile?.rating || 0);
+  const ratingCount = Number(profile?.ratingCount || 0);
   const jobs = Number(profile?.jobsCompleted || 0);
   const isApproved = (profile?.status || user?.status) === 'approved';
 
@@ -250,16 +252,30 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const bank = profile?.bankDetails || {};
 
   const currentRole = (profile?.role || user?.role || 'service_partner') as UserRole;
-  const availableRoleAccounts = (profile as any)?.roleAccounts || [];
+  // Keep legacy role records intact in API data, but show only Service Partner in this app UI.
+  const availableRoleAccounts = ((profile as any)?.roleAccounts || []).filter(
+    (account: { role?: string }) => account.role === 'service_partner'
+  );
   const profileDirty = JSON.stringify(userServiceAreaDetails) !== JSON.stringify(profile?.serviceAreaDetails || []);
   const saveServiceAreas = async () => {
     setSaving(true);
     setProfileError('');
     try {
-      await apiService.updatePartnerProfile({ serviceAreaDetails: userServiceAreaDetails });
-      const refreshed = await apiService.getProfile();
-      setProfile(refreshed.data || {});
-      setUserServiceAreaDetails(refreshed.data?.serviceAreaDetails || userServiceAreaDetails);
+      const saved = await apiService.updatePartnerProfile({ serviceAreaDetails: userServiceAreaDetails });
+      const savedData = saved?.data || {};
+      setProfile((current) => ({
+        ...(current || {}),
+        ...savedData,
+        serviceAreaDetails: savedData.serviceAreas?.length ? savedData.serviceAreas : userServiceAreaDetails,
+      }));
+      setUserServiceAreaDetails(savedData.serviceAreas?.length ? savedData.serviceAreas : userServiceAreaDetails);
+      try {
+        const refreshed = await apiService.getProfile();
+        setProfile(refreshed.data || {});
+        setUserServiceAreaDetails(refreshed.data?.serviceAreaDetails || userServiceAreaDetails);
+      } catch (_refreshError) {
+        // The write already succeeded; keep the locally applied saved value.
+      }
     } catch (saveError: any) {
       setProfileError(saveError.response?.data?.message || 'Could not save profile details.');
     } finally {
@@ -296,10 +312,24 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     setSaving(true);
     setProfileError('');
     try {
-      await apiService.updatePartnerProfile({ ...personalDraft, dateOfBirth, emergencyContact });
-      const refreshed = await apiService.getProfile();
-      setProfile(refreshed.data || {});
+      const saved = await apiService.updatePartnerProfile({ ...personalDraft, dateOfBirth, emergencyContact });
+      const savedData = saved?.data || {};
+      setProfile((current) => ({
+        ...(current || {}),
+        ...savedData,
+        fullName: savedData.fullName || personalDraft.fullName.trim(),
+        dateOfBirth: savedData.dateOfBirth || dateOfBirth,
+        address: savedData.address || personalDraft.address.trim(),
+        emergencyContact: savedData.emergencyContact || emergencyContact,
+        qualificationDetails: savedData.qualificationDetails ?? personalDraft.qualificationDetails,
+      }));
       setEditingPersonal(false);
+      try {
+        const refreshed = await apiService.getProfile();
+        setProfile(refreshed.data || {});
+      } catch (_refreshError) {
+        // The write already succeeded; keep the locally applied saved value.
+      }
     } catch (saveError: any) {
       setProfileError(saveError.response?.data?.message || 'Could not save personal details.');
     } finally {
@@ -485,8 +515,16 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
               <Text style={[styles.badgeText, { color: UI.blueText }]}>🔑 ID Verified</Text>
             </View>
           ) : null}
-          <View style={[styles.badge, { backgroundColor: UI.blueLight, borderColor: UI.blueBorder, borderWidth: 1 }]}>
-            <Text style={[styles.badgeText, { color: UI.blueText }]}>★ {rating.toFixed(1)} · {jobs} jobs</Text>
+          <View
+            accessibilityLabel={ratingCount > 0
+              ? `Customer rating ${rating.toFixed(1)} out of 5 from ${ratingCount} reviews. ${jobs} completed jobs.`
+              : `${jobs} completed jobs. No customer ratings yet.`}
+            style={[styles.badge, { backgroundColor: UI.blueLight, borderColor: UI.blueBorder, borderWidth: 1 }]}
+          >
+            <Text style={[styles.badgeText, { color: UI.blueText }]}>
+              {ratingCount > 0 ? `★ ${rating.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? 'review' : 'reviews'}` : '★ No ratings yet'}
+              {` · ${jobs} jobs`}
+            </Text>
           </View>
         </View>
 

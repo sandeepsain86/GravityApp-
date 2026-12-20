@@ -16,6 +16,7 @@ function createServiceRatingRig(overrides = {}) {
     job: { id: 21, status: 'completed', job_status: 'completed', assigned_partner_id: 8 },
     rating: null,
     partnerRatingRefreshes: 0,
+    partnerSummary: null,
     audits: 0,
   };
   const client = {};
@@ -57,6 +58,14 @@ function createServiceRatingRig(overrides = {}) {
       async findByJobId() {
         return state.rating;
       },
+      async partnerSummary() {
+        return state.rating
+          ? { rating: state.rating.rating, rating_count: 1 }
+          : state.partnerSummary || { rating: 0, rating_count: 0 };
+      },
+      async syncPartnerSummary(_partnerId, summary) {
+        state.partnerSummary = summary;
+      },
       async create(input) {
         state.rating = {
           rating: input.rating,
@@ -65,8 +74,11 @@ function createServiceRatingRig(overrides = {}) {
         };
         return state.rating;
       },
-      async refreshPartnerRating() {
+      async refreshPartnerRating(_partnerId, client) {
         state.partnerRatingRefreshes += 1;
+        const summary = await this.partnerSummary(_partnerId, client);
+        await this.syncPartnerSummary(_partnerId, summary, client);
+        return summary;
       },
       ...overrides.ratingRepository,
     },
@@ -79,6 +91,7 @@ test('only the requesting customer can rate an assigned, completed service', asy
   assert.deepEqual(await service.getRating({ id: 'customer-user' }, 'request-1'), {
     eligible: true,
     rating: null,
+    partnerRating: { average: 0, count: 0 },
   });
 
   state.request.status = 'in_progress';
@@ -107,10 +120,12 @@ test('rating is validated, saved once, and refreshes the partner aggregate', asy
   assert.deepEqual(first, {
     eligible: true,
     rating: { stars: 4, feedback: 'Clear communication', createdAt: '2026-12-02T00:00:00.000Z' },
+    partnerRating: { average: 4, count: 1 },
     alreadySubmitted: false,
   });
   assert.equal(retry.alreadySubmitted, true);
   assert.equal(retry.rating.stars, 4);
+  assert.deepEqual(retry.partnerRating, { average: 4, count: 1 });
   assert.equal(state.partnerRatingRefreshes, 1);
   assert.equal(state.audits, 1);
 });
@@ -146,4 +161,17 @@ test('rating rejects values outside the five-star range', async () => {
     service.submitRating({ id: 'customer-user' }, 'request-1', { rating: 6 }, {}),
     { code: 'VALIDATION_ERROR' },
   );
+});
+
+test('rating lookup returns current partner average and review count', async () => {
+  const { service, state } = createServiceRatingRig();
+  state.partnerSummary = { rating: 4.25, rating_count: 4 };
+  const result = await service.getRating({ id: 'customer-user' }, 'request-1');
+  assert.deepEqual(result.partnerRating, { average: 4.25, count: 4 });
+});
+
+test('rating lookup returns a stable zero summary before a partner has reviews', async () => {
+  const { service } = createServiceRatingRig();
+  const result = await service.getRating({ id: 'customer-user' }, 'request-1');
+  assert.deepEqual(result.partnerRating, { average: 0, count: 0 });
 });

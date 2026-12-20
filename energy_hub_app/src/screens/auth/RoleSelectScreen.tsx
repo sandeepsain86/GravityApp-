@@ -36,7 +36,8 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({ route }) => 
   const { mobile, roleSelectionToken, roles: availableRoles } = route.params;
   const roles = availableRoles.filter((account) => account.role === 'service_partner');
   const { login } = useAuth();
-  const [selected, setSelected] = useState<UserRole | null>(roles[0]?.role || null);
+  const selectableRoles = roles.filter((account) => account.role === 'service_partner');
+  const [selected, setSelected] = useState<UserRole | null>(selectableRoles[0]?.role || null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -85,9 +86,7 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({ route }) => 
           subtitle={`Service Partner access is available for ${mobile}.`}
         />
         <View style={styles.card}>
-          {roles.length === 0 ? (
-            <ErrorMessage message="No Service Partner role is available for this number yet. Please check your application status." />
-          ) : roles.map((account) => {
+          {selectableRoles.map((account) => {
             const meta = ROLE_META[account.role] || { icon: 'briefcase-outline', title: account.role, sub: 'Partner workspace' };
             const active = selected === account.role;
             return (
@@ -109,10 +108,11 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({ route }) => 
               </TouchableOpacity>
             );
           })}
-          {error ? <ErrorMessage message={error} /> : null}
-          {roles.length > 0 ? (
-            <AppButton title="Continue" onPress={confirmRole} loading={loading} />
+          {selectableRoles.length === 0 ? (
+            <Text style={styles.roleSub}>No Service Partner workspace is available for this account. Please contact support.</Text>
           ) : null}
+          {error ? <ErrorMessage message={error} /> : null}
+          <AppButton title="Continue" onPress={confirmRole} loading={loading} disabled={selectableRoles.length === 0} />
         </View>
       </ScrollView>
     </SafeAreaView>

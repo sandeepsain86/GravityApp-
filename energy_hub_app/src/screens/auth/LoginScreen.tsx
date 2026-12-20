@@ -19,11 +19,7 @@ interface LoginScreenProps {
 }
 
 const DEMO_ACCOUNTS = [
-  { label: 'All roles', mobile: '9811100001' },
   { label: 'Service Partner', mobile: '9000000099' },
-  { label: 'Repairing Partner', mobile: '9000000098' },
-  { label: 'Panel Maker', mobile: '9000000097' },
-  { label: 'Supplier', mobile: '9000000096' },
 ] as const;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {

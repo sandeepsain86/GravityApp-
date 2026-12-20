@@ -89,7 +89,7 @@ const FAQ_GROUPS: Array<{ group: string; icon: keyof typeof SECTION_ICONS; items
     items: [
       {
         q: 'Can I work under more than one role?',
-        a: 'Yes. If your mobile number has multiple approved roles (Service, Repair, Panel Maker or Supplier), role chips appear on your dashboard header — tap one to switch instantly.',
+        a: 'This app currently shows the Service Partner workspace only. Existing Repairing Partner, Panel Maker or Supplier account records are retained but hidden from the app interface.',
       },
       {
         q: 'How do I update my skills or service areas?',

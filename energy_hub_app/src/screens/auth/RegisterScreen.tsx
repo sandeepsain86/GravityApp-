@@ -18,8 +18,10 @@ import { useRegistration } from '../../providers/RegistrationProvider';
 
 const PARTNER_ROLES = [
   { value: 'service_partner', label: 'Service Partner', description: 'On-site installation, maintenance and delivery work', icon: 'construct-outline', tint: '#155EEF', soft: '#EAF1FF' },
-  // repairing_partner, panel_maker, and supplier are intentionally hidden,
-  // not removed, so their existing role-specific registration support remains available.
+  // Hidden from new registration; retained for existing role data/support.
+  // { value: 'repairing_partner', label: 'Repairing Partner', description: 'Workshop diagnosis and hardware repair', icon: 'build-outline', tint: '#0B8F70', soft: '#E4F7F1' },
+  // { value: 'panel_maker', label: 'Panel Maker', description: 'Panel design, fabrication and quality checks', icon: 'hardware-chip-outline', tint: '#7546C8', soft: '#F2EBFF' },
+  // { value: 'supplier', label: 'Supplier', description: 'Manage products, stock and marketplace listings', icon: 'storefront-outline', tint: '#E66B12', soft: '#FFF0DF' },
 ] as const;
 
 interface RegisterScreenProps {

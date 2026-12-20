@@ -110,6 +110,9 @@ const renderTable = (dialect, tableName, table) => {
         `REFERENCES ${quote(dialect, spec.references.table)}(${quote(dialect, spec.references.column)}) ON DELETE ${spec.references.onDelete || 'CASCADE'}`
       );
     }
+    if (spec.check && !isMySQL(dialect)) {
+      parts.push(`CHECK (${spec.check})`);
+    }
 
     lines.push(parts.join(' '));
   }

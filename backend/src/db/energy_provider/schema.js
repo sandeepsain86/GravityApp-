@@ -48,6 +48,7 @@ const tables = {
       bank_ifsc: { type: 'text' },
       bank_name: { type: 'text' },
       rating: { type: 'real', default: 0 },
+      rating_count: { type: 'int', default: 0 },
       jobs_completed: { type: 'int', default: 0 },
       // 0 = offline, 1 = online (only online partners receive offers)
       is_online: { type: 'bool', default: 0 },
@@ -258,12 +259,12 @@ const tables = {
   job_ratings: {
     columns: {
       id: { type: 'id' },
-      job_id: { type: 'int', references: { table: 'jobs', column: 'id' } },
-      partner_id: { type: 'int', references: { table: 'users', column: 'id' } },
-      customer_user_id: { type: 'text' },
-      rating: { type: 'int' },
+      job_id: { type: 'int', nullable: false, references: { table: 'jobs', column: 'id' } },
+      partner_id: { type: 'int', nullable: false, references: { table: 'users', column: 'id' } },
+      customer_user_id: { type: 'text', nullable: false },
+      rating: { type: 'int', nullable: false, check: 'rating BETWEEN 1 AND 5' },
       feedback: { type: 'text', long: true },
-      created_at: { type: 'datetime' },
+      created_at: { type: 'datetime', nullable: false },
     },
     indexes: [
       { name: 'job', columns: ['job_id'], unique: true },

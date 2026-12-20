@@ -74,6 +74,11 @@ describe('RegisterScreen', () => {
       </UserPreferencesProvider>
     );
 
+    expect(screen.getByText('Service Partner')).toBeTruthy();
+    expect(screen.queryByText('Repairing Partner')).toBeNull();
+    expect(screen.queryByText('Panel Maker')).toBeNull();
+    expect(screen.queryByText('Supplier')).toBeNull();
+
     fireEvent.changeText(screen.getByLabelText('Mobile Number'), '+91 63775 95936');
     fireEvent.changeText(screen.getByLabelText('Email Address'), 'partner@example.com');
     fireEvent.press(screen.getByText('Verify mobile & continue'));

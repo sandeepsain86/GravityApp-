@@ -46,8 +46,10 @@ interface RegistrationDocument {
 
 const PARTNER_TYPES: Array<{ value: UserRole; label: string }> = [
   { value: 'service_partner', label: 'Service Partner' },
-  // repairing_partner, panel_maker, and supplier remain supported in code/data,
-  // but are intentionally hidden from this new Service Partner registration flow.
+  // Hidden from new registration; keep role support and existing records in code.
+  // { value: 'repairing_partner', label: 'Repairing Partner' },
+  // { value: 'panel_maker', label: 'Panel Maker' },
+  // { value: 'supplier', label: 'Supplier' },
 ];
 
 const EXPERIENCE_OPTIONS = ['Less than 1 year', '1 – 3 years', '3 – 5 years', '5 – 10 years', '10+ years'];
@@ -121,6 +123,16 @@ const SECTION_STEP: Record<SectionId, number> = {
   documents: 3,
   serviceArea: 4,
   review: 5,
+};
+
+const encodeLocalProfilePhoto = async (profilePhoto: string) => {
+  if (!profilePhoto || profilePhoto.startsWith('data:') || profilePhoto.startsWith('http://') || profilePhoto.startsWith('https://')) {
+    return null;
+  }
+  if (!/^(file|content):\/\//i.test(profilePhoto) && !profilePhoto.startsWith('/')) {
+    return null;
+  }
+  return readFileAsBase64(profilePhoto);
 };
 
 const INFO_BOXES: Record<SectionId, { icon: string; text: string }> = {
@@ -273,7 +285,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     return () => { active = false; };
   }, [registrationId, resumeFromProfile, partnerRole]);
 
-  const needsServiceArea = partnerType === 'service_partner' || partnerType === 'repairing_partner';
+  const needsServiceArea = partnerType === 'service_partner';
   const sections = useMemo<Array<{ id: SectionId; title: string; caption: string }>>(() => {
     const flow: Array<{ id: SectionId; title: string; caption: string }> = [
       { id: 'personal', title: 'Personal Details', caption: 'Tell us about yourself' },
@@ -437,8 +449,10 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     let encodedPhoto = photoBase64;
     let mimeType = photoMimeType;
     if (personal.profilePhoto && !encodedPhoto) {
-      encodedPhoto = await readFileAsBase64(personal.profilePhoto);
-      mimeType = personal.profilePhoto.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      encodedPhoto = await encodeLocalProfilePhoto(personal.profilePhoto);
+      if (encodedPhoto) {
+        mimeType = personal.profilePhoto.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      }
     }
     const savedPersonal = {
       ...personal,
@@ -697,8 +711,10 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       let encodedPhoto = photoBase64;
       let mimeType = photoMimeType;
       if (personal.profilePhoto && !encodedPhoto) {
-        encodedPhoto = await readFileAsBase64(personal.profilePhoto);
-        mimeType = personal.profilePhoto.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+        encodedPhoto = await encodeLocalProfilePhoto(personal.profilePhoto);
+        if (encodedPhoto) {
+          mimeType = personal.profilePhoto.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+        }
       }
       await apiService.savePersonalDetails(registrationId, {
         fullName: personal.fullName.trim(),

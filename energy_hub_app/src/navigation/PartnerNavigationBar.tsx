@@ -65,7 +65,11 @@ export const PartnerNavigationBar: React.FC<PartnerNavigationBarProps> = ({
   onPressTab,
 }) => {
   const { colors } = useUserPreferences();
-  const tabs = tabsByRole[role] || tabsByRole.service_partner;
+  // Legacy role-specific screens remain in the app for backward compatibility,
+  // but only Service Partner navigation is exposed to users.
+  const hiddenPartnerRoles = ['repairing_partner', 'panel_maker', 'supplier'];
+  const visibleRole = hiddenPartnerRoles.includes(role) ? 'service_partner' : role;
+  const tabs = tabsByRole[visibleRole] || tabsByRole.service_partner;
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safeArea, { backgroundColor: colors.surface }]}>

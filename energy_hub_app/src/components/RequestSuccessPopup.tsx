@@ -73,7 +73,6 @@ export const RequestSuccessPopup: React.FC<RequestSuccessPopupProps> = ({
               styles.card,
               {
                 backgroundColor: colors.surface,
-                borderColor: colors.borderStrong,
                 transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) }],
                 opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
               },
@@ -101,7 +100,7 @@ export const RequestSuccessPopup: React.FC<RequestSuccessPopupProps> = ({
                   ]}
                 />
               ))}
-              <View style={styles.tickRing}>
+              <View style={[styles.tickRing, { backgroundColor: '#DDF7F1' }]}>
                 <View style={[styles.tickCircle, { backgroundColor: colors.success }]}>
                   <Text style={styles.tickText}>✓</Text>
                 </View>
@@ -144,17 +143,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 22,
+    paddingHorizontal: 12,
     backgroundColor: 'rgba(8, 15, 28, 0.55)',
   },
-  wrap: { width: '100%', maxWidth: 420, alignItems: 'center' },
+  wrap: { width: '100%', maxWidth: 460, alignItems: 'center' },
   card: {
     width: '100%',
     alignItems: 'center',
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 20,
-    borderWidth: 1,
+    borderWidth: 0,
     borderRadius: 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 18 },
@@ -169,9 +168,6 @@ const styles = StyleSheet.create({
     width: 108,
     height: 108,
     borderRadius: 54,
-    borderWidth: 2,
-    borderColor: '#B7EFCE',
-    backgroundColor: '#E6F9EE',
     alignItems: 'center',
     justifyContent: 'center',
   },

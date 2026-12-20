@@ -74,7 +74,11 @@ describe('ServiceDoneScreen customer rating', () => {
     jest.clearAllMocks();
     mockCustomerApi.serviceRequest.mockResolvedValue({ serviceRequest: mockRequest });
     mockCustomerApi.servicePayment.mockResolvedValue({ payment: { status: 'paid' } });
-    mockCustomerApi.serviceRating.mockResolvedValue({ eligible: true, rating: null });
+    mockCustomerApi.serviceRating.mockResolvedValue({
+      eligible: true,
+      rating: null,
+      partnerRating: { average: 4.5, count: 2 },
+    });
     mockCustomerApi.submitServiceRating.mockResolvedValue({
       eligible: true,
       alreadySubmitted: false,
@@ -96,6 +100,9 @@ describe('ServiceDoneScreen customer rating', () => {
 
     expect(mockCustomerApi.serviceRequest).toHaveBeenCalledWith(mockRequest.id);
     expect(mockCustomerApi.serviceRating).toHaveBeenCalledWith(mockRequest.id);
+    expect(tree.root.findAll((node) => node.type === Text).some((node) => (
+      String(node.props.children).includes('Partner rating: 4.5 / 5 (2 reviews)')
+    ))).toBe(true);
     const starOptions = () => tree.root.findAll((node) =>
       node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function',
     );

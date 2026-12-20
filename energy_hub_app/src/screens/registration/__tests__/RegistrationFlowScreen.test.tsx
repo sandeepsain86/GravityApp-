@@ -145,7 +145,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '31/02/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '9876543210');
+    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
 
     await waitFor(() => expect(screen.getByText('Enter a valid date of birth in DD/MM/YYYY format.')).toBeTruthy());
@@ -162,7 +162,7 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '8765432109');
+    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
     await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
     expect(screen.queryByText('Documents 3')).toBeNull();

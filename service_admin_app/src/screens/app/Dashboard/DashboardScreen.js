@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { dashboardApi, notificationApi } from '../../../api/resources';
+import { customerApi, dashboardApi, notificationApi } from '../../../api/resources';
 import { Banner } from '../../../components/Banner';
 
 import { Glyph } from '../../../components/Glyph';
@@ -17,6 +18,8 @@ import { MiniCard } from '../../../components/ui/MiniCard';
 import { SectionHeader } from '../../../components/ui/SectionHeader';
 import { getErrorMessage } from '../../../utils/errors';
 import { avatarUri } from '../../../utils/avatar';
+import { config } from '../../../config/env';
+import { buildLiveTrackMapHtml } from '../../../utils/googleMapsHtml';
 
 
 
@@ -33,6 +36,9 @@ export function DashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [emergencyLive, setEmergencyLive] = useState(null);
+  const emergencyCardHeight = useRef(new Animated.Value(102)).current;
+  const emergencyPulse = useRef(new Animated.Value(0)).current;
 
 
   const load = useCallback(async () => {
@@ -83,12 +89,109 @@ export function DashboardScreen() {
       activeLiveJobRecord && activeLiveJobRecord.location || activeLiveJob.location,
     ].filter(Boolean).join(' · ')
     : '';
+  const emergencyRequest = operations && operations.emergencyRequest;
+  const showEmergencyRequest = Boolean(
+    emergencyRequest
+    && !['cancelled', 'completed', 'closed'].includes(emergencyRequest.status),
+  );
+  const emergencyAccepted = Boolean(
+    showEmergencyRequest
+    && emergencyRequest.marketplacePartnerAssigned
+    && ['accepted', 'in_progress'].includes(emergencyRequest.marketplaceJobStatus),
+  );
+  const emergencyPartnerName = emergencyRequest && emergencyRequest.assignedEngineerName
+    ? emergencyRequest.assignedEngineerName
+    : 'Emergency specialist';
+  const emergencyRequestId = emergencyRequest ? emergencyRequest.id : null;
+  const emergencyMapLocation = emergencyLive && emergencyLive.available
+    ? emergencyLive.location
+    : null;
+  const emergencyDestination = useMemo(() => (
+    emergencyLive && emergencyLive.available
+      ? emergencyLive.site
+      : (showEmergencyRequest && emergencyRequest.siteLatitude != null && emergencyRequest.siteLongitude != null
+        ? { latitude: Number(emergencyRequest.siteLatitude), longitude: Number(emergencyRequest.siteLongitude) }
+        : null)
+  ), [emergencyLive, emergencyRequest, showEmergencyRequest]);
+  const emergencyMapHtml = useMemo(() => buildLiveTrackMapHtml({
+    apiKey: config.googleMapsApiKey,
+    mapId: config.googleMapsMapId,
+    origin: emergencyMapLocation,
+    destination: emergencyDestination,
+    fallbackCenter: emergencyDestination || emergencyMapLocation,
+    label: emergencyRequest ? emergencyRequest.requestTitle || 'Emergency request' : 'Emergency request',
+    stale: Boolean(emergencyLive && emergencyLive.stale),
+    askRoutes: Boolean(emergencyMapLocation && emergencyDestination),
+  }), [emergencyDestination, emergencyLive, emergencyMapLocation, emergencyRequest]);
+
+  useEffect(() => {
+    if (!showEmergencyRequest || !emergencyRequestId) return undefined;
+    let active = true;
+    const loadLive = async () => {
+      try {
+        const response = await customerApi.serviceLiveLocation(emergencyRequestId);
+        if (active) setEmergencyLive(response);
+      } catch (_locationError) {
+        if (active) setEmergencyLive(null);
+      }
+    };
+    loadLive();
+    const timer = setInterval(loadLive, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [emergencyRequestId, showEmergencyRequest]);
+
+  useEffect(() => {
+    const targetHeight = emergencyMapLocation ? 306 : 102;
+    Animated.timing(emergencyCardHeight, {
+      toValue: targetHeight,
+      duration: 420,
+      useNativeDriver: false,
+    }).start();
+  }, [emergencyCardHeight, emergencyMapLocation]);
+
+  useEffect(() => {
+    if (!emergencyAccepted) {
+      emergencyPulse.stopAnimation();
+      emergencyPulse.setValue(0);
+      return undefined;
+    }
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(emergencyPulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.timing(emergencyPulse, { toValue: 0, duration: 900, useNativeDriver: true }),
+      ]),
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [emergencyAccepted, emergencyPulse]);
 
 
   const openJobs = (initialTab = 'active') => navigation.navigate('Jobs', {
     screen: 'JobsList',
     params: { initialTab },
   });
+  const openEmergencyTracking = () => {
+    if (!emergencyRequest) return;
+    navigation.navigate('EmergencyTracking', {
+      requestId: emergencyRequest.id,
+      jobId: `qs:${emergencyRequest.id}`,
+      job: {
+        id: `qs:${emergencyRequest.id}`,
+        code: emergencyRequest.requestNumber,
+        title: emergencyRequest.requestTitle || 'Emergency Service',
+        status: emergencyRequest.status,
+        statusLabel: emergencyRequest.statusLabel,
+        trackingAvailable: emergencyAccepted,
+        engineerName: emergencyRequest.assignedEngineerName || '',
+        location: emergencyRequest.siteAddress || emergencyRequest.siteName || '',
+      },
+      location: emergencyRequest.siteAddress || emergencyRequest.siteName || '',
+      issue: emergencyRequest.requestTitle || 'Emergency request',
+    });
+  };
   const openLiveJob = () => {
     const liveJob = operations && operations.liveJob;
     const job = liveJob
@@ -232,7 +335,87 @@ export function DashboardScreen() {
 
       {operations ? (
         <>
+          {showEmergencyRequest ? (
+            <Animated.View
+              style={[
+                styles.emergencyStatusCard,
+                {
+                  height: emergencyCardHeight,
+                  backgroundColor: emergencyAccepted ? colors.successSurface : colors.dangerSurface,
+                  borderColor: emergencyAccepted ? colors.success : colors.danger,
+                  borderRadius: radius.card,
+                },
+              ]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={emergencyAccepted
+                  ? `${emergencyPartnerName} accepted your emergency request`
+                  : 'Emergency request waiting for a specialist'}
+                onPress={openEmergencyTracking}
+                style={styles.emergencyStatusHeader}
+              >
+                <Animated.View
+                  style={[
+                    styles.emergencyStatusIcon,
+                    {
+                      backgroundColor: emergencyAccepted ? colors.success : colors.danger,
+                      borderRadius: radius.pill,
+                      transform: [{
+                        scale: emergencyPulse.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [1, 1.08],
+                        }),
+                      }],
+                    },
+                  ]}
+                >
+                  <Glyph
+                    name={emergencyAccepted ? 'check' : 'bolt'}
+                    color={emergencyAccepted ? colors.onAccent : colors.onDanger}
+                    size={18}
+                  />
+                </Animated.View>
+                <View style={styles.flex}>
+                  <Text style={[type.label, { color: emergencyAccepted ? colors.success : colors.danger }]}>
+                    {emergencyAccepted ? 'SPECIALIST ACCEPTED' : 'FINDING SPECIALIST'}
+                  </Text>
+                  <Text style={[type.heading, styles.emergencyStatusTitle, { color: colors.text }]} numberOfLines={1}>
+                    {emergencyAccepted ? emergencyPartnerName : 'Your emergency request is active'}
+                  </Text>
+                  <Text style={[type.small, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {emergencyAccepted
+                      ? emergencyRequest.requestNumber ? `Request ${emergencyRequest.requestNumber}` : 'Partner is on the way'
+                      : 'Waiting for the nearest partner to accept'}
+                  </Text>
+                </View>
+                <Glyph name="chevron" color={emergencyAccepted ? colors.success : colors.danger} size={17} />
+              </Pressable>
 
+              {emergencyAccepted && emergencyMapLocation && config.googleMapsApiKey && config.googleMapsMapId ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open live emergency map"
+                  onPress={openEmergencyTracking}
+                  style={[styles.emergencyMapWrap, { borderRadius: radius.md }]}
+                >
+                  <WebView
+                    source={{ html: emergencyMapHtml }}
+                    originWhitelist={['*']}
+                    javaScriptEnabled
+                    domStorageEnabled
+                    scrollEnabled={false}
+                    nestedScrollEnabled={false}
+                    style={styles.emergencyMap}
+                  />
+                  <View style={[styles.emergencyLiveBadge, { backgroundColor: colors.success, borderRadius: radius.pill }]}>
+                    <View style={[styles.emergencyLiveDot, { backgroundColor: colors.surface }]} />
+                    <Text style={[type.small, { color: colors.onAccent, fontWeight: '800' }]}>LIVE</Text>
+                  </View>
+                </Pressable>
+              ) : null}
+            </Animated.View>
+          ) : null}
 
           <Pressable
             accessibilityRole="button"
@@ -651,6 +834,51 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
+  },
+  emergencyStatusCard: {
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  emergencyStatusHeader: {
+    minHeight: 102,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emergencyStatusIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emergencyStatusTitle: {
+    marginTop: 1,
+  },
+  emergencyMapWrap: {
+    height: 184,
+    marginHorizontal: 10,
+    marginBottom: 10,
+    overflow: 'hidden',
+  },
+  emergencyMap: {
+    flex: 1,
+  },
+  emergencyLiveBadge: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    height: 28,
+    paddingHorizontal: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  emergencyLiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   recommendedStrip: {
     minHeight: 44,

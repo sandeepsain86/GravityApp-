@@ -245,8 +245,10 @@ export function ServiceDoneScreen() {
         feedback: ratingFeedback.trim(),
       });
       setRatingInfo(data);
-      setSelectedRating(data.rating.stars);
-      setRatingFeedback(data.rating.feedback || '');
+      if (data.rating) {
+        setSelectedRating(data.rating.stars);
+        setRatingFeedback(data.rating.feedback || '');
+      }
     } catch (err) {
       setRatingError(getErrorMessage(err));
     } finally {
@@ -585,6 +587,15 @@ export function ServiceDoneScreen() {
       ) : null}
       {request.status === 'completed' && ratingInfo && ratingInfo.eligible ? (
         <View style={styles.ratingCard}>
+          {ratingInfo.partnerRating ? (
+            <Text style={type.muted} accessibilityLabel={ratingInfo.partnerRating.count > 0
+              ? `Partner rating ${Number(ratingInfo.partnerRating.average).toFixed(1)} out of 5 from ${ratingInfo.partnerRating.count} reviews`
+              : 'This partner has no customer ratings yet'}>
+              {ratingInfo.partnerRating.count > 0
+                ? `Partner rating: ${Number(ratingInfo.partnerRating.average).toFixed(1)} / 5 (${ratingInfo.partnerRating.count} ${ratingInfo.partnerRating.count === 1 ? 'review' : 'reviews'})`
+                : 'This partner has no customer ratings yet.'}
+            </Text>
+          ) : null}
           <Text style={[type.display, { fontSize: 18 }]}>Rate your service partner</Text>
           {ratingInfo.rating ? (
             <>

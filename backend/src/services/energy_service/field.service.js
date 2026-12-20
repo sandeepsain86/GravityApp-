@@ -214,6 +214,17 @@ async function snapshot(user, access) {
   const certs = certRows.map((row) => toCert(row, now));
   const plans = amcRows.map(toAmc);
   const recommendationRecord = recommendation ? await presentSignal(recommendation) : null;
+  let emergencyRequest = null;
+  try {
+    const requestList = await serviceRequestService.listRequests(user, { page: 1, limit: 40 });
+    emergencyRequest = (requestList.items || []).find((item) =>
+      item.categoryCode === 'emergency_marketplace'
+      || item.categoryName === 'Emergency Service'
+      || /^Emergency:/i.test(item.requestTitle || ''),
+    ) || null;
+  } catch (_requestError) {
+    emergencyRequest = null;
+  }
   return {
     place: primary ? [primary.site_name, primary.city].filter(Boolean).join(', ') : '',
     alertCount: [emergency, recommendation].filter(Boolean).length
@@ -240,6 +251,7 @@ async function snapshot(user, access) {
       location: liveJobRecord.location_label || '',
     } : null,
     repair: access.createRepairs ? toSignal(repair) : null,
+    emergencyRequest,
     metrics: {
       activeJobs: counts.active || 0,
       slaRisk: counts.sla_risk || 0,

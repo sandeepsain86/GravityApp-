@@ -36,6 +36,9 @@ test('partner profile returns mobile, date of birth, and emergency contact from 
   const profile = await fetchProfile(t, {
     id: 7,
     mobile: '9876543210',
+    rating: 4.5,
+    rating_count: 3,
+    jobs_completed: 7,
     date_of_birth: '1990-04-15',
     emergency_contact_phone: '9123456780',
   }, {
@@ -45,6 +48,9 @@ test('partner profile returns mobile, date of birth, and emergency contact from 
 
   assert.equal(profile.mobile, '9876543210');
   assert.equal(profile.registrationStatus, 'draft');
+  assert.equal(profile.rating, 4.5);
+  assert.equal(profile.ratingCount, 3);
+  assert.equal(profile.jobsCompleted, 7);
   assert.equal(profile.dateOfBirth, '1990-04-15');
   assert.equal(profile.emergencyContact, '9123456780');
 });

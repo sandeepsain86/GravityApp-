@@ -226,16 +226,50 @@ async function createRequest(user, body, req) {
   support.assertIdentity(user, body);
   const companyId = support.companyIdOf(user);
   const submit = body.submit === true;
+
+  // 1. Empty string ko null karo, yahi sabse bada FK bug hota hai
+  body.siteId = body.siteId || null;
+  body.existingContractId = body.existingContractId || null;
+  body.preferredDate = body.preferredDate || null;
+  body.preferredTime = body.preferredTime || null;
+  body.requestedService = body.requestedService || null;
+  body.description = body.description || null;
+  body.attachmentIds = Array.isArray(body.attachmentIds) ? body.attachmentIds : [];
+
   if (submit && body.preferredDate) support.assertNotPast(body.preferredDate, 'Preferred date');
+
   try {
     return await withTransaction(async (client) => {
-      await support.assertSite(companyId, body.siteId, client);
+      // 2. Site hai tabhi check karo
+      if (body.siteId) {
+        await support.assertSite(companyId, body.siteId, client);
+      }
+
       assertRequestContract(body.requestType, body.existingContractId);
+
       const customer = await support.ensureCustomer(user, client);
-      await loadContract(companyId, body.existingContractId, body.siteId, client);
-      const status = submit ? 'submitted' : 'draft';
+
+      // 3. Contract hai tabhi load karo, null pe error nahi aayega
+      if (body.existingContractId) {
+        await loadContract(companyId, body.existingContractId, body.siteId, client);
+      }
+
+     const status = submit ? 'submitted' : 'draft';
+
+      // 4. Saara data ek saath console me dekho
+      console.log("INSERT DATA:", {
+        customerId: customer.id,
+        companyId,
+        siteId: body.siteId,
+        existingContractId: body.existingContractId,
+        requestType: body.requestType,
+        requestedService: body.requestedService,
+        status,
+        attachmentIds: body.attachmentIds,
+      });
+
       const row = await amcModel.insertRequest({
-        customerId: customer.user_id,
+        customerId: customer.id,
         companyId,
         siteId: body.siteId,
         existingContractId: body.existingContractId,
@@ -247,6 +281,7 @@ async function createRequest(user, body, req) {
         status,
         submittedAt: submit ? new Date() : null,
       }, client);
+
       await support.recordStatus(client, {
         companyId,
         entityType: 'amc_request',
@@ -254,12 +289,17 @@ async function createRequest(user, body, req) {
         toStatus: status,
         user,
       });
-      await support.linkAttachments(client, {
-        companyId,
-        entityType: 'amc_request',
-        entityId: row.id,
-        attachmentIds: body.attachmentIds,
-      });
+
+      // 5. Attachment hai tabhi link karo
+      if (body.attachmentIds.length > 0) {
+        await support.linkAttachments(client, {
+          companyId,
+          entityType: 'amc_request',
+          entityId: row.id,
+          attachmentIds: body.attachmentIds,
+        });
+      }
+
       await support.audit(
         req,
         user,
@@ -270,6 +310,7 @@ async function createRequest(user, body, req) {
         submit ? 'AMC request submitted.' : 'AMC request saved.',
         client,
       );
+
       const request = await presentRequest(companyId, row, client, true);
       if (!submit) return { request };
       return {
@@ -341,62 +382,62 @@ async function transitionRequest(user, id, toStatus, req, { note, scheduledDate,
   }
   try {
     return await withTransaction(async (client) => {
-    const current = await amcModel.findRequest(id, companyId, client, true);
-    if (!current) support.notFound('AMC request');
-    if (current.status === 'reschedule_requested' && toStatus !== 'cancelled') {
-      throw new AppError('Approve or reject the pending reschedule first.', 409, 'RESCHEDULE_PENDING');
-    }
-    if (toStatus === 'submitted' && current.preferred_date) {
-      support.assertNotPast(support.asDateString(current.preferred_date), 'Preferred date');
-    }
-    if (toStatus === 'scheduled') {
-      if (!scheduledDate) {
-        throw new AppError('Choose the scheduled visit date.', 422, 'VALIDATION_ERROR');
+      const current = await amcModel.findRequest(id, companyId, client, true);
+      if (!current) support.notFound('AMC request');
+      if (current.status === 'reschedule_requested' && toStatus !== 'cancelled') {
+        throw new AppError('Approve or reject the pending reschedule first.', 409, 'RESCHEDULE_PENDING');
       }
-      support.assertNotPast(scheduledDate, 'Scheduled date');
-    }
-    assertStatusChange('amc_request', current.status, toStatus, actor);
-    if (toStatus === 'cancelled') {
-      const closed = await amcModel.cancelPendingForRequest(id, companyId, user.id, client);
-      for (const item of closed) {
-        await support.recordStatus(client, {
-          companyId,
-          entityType: 'amc_reschedule',
-          entityId: item.id,
-          fromStatus: 'pending',
-          toStatus: 'cancelled',
-          user,
-          note: 'Request cancelled.',
-        });
+      if (toStatus === 'submitted' && current.preferred_date) {
+        support.assertNotPast(support.asDateString(current.preferred_date), 'Preferred date');
       }
-    }
-    const row = await amcModel.setRequestStatus(id, companyId, {
-      status: toStatus,
-      scheduledDate: toStatus === 'scheduled' ? scheduledDate : null,
-      setScheduledTime: toStatus === 'scheduled' && scheduledTime !== undefined,
-      scheduledTime,
-      submittedAt: toStatus === 'submitted' ? (submittedAt || new Date()) : null,
-    }, client);
-    await support.recordStatus(client, {
-      companyId,
-      entityType: 'amc_request',
-      entityId: id,
-      fromStatus: current.status,
-      toStatus,
-      user,
-      note,
-    });
-    await support.audit(req, user, 'customer.amc.request.status', 'amc_request', id, row.site_id, 'AMC request status changed.', client);
-    const request = await presentRequest(companyId, row, client, true);
-    if (toStatus !== 'submitted') return { request };
-    return {
-      request,
-      confirmation: {
-        referenceId: row.id,
-        status: 'submitted',
-        submittedAt: row.submitted_at,
-      },
-    };
+      if (toStatus === 'scheduled') {
+        if (!scheduledDate) {
+          throw new AppError('Choose the scheduled visit date.', 422, 'VALIDATION_ERROR');
+        }
+        support.assertNotPast(scheduledDate, 'Scheduled date');
+      }
+      assertStatusChange('amc_request', current.status, toStatus, actor);
+      if (toStatus === 'cancelled') {
+        const closed = await amcModel.cancelPendingForRequest(id, companyId, user.id, client);
+        for (const item of closed) {
+          await support.recordStatus(client, {
+            companyId,
+            entityType: 'amc_reschedule',
+            entityId: item.id,
+            fromStatus: 'pending',
+            toStatus: 'cancelled',
+            user,
+            note: 'Request cancelled.',
+          });
+        }
+      }
+      const row = await amcModel.setRequestStatus(id, companyId, {
+        status: toStatus,
+        scheduledDate: toStatus === 'scheduled' ? scheduledDate : null,
+        setScheduledTime: toStatus === 'scheduled' && scheduledTime !== undefined,
+        scheduledTime,
+        submittedAt: toStatus === 'submitted' ? (submittedAt || new Date()) : null,
+      }, client);
+      await support.recordStatus(client, {
+        companyId,
+        entityType: 'amc_request',
+        entityId: id,
+        fromStatus: current.status,
+        toStatus,
+        user,
+        note,
+      });
+      await support.audit(req, user, 'customer.amc.request.status', 'amc_request', id, row.site_id, 'AMC request status changed.', client);
+      const request = await presentRequest(companyId, row, client, true);
+      if (toStatus !== 'submitted') return { request };
+      return {
+        request,
+        confirmation: {
+          referenceId: row.id,
+          status: 'submitted',
+          submittedAt: row.submitted_at,
+        },
+      };
     });
   } catch (err) {
     support.mapDbError(err);

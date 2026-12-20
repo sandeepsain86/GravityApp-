@@ -110,10 +110,10 @@ async function updatePassword(id, passwordHash, client) {
   );
 }
 
-async function setEmailVerified(id, verified = true, client) {
+async function setEmailVerified(id, verified, client) {
   await db(client).query(
     `UPDATE users SET email_verified = $2 WHERE id = $1`,
-    [id, Boolean(verified)],
+    [id,verified === true],
   );
 }
 

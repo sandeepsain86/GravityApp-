@@ -29,18 +29,32 @@ const ratingRepository = {
     return result.rows[0] || null;
   },
 
-  async refreshPartnerRating(partnerId, client) {
-    await client.query(
-      `UPDATE energy_provider.users
-          SET rating = (
-                SELECT AVG(rating)::real
-                  FROM energy_provider.job_ratings
-                 WHERE partner_id = $1
-              ),
-              updated_at = NOW()
-        WHERE id = $1`,
+  async partnerSummary(partnerId, client) {
+    const result = await client.query(
+      `SELECT COALESCE(AVG(rating), 0)::real AS rating,
+              COUNT(*)::int AS rating_count
+         FROM energy_provider.job_ratings
+        WHERE partner_id = $1`,
       [partnerId],
     );
+    return result.rows[0] || { rating: 0, rating_count: 0 };
+  },
+
+  async syncPartnerSummary(partnerId, summary, client) {
+    await client.query(
+      `UPDATE energy_provider.users
+          SET rating = $2,
+              rating_count = $3,
+              updated_at = NOW()
+        WHERE id = $1`,
+      [partnerId, summary.rating, summary.rating_count],
+    );
+  },
+
+  async refreshPartnerRating(partnerId, client) {
+    const summary = await this.partnerSummary(partnerId, client);
+    await this.syncPartnerSummary(partnerId, summary, client);
+    return summary;
   },
 };
 
@@ -81,6 +95,9 @@ function createServiceRatingService(dependencies = {}) {
       const request = await findRequestAndAuthorize(user, id, client);
       const job = await requests.findMarketplaceJob(request.request_number, client);
       const rating = job ? await ratings.findByJobId(job.id, client) : null;
+      const partnerRating = job && job.assigned_partner_id
+        ? await ratings.partnerSummary(job.assigned_partner_id, client)
+        : { rating: 0, rating_count: 0 };
       return {
         eligible: Boolean(
           job &&
@@ -89,6 +106,10 @@ function createServiceRatingService(dependencies = {}) {
           job.assigned_partner_id,
         ),
         rating: presentRating(rating),
+        partnerRating: {
+          average: Number(partnerRating.rating || 0),
+          count: Number(partnerRating.rating_count || 0),
+        },
       };
     });
   }
@@ -117,7 +138,16 @@ function createServiceRatingService(dependencies = {}) {
 
       const existing = await ratings.findByJobId(job.id, client);
       if (existing) {
-        return { eligible: true, rating: presentRating(existing), alreadySubmitted: true };
+        const partnerRating = await ratings.refreshPartnerRating(job.assigned_partner_id, client);
+        return {
+          eligible: true,
+          rating: presentRating(existing),
+          partnerRating: {
+            average: Number(partnerRating.rating || 0),
+            count: Number(partnerRating.rating_count || 0),
+          },
+          alreadySubmitted: true,
+        };
       }
 
       const created = await ratings.create({
@@ -132,10 +162,19 @@ function createServiceRatingService(dependencies = {}) {
         if (!concurrentRating) {
           throw new ErrorType('The rating could not be saved. Please try again.', 503, 'SERVICE_RATING_SAVE_FAILED');
         }
-        return { eligible: true, rating: presentRating(concurrentRating), alreadySubmitted: true };
+        const partnerRating = await ratings.refreshPartnerRating(job.assigned_partner_id, client);
+        return {
+          eligible: true,
+          rating: presentRating(concurrentRating),
+          partnerRating: {
+            average: Number(partnerRating?.rating || 0),
+            count: Number(partnerRating?.rating_count || 0),
+          },
+          alreadySubmitted: true,
+        };
       }
 
-      await ratings.refreshPartnerRating(job.assigned_partner_id, client);
+      const partnerRating = await ratings.refreshPartnerRating(job.assigned_partner_id, client);
       await helpers.audit(
         req,
         user,
@@ -146,7 +185,15 @@ function createServiceRatingService(dependencies = {}) {
         'Customer submitted a partner rating.',
         client,
       );
-      return { eligible: true, rating: presentRating(created), alreadySubmitted: false };
+      return {
+        eligible: true,
+        rating: presentRating(created),
+        partnerRating: {
+          average: Number(partnerRating?.rating || 0),
+          count: Number(partnerRating?.rating_count || 0),
+        },
+        alreadySubmitted: false,
+      };
     });
   }
 

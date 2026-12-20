@@ -6,6 +6,7 @@
 const UserModel = require('../../models/energy_provider/UserModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
+const { db } = require('../../db/energy_provider/index');
 const RegistrationService = require('../../services/energy_provider/registrationService');
 const { asyncHandler, ok, ApiError } = require('../../utils/energy_provider/apiError');
 
@@ -13,8 +14,14 @@ const { asyncHandler, ok, ApiError } = require('../../utils/energy_provider/apiE
 const getProfile = asyncHandler(async (req, res) => {
   const user = await UserModel.findById(req.user.id);
   if (!user) throw ApiError.notFound('Account not found');
-  const roleAccounts = await UserModel.findRoleAccounts(user.mobile);
-  const registrations = await RegistrationModel.findByMobile(user.mobile);
+  const [roleAccounts, registrations] = await Promise.all([
+    UserModel.findRoleAccounts(user.mobile),
+    RegistrationModel.findByMobile(user.mobile),
+  ]);
+  const ratingSummary = await db.get(
+    'SELECT COALESCE(AVG(rating), 0) AS rating, COUNT(*) AS rating_count FROM `job_ratings` WHERE `partner_id` = ?',
+    [user.id],
+  );
   const [roleApplication, legacyApplication, documents] = await Promise.all([
     RegistrationModel.findLatestByUserAndRole(user.id, user.role),
     RegistrationModel.findLatestByUser(user.id),
@@ -82,7 +89,8 @@ const getProfile = asyncHandler(async (req, res) => {
       bankName: user.bank_name || '',
       ifscCode: user.bank_ifsc || '',
     },
-    rating: user.rating,
+    rating: Number(ratingSummary?.rating || user.rating || 0),
+    ratingCount: Number(ratingSummary?.rating_count || 0),
     jobsCompleted: user.jobs_completed,
     isOnline: !!user.is_online,
     isBusy: !!user.is_busy,

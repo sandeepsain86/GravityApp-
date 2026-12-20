@@ -82,7 +82,6 @@ export function RequestSuccessPopup({
               styles.card,
               {
                 backgroundColor: colors.surface,
-                borderColor: colors.borderStrong,
                 borderRadius: 24,
                 transform: [
                   {
@@ -135,7 +134,7 @@ export function RequestSuccessPopup({
                   ]}
                 />
               ))}
-              <View style={[styles.tickRing, { backgroundColor: '#E6F9EE', borderColor: '#B7EFCE' }]}>
+              <View style={[styles.tickRing, { backgroundColor: '#DDF7F1' }]}>
                 <View style={[styles.tickCircle, { backgroundColor: colors.success || '#16A34A' }]}>
                   <Text style={styles.tickText}>✓</Text>
                 </View>
@@ -149,7 +148,7 @@ export function RequestSuccessPopup({
               <Text style={[type.body, styles.message, { color: colors.textSecondary }]}>{message}</Text>
             ) : null}
             {reference ? (
-              <View style={[styles.refPill, { backgroundColor: colors.primaryLight, borderColor: colors.primarySoft }]}>
+              <View style={[styles.refPill, { backgroundColor: colors.primaryLight }]}>
                 <Text style={[type.small, styles.refText, { color: colors.primary }]} numberOfLines={1}>
                   {reference}
                 </Text>
@@ -182,20 +181,20 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 22,
+    paddingHorizontal: 12,
   },
   wrap: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 460,
     alignItems: 'center',
   },
   card: {
     width: '100%',
     alignItems: 'center',
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 20,
-    borderWidth: 1,
+    borderWidth: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.22,
@@ -218,7 +217,6 @@ const styles = StyleSheet.create({
     width: 108,
     height: 108,
     borderRadius: 54,
-    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

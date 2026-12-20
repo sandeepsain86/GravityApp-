@@ -250,16 +250,109 @@ class Database {
         );
       }
       const additiveColumns = {
-        users: ['current_latitude', 'current_longitude', 'location_accuracy_m', 'location_updated_at'],
+        users: ['current_latitude', 'current_longitude', 'location_accuracy_m', 'location_updated_at', 'rating_count'],
+        job_ratings: ['customer_user_id', 'rating', 'created_at'],
         job_partner_responses: ['offer_expires_at'],
         jobs: ['service_gst_amount', 'priority_surcharge'],
         job_quotes: ['gst_rate', 'gst_amount', 'priority_surcharge'],
       }[tableName] || [];
       for (const columnName of additiveColumns) {
-        if (await this.hasColumn(tableName, columnName)) continue;
+        const alreadyHasColumn = await this.hasColumn(tableName, columnName);
+        if (alreadyHasColumn) {
+          if (tableName === 'job_ratings' && columnName === 'created_at') {
+            await this.run(
+              `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = ${this.driver === 'mysql' ? 'CURRENT_TIMESTAMP' : "'1970-01-01T00:00:00.000Z'"} WHERE ${quote(this.driver, columnName)} IS NULL`
+            );
+            if (this.driver !== 'mysql') {
+              await this.run(
+                `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
+              );
+            } else {
+              await this.run(
+                `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} DATETIME NOT NULL`
+              );
+            }
+          }
+          if (tableName === 'job_ratings' && columnName === 'rating') {
+            await this.run(
+              `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 0 WHERE ${quote(this.driver, columnName)} IS NULL`
+            );
+            if (this.driver !== 'mysql') {
+              await this.run(
+                `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
+              );
+            } else {
+              await this.run(
+                `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} INT NOT NULL`
+              );
+            }
+          }
+          if (tableName === 'job_ratings' && columnName === 'customer_user_id') {
+            await this.run(
+              `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 'legacy-unknown' WHERE ${quote(this.driver, columnName)} IS NULL`
+            );
+            if (this.driver !== 'mysql') {
+              await this.run(
+                `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
+              );
+            } else {
+              await this.run(
+                `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} TEXT NOT NULL`
+              );
+            }
+          }
+          continue;
+        }
+        const columnSpec = { ...table.columns[columnName] };
+        if (tableName === 'job_ratings' && ['customer_user_id', 'rating', 'created_at'].includes(columnName)) {
+          columnSpec.nullable = true;
+          delete columnSpec.default;
+        }
         await this.run(
-          `ALTER TABLE ${quote(this.driver, tableName)} ADD COLUMN ${quote(this.driver, columnName)} ${renderType(this.driver, table.columns[columnName])}`
+          `ALTER TABLE ${quote(this.driver, tableName)} ADD COLUMN ${quote(this.driver, columnName)} ${renderType(this.driver, columnSpec)}`
         );
+        if (tableName === 'job_ratings' && columnName === 'rating') {
+          await this.run(
+            `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 0 WHERE ${quote(this.driver, columnName)} IS NULL`
+          );
+          if (this.driver !== 'mysql') {
+            await this.run(
+              `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
+            );
+          } else {
+            await this.run(
+              `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} INT NOT NULL`
+            );
+          }
+        }
+        if (tableName === 'job_ratings' && columnName === 'created_at') {
+          await this.run(
+            `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = ${this.driver === 'mysql' ? 'CURRENT_TIMESTAMP' : "'1970-01-01T00:00:00.000Z'"} WHERE ${quote(this.driver, columnName)} IS NULL`
+          );
+          if (this.driver !== 'mysql') {
+            await this.run(
+              `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
+            );
+          } else {
+            await this.run(
+              `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} DATETIME NOT NULL`
+            );
+          }
+        }
+        if (tableName === 'job_ratings' && columnName === 'customer_user_id') {
+          await this.run(
+            `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 'legacy-unknown' WHERE ${quote(this.driver, columnName)} IS NULL`
+          );
+          if (this.driver !== 'mysql') {
+            await this.run(
+              `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
+            );
+          } else {
+            await this.run(
+              `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} TEXT NOT NULL`
+            );
+          }
+        }
       }
       for (const index of table.indexes || []) {
         try {
