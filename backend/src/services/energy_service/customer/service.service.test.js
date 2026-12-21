@@ -1,8 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
-  assertCancellationFeeConfirmation,
-  cancellationEstimate,
   marketplaceJobRecord,
 } = require('./service.service');
 const {
@@ -86,51 +84,3 @@ test('server pricing maps electrician task choices and ignores client-supplied f
   assert.equal(record.serviceCharge, 399);
 });
 
-test('cancellation fee uses lifecycle percentage and server-held service base', () => {
-  const assigned = cancellationEstimate({
-    service_charge: 499,
-    priority_surcharge: 200,
-  }, 'assigned');
-  assert.deepEqual(assigned, {
-    amount: 140,
-    baseAmount: 699,
-    baseDescription: 'fixed service charge plus priority extra charge',
-    lifecycleStatus: 'assigned',
-    stageLabel: 'Specialist assigned',
-    feePercent: 20,
-    paymentStatus: 'not_collected_in_app',
-    currency: 'INR',
-  });
-
-  const inProgress = cancellationEstimate({
-    service_charge: 499,
-    priority_surcharge: 200,
-    quote_status: 'approved',
-    quote_total_amount: 1500,
-    quote_gst_amount: 270,
-  }, 'in_progress');
-  assert.equal(inProgress.baseAmount, 1770);
-  assert.equal(inProgress.amount, 531);
-  assert.equal(inProgress.feePercent, 30);
-  assert.equal(cancellationEstimate({}, 'searching').amount, 0);
-
-  assert.throws(() => assertCancellationFeeConfirmation({}, assigned), {
-    code: 'CANCELLATION_FEE_CONFIRMATION_REQUIRED',
-  });
-  assert.throws(() => assertCancellationFeeConfirmation({
-    confirmCancellationFee: true,
-    expectedCancellationFee: 140,
-    expectedCancellationFeePercent: 20,
-    expectedCancellationBaseAmount: 699,
-    expectedCancellationStatus: 'in_progress',
-  }, assigned), {
-    code: 'CANCELLATION_FEE_CHANGED',
-  });
-  assert.doesNotThrow(() => assertCancellationFeeConfirmation({
-    confirmCancellationFee: true,
-    expectedCancellationFee: 140,
-    expectedCancellationFeePercent: 20,
-    expectedCancellationBaseAmount: 699,
-    expectedCancellationStatus: 'assigned',
-  }, assigned));
-});

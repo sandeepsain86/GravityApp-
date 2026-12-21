@@ -13,10 +13,9 @@ const support = require('./support');
 const JobService = require('../../energy_provider/jobService');
 const JobCommunicationService = require('../../energy_provider/jobCommunicationService');
 const serviceRatings = require('./service-rating.service');
+const serviceCancellations = require('./service-cancellation.service');
 const { isDemoModeEnabled } = require('../../../utils/demo-mode');
 const {
-  cancellationFeeAmount,
-  cancellationFeePercent,
   presentTripEstimate,
   roundedKm,
   visitAmount,
@@ -116,26 +115,33 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }
 function marketplaceQuote(job) {
   if (!job || !job.quote_id) return null;
   let parts = [];
+  let additionalCharges = [];
   try {
     parts = Array.isArray(job.quote_parts) ? job.quote_parts : JSON.parse(job.quote_parts || '[]');
+    additionalCharges = Array.isArray(job.quote_additional_charges)
+      ? job.quote_additional_charges
+      : JSON.parse(job.quote_additional_charges || '[]');
   } catch (_err) {
     throw new AppError('The partner estimate could not be read.', 500, 'INVALID_PARTNER_QUOTE');
   }
+  const serviceCharge = Number(job.quote_service_charge || 0);
+  const diagnosisCharge = Number(job.quote_diagnosis_charge || 0);
+  const partsTotal = Number(job.quote_parts_total || 0);
+  const prioritySurcharge = Number(job.quote_priority_surcharge || 0);
+  const additionalTotal = additionalCharges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const subtotalAmount = serviceCharge + diagnosisCharge + partsTotal + prioritySurcharge + additionalTotal;
   return {
     id: job.quote_id,
     revision: job.quote_revision,
-    serviceCharge: Number(job.quote_service_charge || 0),
-    partsTotal: Number(job.quote_parts_total || 0),
-    prioritySurcharge: Number(job.quote_priority_surcharge || 0),
-    subtotalAmount: Number(job.quote_service_charge || 0)
-      + Number(job.quote_parts_total || 0)
-      + Number(job.quote_priority_surcharge || 0),
+    serviceCharge,
+    diagnosisCharge,
+    partsTotal,
+    additionalCharges,
+    prioritySurcharge,
+    subtotalAmount,
     gstRate: Number(job.quote_gst_rate || 0),
     gstAmount: Number(job.quote_gst_amount || 0),
-    totalAmount: Number(job.quote_service_charge || 0)
-      + Number(job.quote_parts_total || 0)
-      + Number(job.quote_priority_surcharge || 0)
-      + Number(job.quote_gst_amount || 0),
+    totalAmount: subtotalAmount + Number(job.quote_gst_amount || 0),
     parts,
     status: job.quote_status,
     decisionNote: job.quote_decision_note || '',
@@ -371,60 +377,6 @@ async function getSignoffOtp(user, id) {
   return { signoffOtp };
 }
 
-function cancellationEstimate(job, requestStatus) {
-  const approvedQuote = job && job.quote_status === 'approved';
-  const baseAmount = approvedQuote
-    ? Number(job.quote_total_amount || 0) + Number(job.quote_gst_amount || 0)
-    : Number(job && job.service_charge || 0) + Number(job && job.priority_surcharge || 0);
-  const stageLabels = {
-    searching: 'Searching for a specialist',
-    assigned: 'Specialist assigned',
-    scheduled: 'Service scheduled',
-    in_progress: 'Work in progress',
-  };
-  const baseDescription = approvedQuote
-    ? 'approved quote total, including parts and GST'
-    : 'fixed service charge plus priority extra charge';
-  return {
-    amount: cancellationFeeAmount(baseAmount, requestStatus),
-    baseAmount,
-    baseDescription,
-    lifecycleStatus: requestStatus,
-    stageLabel: stageLabels[requestStatus] || requestStatus,
-    feePercent: cancellationFeePercent(requestStatus),
-    paymentStatus: 'not_collected_in_app',
-    currency: 'INR',
-  };
-}
-
-function assertCancellationFeeConfirmation(body, cancellation) {
-  if (!body || body.confirmCancellationFee !== true) {
-    throw new AppError(
-      'Review and confirm the current cancellation fee before cancelling.',
-      409,
-      'CANCELLATION_FEE_CONFIRMATION_REQUIRED',
-      cancellation,
-    );
-  }
-  const expectedFee = Number(body.expectedCancellationFee);
-  const expectedPercent = Number(body.expectedCancellationFeePercent);
-  const expectedBase = Number(body.expectedCancellationBaseAmount);
-  if (!Number.isFinite(expectedFee)
-    || !Number.isFinite(expectedPercent)
-    || !Number.isFinite(expectedBase)
-    || Math.abs(expectedFee - cancellation.amount) > 0.5
-    || Math.abs(expectedPercent - cancellation.feePercent) > 0.001
-    || Math.abs(expectedBase - cancellation.baseAmount) > 0.5
-    || body.expectedCancellationStatus !== cancellation.lifecycleStatus) {
-    throw new AppError(
-      'The cancellation fee changed. Review the updated amount before cancelling.',
-      409,
-      'CANCELLATION_FEE_CHANGED',
-      cancellation,
-    );
-  }
-}
-
 async function assertCanCancelServiceRequest(user, companyId, request) {
   if (support.actorKind(user, MANAGE) === 'manage') return;
   const customer = await customerModel.findByUserAndCompany(user.id, companyId);
@@ -438,14 +390,7 @@ async function getCancellationEstimate(user, id) {
   const request = await serviceModel.findRequest(id, companyId);
   if (!request) support.notFound('Service request');
   await assertCanCancelServiceRequest(user, companyId, request);
-  if (!['searching', 'assigned', 'scheduled', 'in_progress'].includes(request.status)) {
-    throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
-  }
-  const job = await serviceModel.findMarketplaceJob(request.request_number);
-  if (!job || ['completed', 'cancelled'].includes(job.job_status)) {
-    throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
-  }
-  return { cancellationEstimate: cancellationEstimate(job, request.status) };
+  return serviceCancellations.getCustomerCancellationEstimate(user, id);
 }
 
 async function createRequest(user, body, req) {
@@ -560,6 +505,9 @@ async function createRequest(user, body, req) {
 }
 
 async function transitionRequest(user, id, toStatus, req, body) {
+  if (toStatus === 'cancelled') {
+    return serviceCancellations.cancelUnassignedRequest(user, id, req);
+  }
   const companyId = support.companyIdOf(user);
   const actor = support.actorKind(user, MANAGE);
   const note = body && body.note;
@@ -567,33 +515,10 @@ async function transitionRequest(user, id, toStatus, req, body) {
     return await withTransaction(async (client) => {
       const unlocked = await serviceModel.findRequest(id, companyId, client);
       if (!unlocked) support.notFound('Service request');
-      if (toStatus === 'cancelled') {
-        await serviceModel.findMarketplaceJobForUpdate(unlocked.request_number, client);
-      }
       const current = await serviceModel.findRequest(id, companyId, client, true);
       if (!current) support.notFound('Service request');
       assertStatusChange('service_request', current.status, toStatus, actor);
       const marketplaceJob = await serviceModel.findMarketplaceJob(current.request_number, client);
-      let cancellation = null;
-      if (toStatus === 'cancelled'
-        && (!marketplaceJob || ['completed', 'cancelled'].includes(marketplaceJob.job_status))) {
-        throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
-      }
-      if (toStatus === 'cancelled'
-        && marketplaceJob
-        && marketplaceJob.job_stage === 'customer_declined'
-        && marketplaceJob.trip_fee_status !== 'paid') {
-        throw new AppError(
-          'Pay the declined-service visit fee to close this request.',
-          409,
-          'SERVICE_TRAVEL_FEE_REQUIRED',
-        );
-      }
-      if (toStatus === 'cancelled' && marketplaceJob) {
-        await assertCanCancelServiceRequest(user, companyId, current);
-        cancellation = cancellationEstimate(marketplaceJob, current.status);
-        assertCancellationFeeConfirmation(body, cancellation);
-      }
       if (marketplaceJob && ['assigned', 'in_progress', 'completed'].includes(toStatus)) {
         throw new AppError(
           'Assignment, work progress, and completion are controlled by the partner workflow.',
@@ -612,13 +537,6 @@ async function transitionRequest(user, id, toStatus, req, body) {
         setEngineer: toStatus === 'assigned',
         assignedEngineerName: body && body.assignedEngineerName,
       }, client);
-      if (toStatus === 'cancelled') {
-        await serviceModel.cancelMarketplaceJob(
-          current.request_number,
-          client,
-          cancellation ? cancellation.amount : 0,
-        );
-      }
       await support.recordStatus(client, {
         companyId,
         entityType: 'service_request',
@@ -640,7 +558,6 @@ async function transitionRequest(user, id, toStatus, req, body) {
       );
       return {
         serviceRequest: await presentRequest(companyId, row, client, true),
-        ...(cancellation ? { cancellationEstimate: cancellation } : {}),
       };
     });
   } catch (err) {
@@ -649,7 +566,35 @@ async function transitionRequest(user, id, toStatus, req, body) {
 }
 
 function cancelRequest(user, id, body, req) {
-  return transitionRequest(user, id, 'cancelled', req, body);
+  return serviceCancellations.cancelUnassignedRequest(user, id, req);
+}
+
+function getCancellationCase(user, id) {
+  return serviceCancellations.getCustomerCancellationCase(user, id);
+}
+
+function createCancellationCase(user, id, body, req) {
+  return serviceCancellations.createCustomerCancellationCase(user, id, body, req);
+}
+
+function estimateCancellationCase(user, id, caseId, body) {
+  return serviceCancellations.estimateCancellationCase(user, id, caseId, body);
+}
+
+function decideCancellationCase(user, id, caseId, body, req) {
+  return serviceCancellations.decideCancellationCase(user, id, caseId, body, req);
+}
+
+function completeDemoCancellationPayment(user, id, caseId, body, req) {
+  return serviceCancellations.completeDemoCancellationPayment(user, id, caseId, body, req);
+}
+
+function disputeCancellation(user, id, caseId, body, req) {
+  return serviceCancellations.disputeCancellation(user, id, caseId, body, req);
+}
+
+function submitCancellationFeedback(user, id, caseId, body) {
+  return serviceCancellations.submitCustomerFeedback(user, id, caseId, body);
 }
 
 async function completeTravelFeePayment(user, id, req) {
@@ -927,15 +872,20 @@ function submitServiceRating(user, id, body, req) {
 
 module.exports = {
   marketplaceJobRecord,
-  cancellationEstimate,
-  assertCancellationFeeConfirmation,
   listCategories,
   categoryServices,
   listRequests,
   getRequest,
   getSignoffOtp,
   getCancellationEstimate,
+  getCancellationCase,
   createRequest,
+  createCancellationCase,
+  estimateCancellationCase,
+  decideCancellationCase,
+  completeDemoCancellationPayment,
+  disputeCancellation,
+  submitCancellationFeedback,
   cancelRequest,
   completeTravelFeePayment,
   changeStatus,

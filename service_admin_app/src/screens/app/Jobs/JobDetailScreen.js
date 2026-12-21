@@ -229,11 +229,21 @@ export function JobDetailScreen() {
                 Partner estimate · Revision {job.quote.revision}
               </Text>
               <Row label="Service charge" value={formatMoney(job.quote.serviceCharge)} />
+              {Number(job.quote.diagnosisCharge || 0) > 0 ? (
+                <Row label="Diagnosis charge" value={formatMoney(job.quote.diagnosisCharge)} />
+              ) : null}
               {(job.quote.parts || []).map((part, index) => (
                 <Row
                   key={`${part.name}-${index}`}
                   label={`${part.name} × ${part.quantity}`}
                   value={formatMoney(part.lineTotal)}
+                />
+              ))}
+              {(job.quote.additionalCharges || []).map((charge, index) => (
+                <Row
+                  key={`${charge.description}-${index}`}
+                  label={charge.description}
+                  value={formatMoney(charge.amount)}
                 />
               ))}
               <Row label="Parts subtotal" value={formatMoney(job.quote.partsTotal)} />

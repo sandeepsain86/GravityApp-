@@ -33,6 +33,11 @@ const JobService = {
 
   // ---- five step field workflow ----------------------------------------
   workflowSteps: (...args) => WorkflowService.steps(...args),
+  checkArrival: (...args) => WorkflowService.arrivalEligibility(...args),
+  requestCancellation: (...args) => WorkflowService.requestCancellation(...args),
+  requestExpertAssistance: (...args) => WorkflowService.requestExpertAssistance(...args),
+  cancellationCase: (...args) => WorkflowService.cancellationCase(...args),
+  submitCancellationFeedback: (...args) => WorkflowService.submitCancellationFeedback(...args),
   checkIn: (...args) => WorkflowService.checkIn(...args),
   recordLiveLocation: (...args) => WorkflowService.recordLiveLocation(...args),
   recordTripLocation: (...args) => WorkflowService.recordTripLocation(...args),

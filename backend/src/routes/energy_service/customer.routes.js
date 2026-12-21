@@ -78,6 +78,13 @@ router.post('/service-requests', requireAccess('customer.services.write'), valid
 router.get('/service-requests/pending-rating', requireAccess('customer.services.write'), asyncHandler(customer.getPendingServiceRating));
 router.get('/service-requests/:id', requireAccess('customer.services.read'), validate(schemas.idParam), asyncHandler(customer.getServiceRequest));
 router.get('/service-requests/:id/cancellation-estimate', requireAccess('customer.services.read'), validate(schemas.idParam), asyncHandler(customer.getServiceCancellationEstimate));
+router.get('/service-requests/:id/cancellation', requireAccess('customer.services.read'), validate(schemas.idParam), asyncHandler(customer.getServiceCancellationCase));
+router.post('/service-requests/:id/cancellation', requireAccess('customer.services.write'), validate(schemas.serviceCancellationCaseParam), asyncHandler(customer.createServiceCancellationCase));
+router.post('/service-requests/:id/cancellation/:caseId/estimate', requireAccess('customer.services.write'), validate(schemas.serviceCancellationEstimateSchema), asyncHandler(customer.estimateServiceCancellationCase));
+router.post('/service-requests/:id/cancellation/:caseId/decision', requireAccess('customer.services.write'), validate(schemas.serviceCancellationDecisionSchema), asyncHandler(customer.decideServiceCancellationCase));
+router.post('/service-requests/:id/cancellation/:caseId/demo-payment', requireAccess('customer.services.write'), validate(schemas.serviceCancellationPaymentSchema), asyncHandler(customer.completeDemoServiceCancellationPayment));
+router.post('/service-requests/:id/cancellation/:caseId/dispute', requireAccess('customer.services.write'), validate(schemas.serviceCancellationDecisionSchema), asyncHandler(customer.disputeServiceCancellation));
+router.post('/service-requests/:id/cancellation/:caseId/feedback', requireAccess('customer.services.write'), validate(schemas.serviceCancellationFeedbackSchema), asyncHandler(customer.submitServiceCancellationFeedback));
 router.get('/service-requests/:id/rating', requireAccess('customer.services.read'), validate(schemas.idParam), asyncHandler(customer.getServiceRating));
 router.post('/service-requests/:id/rating', requireAccess('customer.services.write'), validate(schemas.serviceRatingSchema), asyncHandler(customer.submitServiceRating));
 router.get('/service-requests/:id/live-location', requireAccess('customer.services.read'), validate(schemas.idParam), asyncHandler(customer.getServiceLiveLocation));

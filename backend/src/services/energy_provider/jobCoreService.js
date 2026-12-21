@@ -24,6 +24,7 @@ const RegistrationModel = require('../../models/energy_provider/RegistrationMode
 const { FIELD_WORKFLOW_STEPS, ISSUE_TAGS } = require('../../utils/energy_provider/constants');
 const { isWithinServiceArea } = require('./serviceOfferDispatch');
 const { isDemoModeEnabled } = require('../../utils/demo-mode');
+const serviceCancellations = require('../energy_service/customer/service-cancellation.service');
 
 const JobService = {
   /** Open requests filtered by role and approved expertise, if configured. */
@@ -311,6 +312,11 @@ const JobService = {
       note: entry.note,
       createdAt: entry.created_at,
     }));
+    if (isAssigned && job.job_type === 'service') {
+      const cancellationState = await serviceCancellations.getProviderCancellationCase(user, job.id);
+      api.cancellationCase = cancellationState.cancellationCase;
+      api.expertAssistance = cancellationState.expertAssistance;
+    }
     api.customerPhoneMasked = openServiceRequest ? null : maskPhone(job.customer_phone);
     api.issueTagOptions = ISSUE_TAGS;
 

@@ -7,6 +7,7 @@ export interface JobCoordinates {
   accuracyM?: number;
   headingDegrees?: number;
   speedMps?: number;
+  capturedAt?: number;
 }
 
 export type LocationCapture =
@@ -54,13 +55,15 @@ function isValidCoordinates(location: JobCoordinates): boolean {
 function getCurrentPosition(enableHighAccuracy: boolean, maximumAge: number): Promise<LocationCapture> {
   return new Promise((resolve) => {
     Geolocation.getCurrentPosition(
-      ({ coords }) => {
+      (position) => {
+        const { coords } = position;
         const location = {
           latitude: coords.latitude,
           longitude: coords.longitude,
           accuracyM: coords.accuracy,
           headingDegrees: coords.heading,
           speedMps: coords.speed,
+          capturedAt: Number.isFinite(position.timestamp) ? position.timestamp : Date.now(),
         };
         resolve(isValidCoordinates(location)
           ? { status: 'granted', location }
@@ -75,14 +78,15 @@ function getCurrentPosition(enableHighAccuracy: boolean, maximumAge: number): Pr
   });
 }
 
-export async function captureJobLocation(): Promise<LocationCapture> {
+export async function captureJobLocation(options: { requireFresh?: boolean } = {}): Promise<LocationCapture> {
   const permission = await requestForegroundPermission();
   if (!permission) return { status: 'denied', location: null };
 
-  const location = await getCurrentPosition(permission === 'fine', 120000);
+  const maximumAge = options.requireFresh ? 0 : 120000;
+  const location = await getCurrentPosition(permission === 'fine', maximumAge);
   if (location.status !== 'unavailable' || permission !== 'fine') return location;
 
-  return getCurrentPosition(false, 300000);
+  return getCurrentPosition(false, maximumAge);
 }
 
 export async function watchActiveJobLocation(
@@ -95,13 +99,15 @@ export async function watchActiveJobLocation(
   }
 
   const watchId = Geolocation.watchPosition(
-    ({ coords }) => {
+    (position) => {
+      const { coords } = position;
       const location = {
         latitude: coords.latitude,
         longitude: coords.longitude,
         accuracyM: coords.accuracy,
         headingDegrees: coords.heading,
         speedMps: coords.speed,
+        capturedAt: Number.isFinite(position.timestamp) ? position.timestamp : Date.now(),
       };
       if (isValidCoordinates(location)) onLocation(location);
     },
@@ -132,13 +138,15 @@ export async function watchPartnerAvailabilityLocation(
 
   let latestLocation: JobCoordinates | null = null;
   const watchId = Geolocation.watchPosition(
-    ({ coords }) => {
+    (position) => {
+      const { coords } = position;
       const location = {
         latitude: coords.latitude,
         longitude: coords.longitude,
         accuracyM: coords.accuracy,
         headingDegrees: coords.heading,
         speedMps: coords.speed,
+        capturedAt: Number.isFinite(position.timestamp) ? position.timestamp : Date.now(),
       };
       if (!isValidCoordinates(location)) return;
       latestLocation = location;

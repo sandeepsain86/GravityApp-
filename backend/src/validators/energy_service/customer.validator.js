@@ -469,6 +469,41 @@ const serviceQuoteDecisionSchema = requestSchema(z.object({
   note,
 }).strict(), uuidParam('id'));
 
+const serviceCancellationCaseParam = requestSchema(z.object({
+  reason: z.string().trim().min(3).max(500).optional(),
+}).strict(), z.object({
+  id: z.string().uuid(),
+  caseId: z.coerce.number().int().positive(),
+}));
+const serviceCancellationEstimateSchema = requestSchema(z.object({
+  workCompletionPercent: z.number().int().min(0).max(100).optional(),
+}).strict(), z.object({
+  id: z.string().uuid(),
+  caseId: z.coerce.number().int().positive(),
+}));
+const serviceCancellationDecisionSchema = requestSchema(z.object({
+  action: z.enum(['continue', 'proceed', 'accept', 'dispute']),
+  workCompletionPercent: z.number().int().min(0).max(100).optional(),
+  reason: z.string().trim().min(3).max(2000).optional(),
+}).strict(), z.object({
+  id: z.string().uuid(),
+  caseId: z.coerce.number().int().positive(),
+}));
+const serviceCancellationPaymentSchema = requestSchema(z.object({
+  idempotencyKey: z.string().trim().min(8).max(100).regex(/^[A-Za-z0-9._:-]+$/),
+  simulatedResult: z.enum(['success', 'failure']),
+}).strict(), z.object({
+  id: z.string().uuid(),
+  caseId: z.coerce.number().int().positive(),
+}));
+const serviceCancellationFeedbackSchema = requestSchema(z.object({
+  rating: z.number().int().min(1).max(5),
+  feedback: z.string().trim().max(1000).optional(),
+}).strict(), z.object({
+  id: z.string().uuid(),
+  caseId: z.coerce.number().int().positive(),
+}));
+
 const jobMessageSchema = requestSchema(z.object({
   body: z.string().trim().min(1).max(2000),
 }).strict(), uuidParam('id'));
@@ -532,6 +567,11 @@ module.exports = {
   serviceListQuery: requestSchema(z.object({}).strict(), z.object({}).passthrough(), serviceListQuery),
   serviceStatusSchema,
   serviceQuoteDecisionSchema,
+  serviceCancellationCaseParam,
+  serviceCancellationEstimateSchema,
+  serviceCancellationDecisionSchema,
+  serviceCancellationPaymentSchema,
+  serviceCancellationFeedbackSchema,
   jobMessageSchema,
   jobMessageBlockSchema,
   jobMessageReportSchema,

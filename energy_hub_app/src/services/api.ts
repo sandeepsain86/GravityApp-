@@ -337,15 +337,37 @@ export class ApiService {
 
   async checkIn(
     jobId: number | string,
-    location?: { latitude: number; longitude: number },
+    location?: { latitude: number; longitude: number; accuracyM?: number; capturedAt?: number },
   ) {
     const response = await this.client.post(`/jobs/${jobId}/workflow/check-in`, location ? { location } : {});
     return response.data;
   }
 
+  async checkArrival(
+    jobId: number | string,
+    location: { latitude: number; longitude: number; accuracyM?: number; capturedAt?: number },
+  ) {
+    const response = await this.client.post(`/jobs/${jobId}/workflow/arrival-check`, { location });
+    return response.data;
+  }
+
+  async requestJobCancellation(jobId: number | string, reason: string) {
+    const response = await this.client.post(`/jobs/${jobId}/cancellation`, { reason });
+    return response.data;
+  }
+
+  async requestExpertAssistance(jobId: number | string, reason: string, confirm: boolean) {
+    const response = await this.client.post(`/jobs/${jobId}/expert-assistance`, { reason, confirm });
+    return response.data;
+  }
+
+  async submitCancellationFeedback(jobId: number | string, data: { rating: number; feedback?: string }) {
+    const response = await this.client.post(`/jobs/${jobId}/cancellation/feedback`, data);
+    return response.data;
+  }
   async updateJobLocation(
     jobId: number | string,
-    location: { latitude: number; longitude: number },
+    location: { latitude: number; longitude: number; accuracyM?: number; capturedAt?: number },
   ) {
     const response = await this.client.post(`/jobs/${jobId}/workflow/location`, location);
     return response.data;
@@ -353,7 +375,7 @@ export class ApiService {
 
   async recordTripLocation(
     jobId: number | string,
-    location: { latitude: number; longitude: number; accuracyM?: number; speedMps?: number },
+    location: { latitude: number; longitude: number; accuracyM?: number; speedMps?: number; capturedAt?: number },
   ) {
     const response = await this.client.post(`/jobs/${jobId}/trip-location`, location);
     return response.data;
@@ -369,7 +391,12 @@ export class ApiService {
     return response.data;
   }
 
-  async submitEstimate(jobId: number | string, data: { serviceCharge: number; parts: any[] }) {
+  async submitEstimate(jobId: number | string, data: {
+    serviceCharge: number;
+    diagnosisCharge?: number;
+    additionalCharges?: Array<{ description: string; amount: number }>;
+    parts: any[];
+  }) {
     const response = await this.client.post(`/jobs/${jobId}/workflow/estimate`, data);
     return response.data;
   }

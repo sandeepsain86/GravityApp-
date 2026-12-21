@@ -196,6 +196,64 @@ async function getServiceCancellationEstimate(req, res) {
   sendSuccess(res, await services.getCancellationEstimate(req.user, req.params.id));
 }
 
+async function getServiceCancellationCase(req, res) {
+  sendSuccess(res, await services.getCancellationCase(req.user, req.params.id));
+}
+
+async function createServiceCancellationCase(req, res) {
+  sendSuccess(
+    res,
+    await services.createCancellationCase(req.user, req.params.id, req.body, req),
+    201,
+    'Cancellation request submitted.',
+  );
+}
+
+async function estimateServiceCancellationCase(req, res) {
+  sendSuccess(
+    res,
+    await services.estimateCancellationCase(req.user, req.params.id, req.params.caseId, req.body),
+  );
+}
+
+async function decideServiceCancellationCase(req, res) {
+  sendSuccess(
+    res,
+    await services.decideCancellationCase(req.user, req.params.id, req.params.caseId, req.body, req),
+  );
+}
+
+async function completeDemoServiceCancellationPayment(req, res) {
+  sendSuccess(
+    res,
+    await services.completeDemoCancellationPayment(
+      req.user,
+      req.params.id,
+      req.params.caseId,
+      req.body,
+      req,
+    ),
+    200,
+    'Cancellation demo payment processed.',
+  );
+}
+
+async function disputeServiceCancellation(req, res) {
+  sendSuccess(
+    res,
+    await services.disputeCancellation(req.user, req.params.id, req.params.caseId, req.body, req),
+    201,
+    'Cancellation dispute submitted.',
+  );
+}
+
+async function submitServiceCancellationFeedback(req, res) {
+  sendSuccess(
+    res,
+    await services.submitCancellationFeedback(req.user, req.params.id, req.params.caseId, req.body),
+  );
+}
+
 async function getPendingServiceRating(req, res) {
   sendSuccess(res, await services.getPendingServiceRating(req.user));
 }
@@ -393,6 +451,13 @@ module.exports = {
   listServiceRequests,
   getServiceRequest,
   getServiceCancellationEstimate,
+  getServiceCancellationCase,
+  createServiceCancellationCase,
+  estimateServiceCancellationCase,
+  decideServiceCancellationCase,
+  completeDemoServiceCancellationPayment,
+  disputeServiceCancellation,
+  submitServiceCancellationFeedback,
   getPendingServiceRating,
   getServiceRating,
   submitServiceRating,

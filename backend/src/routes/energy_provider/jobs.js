@@ -9,6 +9,11 @@ const {
   declineJob,
   listWorkflowSteps,
   checkIn,
+  checkArrival,
+  requestCancellation,
+  requestExpertAssistance,
+  getCancellationCase,
+  submitCancellationFeedback,
   recordLiveLocation,
   recordTripLocation,
   saveDiagnosis,
@@ -45,6 +50,11 @@ router.post('/:id/accept', acceptJob);
 router.post('/:id/decline', declineJob);
 // Five step field workflow
 router.post('/:id/workflow/check-in', checkIn);
+router.post('/:id/workflow/arrival-check', checkArrival);
+router.get('/:id/cancellation', getCancellationCase);
+router.post('/:id/cancellation', requestCancellation);
+router.post('/:id/cancellation/feedback', submitCancellationFeedback);
+router.post('/:id/expert-assistance', requestExpertAssistance);
 router.post('/:id/workflow/location', recordLiveLocation);
 router.post('/:id/trip-location', recordTripLocation);
 router.post('/:id/workflow/diagnosis', saveDiagnosis);

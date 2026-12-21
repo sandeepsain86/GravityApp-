@@ -1,5 +1,7 @@
-const VISIT_MINIMUM_INR = 200;
-const TRAVEL_RATE_INR_PER_KM = 12;
+const workflowPolicy = require('../../config/energy_provider/workflowPolicy');
+
+const VISIT_MINIMUM_INR = workflowPolicy.visitMinimumInr;
+const TRAVEL_RATE_INR_PER_KM = workflowPolicy.travelRateInrPerKm;
 
 function roundedKm(value) {
   const distance = Number(value);

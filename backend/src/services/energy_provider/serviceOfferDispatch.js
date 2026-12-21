@@ -167,7 +167,7 @@ async function advanceSequentialServiceOffers({
 
     const unavailableIds = new Set(
       responses
-        .filter((row) => ['offered', 'declined', 'expired', 'accepted'].includes(row.response))
+        .filter((row) => ['offered', 'declined', 'expired', 'accepted', 'cancelled'].includes(row.response))
         .map((row) => String(row.partner_id))
     );
     const partners = await userModel.findAvailableWithFreshLocation(

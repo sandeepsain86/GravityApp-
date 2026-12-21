@@ -174,6 +174,8 @@ async function findMarketplaceJob(referenceId, client) {
             j.trip_fee_status,
             q.id AS quote_id, q.revision AS quote_revision,
             q.service_charge AS quote_service_charge, q.parts_total AS quote_parts_total,
+            q.diagnosis_charge AS quote_diagnosis_charge,
+            q.additional_charges AS quote_additional_charges,
             q.priority_surcharge AS quote_priority_surcharge,
             q.total_amount AS quote_total_amount, q.gst_rate AS quote_gst_rate,
             q.gst_amount AS quote_gst_amount, q.parts AS quote_parts,

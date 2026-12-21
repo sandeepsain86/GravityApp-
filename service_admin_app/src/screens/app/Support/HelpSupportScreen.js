@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Banner } from '../../../components/Banner';
 import { Glyph } from '../../../components/Glyph';
@@ -16,7 +16,8 @@ import { Screen } from '../../../components/Screen';
 import { TextField } from '../../../components/TextField';
 import { Modal } from '../../../components/ui/Modal';
 import { SearchBar } from '../../../components/ui/SearchBar';
-import { supportApi } from '../../../api/resources';
+import { customerApi, supportApi } from '../../../api/resources';
+import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
 import {
   faqItemsFrom,
   filterFaqs,
@@ -30,6 +31,7 @@ import { dialPhone, supportPhoneFromEnv } from '../../../constants/supportContac
 import { normalizePhone } from '../../../utils/phone';
 
 const CALL_NUMBER = supportPhoneFromEnv();
+const SERVICE_SUPPORT_STATUSES = ['assigned', 'scheduled', 'in_progress', 'cancelled'];
 
 function nextId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -37,6 +39,7 @@ function nextId(prefix) {
 
 export function HelpSupportScreen() {
   const navigation = useNavigation();
+  const route = useRoute();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, type, radius, space } = useTheme();
@@ -57,10 +60,202 @@ export function HelpSupportScreen() {
   const [callbackPhone, setCallbackPhone] = useState(user?.phone || '');
   const [callbackNote, setCallbackNote] = useState('');
   const [sending, setSending] = useState(false);
+  const [activeServices, setActiveServices] = useState([]);
+  const [selectedService, setSelectedService] = useState(null);
+  const [cancellationCase, setCancellationCase] = useState(null);
+  const [cancellationEstimate, setCancellationEstimate] = useState(null);
+  const [completionPercent, setCompletionPercent] = useState(50);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [settlementRating, setSettlementRating] = useState(0);
+  const [settlementFeedback, setSettlementFeedback] = useState('');
+  const [serviceBusy, setServiceBusy] = useState(false);
+  const [serviceError, setServiceError] = useState('');
+  const [serviceNotice, setServiceNotice] = useState('');
+  const activeRequestId = route.params?.activeRequestId;
 
   const faqCatalog = useCatalog('faq');
   const faqItems = useMemo(() => faqItemsFrom(faqCatalog.groups.faq), [faqCatalog.groups]);
   const faqs = filterFaqs(faqItems, { query: faqQuery, category: 'all' });
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    customerApi.serviceRequests({ page: 1 }).then((result) => {
+      if (active) {
+        setActiveServices((result?.items || []).filter((item) => SERVICE_SUPPORT_STATUSES.includes(item.status)));
+      }
+    }).catch((err) => {
+      if (active) setServiceError(getErrorMessage(err));
+    });
+    return () => { active = false; };
+  }, []));
+
+  const selectActiveService = useCallback(async (service) => {
+    setSelectedService(service);
+    setCancellationCase(null);
+    setCancellationEstimate(null);
+    setServiceError('');
+    setServiceNotice('');
+    setServiceBusy(true);
+    try {
+      const result = await customerApi.serviceCancellationCase(service.id);
+      setCancellationCase(result?.cancellationCase || null);
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeRequestId || !activeServices.length) return;
+    const requestedService = activeServices.find((item) => String(item.id) === String(activeRequestId));
+    if (requestedService && String(selectedService?.id) !== String(requestedService.id)) {
+      selectActiveService(requestedService);
+    }
+  }, [activeRequestId, activeServices, selectedService?.id, selectActiveService]);
+
+  useEffect(() => {
+    if (!selectedService || !cancellationCase
+      || !['awaiting_customer', 'awaiting_payment', 'disputed'].includes(cancellationCase.status)) return undefined;
+    const timer = setInterval(() => {
+      customerApi.serviceCancellationCase(selectedService.id)
+        .then((result) => setCancellationCase(result?.cancellationCase || null))
+        .catch((err) => setServiceError(getErrorMessage(err)));
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [cancellationCase?.status, selectedService?.id]);
+
+  async function startCancellationCase() {
+    if (!selectedService) return;
+    setServiceBusy(true);
+    setServiceError('');
+    setServiceNotice('');
+    try {
+      const result = await customerApi.createServiceCancellationCase(selectedService.id, {
+        reason: 'Customer requested cancellation through Help & Support.',
+      });
+      setCancellationCase(result?.cancellationCase || null);
+      setCancellationEstimate(null);
+      setServiceNotice('Cancellation options are ready. No charge or cancellation has occurred.');
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }
+
+  async function estimateCancellation(percent = completionPercent) {
+    if (!selectedService || !cancellationCase) return;
+    setCompletionPercent(percent);
+    setServiceBusy(true);
+    setServiceError('');
+    try {
+      const result = await customerApi.estimateServiceCancellationCase(
+        selectedService.id,
+        cancellationCase.id,
+        { workCompletionPercent: percent },
+      );
+      setCancellationEstimate(result?.settlement || null);
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }
+
+  async function decideCancellation(action) {
+    if (!selectedService || !cancellationCase) return;
+    setServiceBusy(true);
+    setServiceError('');
+    setServiceNotice('');
+    try {
+      const result = await customerApi.decideServiceCancellationCase(
+        selectedService.id,
+        cancellationCase.id,
+        {
+          action,
+          ...(cancellationCase.requiresCompletionPercent ? { workCompletionPercent: completionPercent } : {}),
+        },
+      );
+      setCancellationCase(result?.cancellationCase || null);
+      setCancellationEstimate(null);
+      if (action === 'continue') setServiceNotice('Service continued. The partner may resume the approved workflow.');
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }
+
+  async function payCancellationSettlement(simulatedResult = 'success') {
+    if (!selectedService || !cancellationCase) return;
+    setServiceBusy(true);
+    setServiceError('');
+    setServiceNotice('');
+    try {
+      const result = await customerApi.completeDemoServiceCancellationPayment(
+        selectedService.id,
+        cancellationCase.id,
+        {
+          idempotencyKey: `cancel-${cancellationCase.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          simulatedResult,
+        },
+      );
+      setCancellationCase(result?.cancellationCase || null);
+      setServiceNotice(result?.payment?.status === 'successful'
+        ? `Demo payment recorded (${result.payment.transactionReference}). No real money was charged.`
+        : 'Demo payment failed. You can safely retry; no cancellation or charge was completed.');
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }
+
+  async function disputeCancellation() {
+    if (!selectedService || !cancellationCase || disputeReason.trim().length < 3) {
+      setServiceError('Explain the settlement concern in at least 3 characters.');
+      return;
+    }
+    setServiceBusy(true);
+    setServiceError('');
+    setServiceNotice('');
+    try {
+      const result = await customerApi.disputeServiceCancellation(
+        selectedService.id,
+        cancellationCase.id,
+        { reason: disputeReason.trim() },
+      );
+      setCancellationCase(result?.cancellationCase || null);
+      setServiceNotice('Dispute submitted for review. No automatic charge or cancellation was made.');
+      setDisputeReason('');
+      setDisputeOpen(false);
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }
+
+  async function submitCancellationFeedback() {
+    if (!selectedService || !cancellationCase || !settlementRating) return;
+    setServiceBusy(true);
+    setServiceError('');
+    try {
+      const result = await customerApi.submitServiceCancellationFeedback(
+        selectedService.id,
+        cancellationCase.id,
+        { rating: settlementRating, feedback: settlementFeedback.trim() },
+      );
+      setCancellationCase(result?.cancellationCase || null);
+      setServiceNotice('Thanks. Your settlement feedback was saved.');
+    } catch (err) {
+      setServiceError(getErrorMessage(err));
+    } finally {
+      setServiceBusy(false);
+    }
+  }
 
   const scrollToEnd = useCallback(() => {
     requestAnimationFrame(() => {
@@ -224,6 +419,283 @@ export function HelpSupportScreen() {
     setMessageModal(true);
   }
 
+  const activeServicePanel = activeServices.length > 0 ? (
+    <View style={[styles.activeServicePanel, { backgroundColor: colors.cardSoft, borderColor: colors.border }]}>
+      <Text style={[type.heading, { color: colors.text }]}>Service support & recent cancellations</Text>
+      <Text style={[type.small, { color: colors.textSecondary }]}>
+        For an assigned service, review cancellation options or resolve a pending settlement here. No payment is taken without your confirmation.
+      </Text>
+      {serviceError ? <Text style={[type.small, { color: colors.danger }]}>{serviceError}</Text> : null}
+      {serviceNotice ? <Text style={[type.small, { color: colors.success }]}>{serviceNotice}</Text> : null}
+      {selectedService ? (
+        <View style={styles.activeServiceDetails}>
+          <Pressable onPress={() => { setSelectedService(null); setCancellationCase(null); setCancellationEstimate(null); }}>
+            <Text style={[type.small, { color: colors.primary }]}>‹ All active services</Text>
+          </Pressable>
+          <Text style={[type.label, { color: colors.text }]}>
+            {selectedService.requestTitle || selectedService.categoryName || selectedService.requestNumber}
+          </Text>
+          <Text style={[type.small, { color: colors.textSecondary }]}>
+            {selectedService.requestNumber} · {selectedService.statusLabel || selectedService.status}
+          </Text>
+          {serviceBusy ? <ActivityIndicator color={colors.primary} /> : null}
+          {!cancellationCase && selectedService.status !== 'cancelled' ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={serviceBusy}
+              onPress={startCancellationCase}
+              style={[styles.serviceAction, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[type.label, { color: colors.textOnPrimary }]}>Review cancellation settlement</Text>
+            </Pressable>
+          ) : !cancellationCase ? (
+            <Text style={[type.small, { color: colors.textSecondary }]}>No cancellation settlement is available for this request.</Text>
+          ) : (
+            <>
+              <Text style={[type.label, { color: colors.text }]}>
+                {cancellationCase.status.replace(/_/g, ' ')}
+              </Text>
+              {cancellationCase.responseDeadlineAt && cancellationCase.status === 'awaiting_customer' ? (
+                <Text style={[type.small, { color: colors.textSecondary }]}>
+                  Please respond by {new Date(cancellationCase.responseDeadlineAt).toLocaleString()}.
+                </Text>
+              ) : null}
+              {cancellationCase.status === 'awaiting_customer'
+                && cancellationCase.requiresCompletionPercent ? (
+                <>
+                  <Text style={[type.small, { color: colors.textSecondary }]}>
+                    Select the percentage of accepted-quote work completed. The estimate updates before you decide.
+                  </Text>
+                  <View style={styles.completionPercentRow}>
+                    {(cancellationCase.initiatedBy === 'provider'
+                      ? [0, 25, 50, 75, 100]
+                      : [35, 50, 65, 80, 95]).map((percent) => (
+                      <Pressable
+                        key={percent}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: completionPercent === percent }}
+                        onPress={() => estimateCancellation(percent)}
+                        style={[
+                          styles.percentChoice,
+                          { borderColor: completionPercent === percent ? colors.primary : colors.borderStrong },
+                          completionPercent === percent && { backgroundColor: colors.primaryLight },
+                        ]}
+                      >
+                        <Text style={[type.small, { color: colors.text }]}>{percent}%</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              {(() => {
+                const breakdown = cancellationEstimate || cancellationCase.settlement;
+                const components = breakdown?.components;
+                if (!components) return null;
+                const labels = [
+                  ['work', 'Completed work'],
+                  ['diagnosis', 'Diagnosis'],
+                  ['approvedAdditional', 'Approved additional charges'],
+                  ['travel', 'Verified travel'],
+                  ['serviceGst', 'Service GST'],
+                  ['travelGst', 'Travel GST'],
+                ];
+                return (
+                  <View style={styles.settlementBreakdown}>
+                    {labels.map(([key, label]) => components[key] > 0 ? (
+                      <View key={key} style={styles.settlementRow}>
+                        <Text style={[type.small, { color: colors.textSecondary }]}>{label}</Text>
+                        <Text style={[type.small, { color: colors.text }]}>₹{Number(components[key]).toLocaleString('en-IN')}</Text>
+                      </View>
+                    ) : null)}
+                    <View style={[styles.settlementRow, styles.settlementTotal]}>
+                      <Text style={[type.label, { color: colors.text }]}>Total settlement</Text>
+                      <Text style={[type.label, { color: colors.text }]}>₹{Number(components.total || 0).toLocaleString('en-IN')}</Text>
+                    </View>
+                    {breakdown.travelVerified === false ? (
+                      <Text style={[type.small, { color: colors.textSecondary }]}>Unverified travel is excluded from this amount.</Text>
+                    ) : null}
+                    <Text style={[type.small, { color: colors.textSecondary }]}>Demo flow only. No money is collected until you choose to proceed and confirm payment.</Text>
+                  </View>
+                );
+              })()}
+              {cancellationCase.status === 'awaiting_customer' ? (
+                <>
+                  {cancellationCase.initiatedBy === 'customer' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={serviceBusy}
+                      onPress={() => decideCancellation('continue')}
+                      style={[styles.serviceAction, { borderColor: colors.borderStrong, borderWidth: 1 }]}
+                    >
+                      <Text style={[type.label, { color: colors.text }]}>Continue service</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={serviceBusy || (cancellationCase.requiresCompletionPercent && !cancellationEstimate)}
+                    onPress={() => decideCancellation(cancellationCase.initiatedBy === 'provider' ? 'accept' : 'proceed')}
+                    style={[styles.serviceAction, { backgroundColor: colors.primary }]}
+                  >
+                    <Text style={[type.label, { color: colors.textOnPrimary }]}>
+                      {cancellationCase.initiatedBy === 'provider' ? 'Accept cancellation settlement' : 'Proceed with cancellation'}
+                    </Text>
+                  </Pressable>
+                  <TextInput
+                    value={disputeReason}
+                    onChangeText={setDisputeReason}
+                    placeholder="Explain what is wrong with the settlement"
+                    placeholderTextColor={colors.placeholder}
+                    multiline
+                    maxLength={2000}
+                    style={[styles.disputeInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={serviceBusy || disputeReason.trim().length < 3}
+                    onPress={disputeCancellation}
+                    style={[styles.serviceAction, { borderColor: colors.danger, borderWidth: 1 }]}
+                  >
+                    <Text style={[type.label, { color: colors.danger }]}>Dispute settlement</Text>
+                  </Pressable>
+                </>
+              ) : cancellationCase.status === 'awaiting_payment' ? (
+                <>
+                  <Text style={[type.small, { color: colors.textSecondary }]}>
+                    {cancellationCase.paymentStatus === 'failed'
+                      ? 'The last demo payment attempt failed; retry when ready.'
+                      : 'Payment is due only after your acceptance. The provider will receive settlement after successful payment.'}
+                  </Text>
+                  {DEMO_MODE_ENABLED ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={serviceBusy}
+                      onPress={() => payCancellationSettlement('success')}
+                      style={[styles.serviceAction, { backgroundColor: colors.primary }]}
+                    >
+                      <Text style={[type.label, { color: colors.textOnPrimary }]}>
+                        {serviceBusy ? 'Processing…' : `Simulate payment · ₹${Number(cancellationCase.settlement?.components?.total || 0).toLocaleString('en-IN')}`}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={[type.small, { color: colors.error }]}>Demo payments are disabled in this build. Contact support to complete settlement.</Text>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={serviceBusy}
+                    onPress={() => { setDisputeReason(''); setDisputeOpen(true); }}
+                    style={[styles.serviceAction, { borderColor: colors.danger, borderWidth: 1 }]}
+                  >
+                    <Text style={[type.label, { color: colors.danger }]}>I dispute this amount</Text>
+                  </Pressable>
+                  {disputeOpen ? (
+                    <>
+                      <TextInput
+                        value={disputeReason}
+                        onChangeText={setDisputeReason}
+                        placeholder="Explain your concern"
+                        placeholderTextColor={colors.placeholder}
+                        multiline
+                        maxLength={2000}
+                        style={[styles.disputeInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                      />
+                      <Pressable accessibilityRole="button" disabled={serviceBusy || disputeReason.trim().length < 3} onPress={disputeCancellation} style={styles.serviceAction}>
+                        <Text style={[type.label, { color: colors.danger }]}>Submit dispute</Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                </>
+              ) : cancellationCase.status === 'disputed' ? (
+                <Text style={[type.small, { color: colors.textSecondary }]}>This settlement is under review. No automatic charge or cancellation was made.</Text>
+              ) : cancellationCase.status === 'settled' ? (
+                <>
+                  <Text style={[type.small, { color: colors.success }]}>Settlement paid and service cancelled. This was a demo payment; no real money was transferred.</Text>
+                  {!disputeOpen ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={serviceBusy}
+                      onPress={() => { setDisputeReason(''); setDisputeOpen(true); }}
+                      style={[styles.serviceAction, { borderColor: colors.danger, borderWidth: 1 }]}
+                    >
+                      <Text style={[type.label, { color: colors.danger }]}>Dispute settlement</Text>
+                    </Pressable>
+                  ) : (
+                    <>
+                      <TextInput
+                        value={disputeReason}
+                        onChangeText={setDisputeReason}
+                        placeholder="Explain your concern"
+                        placeholderTextColor={colors.placeholder}
+                        multiline
+                        maxLength={2000}
+                        style={[styles.disputeInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                      />
+                      <Pressable accessibilityRole="button" disabled={serviceBusy || disputeReason.trim().length < 3} onPress={disputeCancellation} style={styles.serviceAction}>
+                        <Text style={[type.label, { color: colors.danger }]}>Submit dispute</Text>
+                      </Pressable>
+                    </>
+                  )}
+                  {cancellationCase.customerSatisfactionRating == null ? (
+                    <>
+                      <Text style={[type.small, { color: colors.textSecondary }]}>How satisfied are you with the settlement?</Text>
+                      <View style={styles.completionPercentRow}>
+                        {[1, 2, 3, 4, 5].map((rating) => (
+                          <Pressable key={rating} accessibilityRole="button" onPress={() => setSettlementRating(rating)} style={[styles.percentChoice, { borderColor: settlementRating === rating ? colors.primary : colors.borderStrong }]}>
+                            <Text style={[type.label, { color: colors.text }]}>{rating}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      <TextInput
+                        value={settlementFeedback}
+                        onChangeText={setSettlementFeedback}
+                        placeholder="Optional feedback"
+                        placeholderTextColor={colors.placeholder}
+                        multiline
+                        maxLength={1000}
+                        style={[styles.disputeInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                      />
+                      <Pressable accessibilityRole="button" disabled={serviceBusy || !settlementRating} onPress={submitCancellationFeedback} style={[styles.serviceAction, { backgroundColor: colors.primary }]}>
+                        <Text style={[type.label, { color: colors.textOnPrimary }]}>Submit feedback</Text>
+                      </Pressable>
+                    </>
+                  ) : <Text style={[type.small, { color: colors.textSecondary }]}>Your settlement feedback has been recorded.</Text>}
+                </>
+              ) : cancellationCase.status === 'continued' ? (
+                <>
+                  <Text style={[type.small, { color: colors.success }]}>You chose to continue the service.</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={serviceBusy}
+                    onPress={startCancellationCase}
+                    style={[styles.serviceAction, { borderColor: colors.borderStrong, borderWidth: 1 }]}
+                  >
+                    <Text style={[type.label, { color: colors.text }]}>Request cancellation again</Text>
+                  </Pressable>
+                </>
+              ) : cancellationCase.status === 'expired' ? (
+                <Text style={[type.small, { color: colors.textSecondary }]}>This request timed out and was sent for manual review. No automatic charge or cancellation was made.</Text>
+              ) : null}
+            </>
+          )}
+        </View>
+      ) : (
+        activeServices.map((service) => (
+          <Pressable
+            key={service.id}
+            accessibilityRole="button"
+            onPress={() => selectActiveService(service)}
+            style={[styles.activeServiceItem, { borderColor: colors.border }]}
+          >
+            <View style={styles.activeServiceItemCopy}>
+              <Text style={[type.label, { color: colors.text }]}>{service.requestTitle || service.categoryName || service.requestNumber}</Text>
+              <Text style={[type.small, { color: colors.textSecondary }]}>{service.requestNumber} · {service.statusLabel || service.status}</Text>
+            </View>
+            <Glyph name="chevron" color={colors.textTertiary} size={14} />
+          </Pressable>
+        ))
+      )}
+    </View>
+  ) : null;
+
   const header = (
     <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.border, paddingTop: space.sm }]}>
       <View style={styles.headerRow}>
@@ -323,6 +795,7 @@ export function HelpSupportScreen() {
       >
         <Banner message={error} tone="error" />
         <Banner message={success} tone="success" />
+        {hasChatted && selectedService ? activeServicePanel : null}
 
         {!hasChatted ? (
         <>
@@ -337,6 +810,7 @@ export function HelpSupportScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.faqScroll}
         >
+        {activeServicePanel}
         <View style={styles.faqBlock}>
           {faqCatalog.loading && !faqItems.length ? (
             <ActivityIndicator color={colors.primary} />
@@ -532,6 +1006,74 @@ const styles = StyleSheet.create({
   },
   faqBlock: {
     gap: 8,
+  },
+  activeServicePanel: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
+    gap: 10,
+  },
+  activeServiceDetails: {
+    gap: 10,
+    marginTop: 4,
+  },
+  activeServiceItem: {
+    minHeight: 54,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  activeServiceItemCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  serviceAction: {
+    minHeight: 44,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  completionPercentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  percentChoice: {
+    minWidth: 44,
+    minHeight: 40,
+    borderWidth: 1,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  settlementBreakdown: {
+    gap: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.03)',
+  },
+  settlementRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  settlementTotal: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,0,0,0.12)',
+    paddingTop: 8,
+  },
+  disputeInput: {
+    minHeight: 82,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    textAlignVertical: 'top',
   },
   faqScroll: {
     gap: 8,

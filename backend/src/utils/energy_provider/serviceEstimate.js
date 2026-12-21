@@ -1,15 +1,31 @@
-const GST_RATE = 18;
+const workflowPolicy = require('../../config/energy_provider/workflowPolicy');
+const { roundRatio, toPaise, rupeesFromPaise } = require('../../services/energy_provider/cancellationSettlement');
 
-function calculateServiceEstimate(serviceCharge, partsTotal, prioritySurcharge = 0) {
-  const subtotal = Math.round((
-    Number(serviceCharge || 0) + Number(partsTotal || 0) + Number(prioritySurcharge || 0)
-  ) * 100) / 100;
-  const gstAmount = Math.round(subtotal * GST_RATE) / 100;
+const GST_RATE = workflowPolicy.cancellationServiceGstRateBps / 100;
+
+function calculateServiceEstimate(
+  serviceCharge,
+  partsTotal,
+  prioritySurcharge = 0,
+  diagnosisCharge = 0,
+  additionalCharges = [],
+) {
+  const additionalPaise = additionalCharges.reduce(
+    (sum, item) => sum + toPaise(item.amount || 0, 'additional charge'),
+    0,
+  );
+  const subtotalPaise = toPaise(serviceCharge || 0, 'service charge')
+    + toPaise(partsTotal || 0, 'parts total')
+    + toPaise(prioritySurcharge || 0, 'priority surcharge')
+    + toPaise(diagnosisCharge || 0, 'diagnosis charge')
+    + additionalPaise;
+  const gstAmountPaise = roundRatio(subtotalPaise, workflowPolicy.cancellationServiceGstRateBps, 10000);
+  const totalPaise = subtotalPaise + gstAmountPaise;
   return {
-    subtotal,
+    subtotal: rupeesFromPaise(subtotalPaise),
     gstRate: GST_RATE,
-    gstAmount,
-    totalAmount: Math.round((subtotal + gstAmount) * 100) / 100,
+    gstAmount: rupeesFromPaise(gstAmountPaise),
+    totalAmount: rupeesFromPaise(totalPaise),
   };
 }
 

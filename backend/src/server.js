@@ -105,6 +105,17 @@ async function start() {
     });
   }, 60 * 60 * 1000);
   locationCleanupTimer.unref();
+  const serviceCancellations = require('./services/energy_service/customer/service-cancellation.service');
+  const expireServiceCancellations = async () => {
+    try {
+      await serviceCancellations.expireOverdueCancellationCases();
+    } catch (error) {
+      console.error('Cancellation response timeout processing failed:', error.message);
+    }
+  };
+  await expireServiceCancellations();
+  const cancellationExpiryTimer = setInterval(expireServiceCancellations, 60 * 1000);
+  cancellationExpiryTimer.unref();
   await passwordService.warmUp();
 
   const app = express();

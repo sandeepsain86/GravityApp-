@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { ActivityIndicator, AppState, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
@@ -37,6 +37,11 @@ interface PhotoDraft {
   fileName: string;
 }
 
+interface AdditionalChargeDraft {
+  description: string;
+  amount: string;
+}
+
 interface FieldWorkflowScreenProps {
   route: { params: { jobId: number; job?: any; locationTrackingAllowed?: boolean | null } };
   navigation: any;
@@ -55,6 +60,8 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   const [recommendServiceCenter, setRecommendServiceCenter] = useState(false);
   const [parts, setParts] = useState<PartDraft[]>([{ name: '', quantity: '1', unitCost: '0' }]);
   const [serviceCharge, setServiceCharge] = useState('0');
+  const [diagnosisCharge, setDiagnosisCharge] = useState('0');
+  const [additionalCharges, setAdditionalCharges] = useState<AdditionalChargeDraft[]>([]);
   const [beforePhoto, setBeforePhoto] = useState<PhotoDraft | null>(null);
   const [afterPhoto, setAfterPhoto] = useState<PhotoDraft | null>(null);
   const [customerOtp, setCustomerOtp] = useState('');
@@ -75,6 +82,9 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   const [appIsActive, setAppIsActive] = useState(AppState.currentState === 'active');
   const [completion, setCompletion] = useState<any>(null);
   const [customerPayment, setCustomerPayment] = useState<any>(null);
+  const [arrival, setArrival] = useState<any>(null);
+  const [settlementRating, setSettlementRating] = useState(0);
+  const [settlementFeedback, setSettlementFeedback] = useState('');
   const tripLocationUpload = useRef(false);
   const serviceChargeInitialized = useRef(false);
 
@@ -94,6 +104,11 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
       onJobChange?.(nextJob);
       if (!serviceChargeInitialized.current) {
         setServiceCharge(String(nextJob.quote?.serviceCharge ?? nextJob.serviceCharge ?? 0));
+        setDiagnosisCharge(String(nextJob.quote?.diagnosisCharge ?? 0));
+        setAdditionalCharges((nextJob.quote?.additionalCharges || []).map((item: any) => ({
+          description: String(item.description || ''),
+          amount: String(item.amount || 0),
+        })));
         serviceChargeInitialized.current = true;
       }
       if (nextJob.stage === 'photos_done' && /^QS-\d{4}-\d{6}$/.test(String(nextJob.referenceId || ''))) {
@@ -104,6 +119,11 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
       }
       if (nextJob.quote?.status === 'rejected') {
         setServiceCharge(String(nextJob.quote.serviceCharge || 0));
+        setDiagnosisCharge(String(nextJob.quote.diagnosisCharge || 0));
+        setAdditionalCharges((nextJob.quote.additionalCharges || []).map((item: any) => ({
+          description: String(item.description || ''),
+          amount: String(item.amount || 0),
+        })));
         setParts((nextJob.quote.parts || []).length
           ? nextJob.quote.parts.map((part: any) => ({
             name: String(part.name || ''),
@@ -165,6 +185,24 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
     }, 8000);
     return () => clearInterval(timer);
   }, [appIsActive, job?.stage, job?.status, jobId]);
+
+  useEffect(() => {
+    const cancellationStatus = job?.cancellationCase?.status;
+    if (!appIsActive || !['awaiting_customer', 'awaiting_payment', 'disputed'].includes(cancellationStatus)) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      void loadJob(true);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [appIsActive, job?.cancellationCase?.status, jobId]);
+
+  useEffect(() => {
+    if (!arrival?.capturedAt) return undefined;
+    const remaining = Math.max(0, arrival.capturedAt + 30000 - Date.now());
+    const timer = setTimeout(() => setArrival(null), remaining);
+    return () => clearTimeout(timer);
+  }, [arrival]);
 
   useEffect(() => {
     const travelling = job?.jobType === 'service'
@@ -321,14 +359,46 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   };
 
   const checkInAtSite = async () => {
-    const location = await captureJobLocation();
+    const location = await captureJobLocation({ requireFresh: true });
     setLocationTrackingAllowed(location.status === 'granted' ? true : location.status === 'denied' ? false : null);
     if (location.status === 'denied') {
-      setTrackingNotice('Location permission is off. You can continue, but live location will not be shared.');
+      setTrackingNotice('Location permission is off. Precise location is required to check in.');
+      setArrival(null);
+      return;
     } else if (location.status === 'unavailable') {
-      setTrackingNotice('GPS is unavailable right now. Live updates will start if GPS becomes available.');
+      setTrackingNotice('GPS is unavailable. Turn on location services and try again.');
+      setArrival(null);
+      return;
     }
-    await runAction(() => apiService.checkIn(jobId, location.location || undefined), 2);
+    setWorking(true);
+    try {
+      const eligibility = await apiService.checkArrival(jobId, location.location);
+      const arrivalResult = eligibility.data;
+      setArrival({ ...arrivalResult, capturedAt: location.location.capturedAt });
+      if (!arrivalResult?.canCheckIn) {
+        setTrackingNotice(arrivalResult?.reason || 'Reach the service site before checking in.');
+        return;
+      }
+      setTrackingNotice(`Arrival verified within ${arrivalResult.radiusMeters}m. Confirm check-in now.`);
+    } catch (arrivalError: any) {
+      setArrival(null);
+      setError(arrivalError.response?.data?.message || 'Could not verify arrival. Refresh GPS and try again.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const confirmSiteCheckIn = async () => {
+    const location = await captureJobLocation({ requireFresh: true });
+    if (location.status !== 'granted') {
+      setArrival(null);
+      setError(location.status === 'denied'
+        ? 'Location permission is required to check in.'
+        : 'GPS is unavailable. Turn on location services and try again.');
+      return;
+    }
+    await runAction(() => apiService.checkIn(jobId, location.location), 2);
+    setArrival(null);
   };
 
   const enableLiveLocation = async () => {
@@ -388,12 +458,25 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
     setParts((current) => current.map((part, partIndex) => partIndex === index ? { ...part, [field]: value } : part));
   };
 
+  const updateAdditionalCharge = (index: number, field: keyof AdditionalChargeDraft, value: string) => {
+    setAdditionalCharges((current) => current.map((item, itemIndex) => (
+      itemIndex === index ? { ...item, [field]: value } : item
+    )));
+  };
+
   const saveParts = async () => {
     const validParts = parts.filter((part) => part.name.trim());
     const isLinkedRequest = /^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || ''));
     if (isLinkedRequest) {
       const response = await runAction(() => apiService.submitEstimate(jobId, {
         serviceCharge: Number(serviceCharge) || 0,
+        diagnosisCharge: Number(diagnosisCharge) || 0,
+        additionalCharges: additionalCharges
+          .filter((item) => item.description.trim())
+          .map((item) => ({
+            description: item.description.trim(),
+            amount: Number(item.amount) || 0,
+          })),
         parts: validParts.map((part) => ({
           name: part.name.trim(),
           quantity: Number(part.quantity) || 1,
@@ -412,6 +495,78 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
       quantity: Number(part.quantity) || 1,
       unitCost: Number(part.unitCost) || 0,
     }))), 4);
+  };
+
+  const requestProviderCancellation = () => {
+    if (working) return;
+    Alert.alert(
+      'Cancel service?',
+      'The customer will review completed work and travel charges. The job will remain in cancellation review until they accept or dispute the settlement.',
+      [
+        { text: 'Keep working', style: 'cancel' },
+        {
+          text: 'Request cancellation',
+          style: 'destructive',
+          onPress: async () => {
+            setWorking(true);
+            setError('');
+            try {
+              await apiService.requestJobCancellation(jobId, 'Provider requested cancellation after site check-in.');
+              await loadJob(true);
+            } catch (cancelError: any) {
+              setError(cancelError.response?.data?.message || 'Could not request cancellation.');
+            } finally {
+              setWorking(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const requestExpertHelp = () => {
+    Alert.alert(
+      'Take help from an expert?',
+      'Expert assistance may cost ₹200. In this demo flow the platform sponsors the fee; neither you nor the customer is charged. Confirm to request help and continue the job.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Request expert help',
+          onPress: async () => {
+            setWorking(true);
+            setError('');
+            try {
+              await apiService.requestExpertAssistance(jobId, 'Provider requested expert assistance.', true);
+              await loadJob(true);
+            } catch (helpError: any) {
+              setError(helpError.response?.data?.message || 'Could not request expert assistance.');
+            } finally {
+              setWorking(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const submitSettlementFeedback = async () => {
+    if (!settlementRating) {
+      setError('Choose a settlement satisfaction rating from 1 to 5.');
+      return;
+    }
+    setWorking(true);
+    setError('');
+    try {
+      await apiService.submitCancellationFeedback(jobId, {
+        rating: settlementRating,
+        feedback: settlementFeedback.trim(),
+      });
+      await loadJob(true);
+    } catch (feedbackError: any) {
+      setError(feedbackError.response?.data?.message || 'Could not save settlement feedback.');
+    } finally {
+      setWorking(false);
+    }
   };
 
   const requestCustomerOtp = async () => {
@@ -484,8 +639,14 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   const titles = ['Check-in', 'Diagnosis', 'Parts', 'Photos', 'Sign-off'];
   const jobTitle = job?.title || job?.equipment || 'Service job';
   const jobLocation = [job?.siteArea, job?.siteAddress].filter(Boolean).join(', ');
+  const isQuickServiceJob = /^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || ''));
   const isTrackingJobActive = job?.status === 'in_progress' &&
     ['checked_in', 'diagnosed', 'parts_used', 'photos_done'].includes(job?.stage);
+  const activeCancellation = job?.cancellationCase
+    && ['awaiting_customer', 'awaiting_payment', 'disputed'].includes(job.cancellationCase.status);
+  const cancellationLocked = Boolean(activeCancellation)
+    || job?.status === 'cancelled'
+    || ['cancelled', 'cancellation_pending', 'cancellation_disputed'].includes(job?.stage);
   const workflowContent = (
     <>
       <View style={styles.jobSummary}>
@@ -522,6 +683,88 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
           <AppButton title="Enable live location" onPress={enableLiveLocation} style={styles.finishButton} />
         ) : null}
       </View>
+      {isQuickServiceJob && isTrackingJobActive && !activeCancellation ? (
+        <View style={styles.progressCard}>
+          <Text style={styles.progressTitle}>Need help or need to stop?</Text>
+          <Text style={styles.notice}>Expert assistance is optional and requires your confirmation. Requesting cancellation after arrival sends a settlement request to the customer.</Text>
+          <AppButton
+            title="Take help from an expert · ₹200 demo"
+            variant="outline"
+            onPress={requestExpertHelp}
+            loading={working}
+            disabled={working}
+          />
+          <AppButton
+            title="Request service cancellation"
+            variant="outline"
+            onPress={requestProviderCancellation}
+            loading={working}
+            disabled={working}
+          />
+        </View>
+      ) : null}
+      {cancellationLocked ? (
+        <View style={styles.progressCard}>
+          <Text style={styles.progressTitle}>
+            {job?.cancellationCase?.status === 'settled'
+              ? 'Cancellation settled'
+              : job?.cancellationCase?.status === 'disputed'
+                ? 'Settlement under review'
+                : 'Waiting for customer decision'}
+          </Text>
+          {job?.cancellationCase?.settlement ? (
+            <Metric
+              label="Settlement total"
+              value={`₹${Number(job.cancellationCase.settlement.components?.total || 0).toLocaleString('en-IN')}`}
+            />
+          ) : null}
+          {job?.cancellationCase?.workCompletionPercent != null ? (
+            <Metric label="Customer-selected work completed" value={`${job.cancellationCase.workCompletionPercent}%`} />
+          ) : null}
+          {job?.cancellationCase?.paymentStatus ? (
+            <Metric label="Payment status" value={job.cancellationCase.paymentStatus} />
+          ) : null}
+          {job?.cancellationCase?.status === 'awaiting_customer' ? (
+            <Text style={styles.notice}>The customer has 48 hours to review the request. Work is paused; no charge or cancellation occurs before their decision.</Text>
+          ) : job?.cancellationCase?.status === 'disputed' ? (
+            <Text style={styles.notice}>No automatic charge or cancellation was made. This case requires manual review.</Text>
+          ) : job?.cancellationCase?.status === 'settled' ? (
+            <Text style={styles.notice}>The customer paid the settlement. This job is closed; the payment is a demo transaction and no real money was transferred.</Text>
+          ) : (
+            <Text style={styles.notice}>This job is closed. No further workflow actions are available.</Text>
+          )}
+          {job?.cancellationCase?.paymentStatus === 'successful'
+            && job?.cancellationCase?.providerSatisfactionRating == null ? (
+            <View style={styles.settlementFeedback}>
+              <Text style={styles.notice}>
+                The customer has paid ₹{Number(job.cancellationCase.settlement?.components?.total || 0).toLocaleString('en-IN')} for the completed work. How satisfied are you with this settlement?
+              </Text>
+              <View style={styles.ratingRow}>
+                {[1, 2, 3, 4, 5].map((rating) => (
+                  <Pressable
+                    key={rating}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Settlement satisfaction ${rating} out of 5`}
+                    onPress={() => setSettlementRating(rating)}
+                    style={[styles.ratingButton, settlementRating === rating && styles.ratingButtonSelected]}
+                  >
+                    <Text style={styles.ratingButtonText}>{rating}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <AppTextInput
+                label="Optional settlement feedback"
+                value={settlementFeedback}
+                onChangeText={setSettlementFeedback}
+                multiline
+                styleOverride={styles.multiline}
+              />
+              <AppButton title="Submit settlement feedback" onPress={submitSettlementFeedback} loading={working} disabled={working || !settlementRating} />
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <>
       <View style={styles.progressCard}>
         <View style={styles.progressHeading}>
           <Text style={styles.progressTitle}>Job Workflow</Text>
@@ -567,7 +810,20 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                   <>
                     <Text style={styles.body}>Confirm that you have arrived at {jobLocation || 'the customer site'} before checking in.</Text>
                     <Text style={styles.notice}>After you allow location, Superadmin receives updates only while this checked-in job is active and the app is open. Tracking stops when the job is completed.</Text>
-                    <AppButton title="Check in at site" onPress={checkInAtSite} loading={working} disabled={!active} />
+                    <AppButton title="Check my arrival" variant="outline" onPress={checkInAtSite} loading={working} disabled={!active || working} />
+                    {arrival ? (
+                      <Text style={[styles.notice, arrival.canCheckIn && styles.arrivalReady]}>
+                        {arrival.canCheckIn
+                          ? `Arrival verified · ${arrival.distanceMeters}m from the site.`
+                          : arrival.reason || `You are ${arrival.distanceMeters}m from the site.`}
+                      </Text>
+                    ) : null}
+                    <AppButton
+                      title="Check in at site"
+                      onPress={confirmSiteCheckIn}
+                      loading={working}
+                      disabled={!active || !arrival?.canCheckIn || Date.now() - Number(arrival?.capturedAt || 0) > 30000}
+                    />
                   </>
                 )) : null}
                 {number === 2 ? (
@@ -621,6 +877,38 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                           <Text style={styles.bodySmall}>Customer note: {job.quote.decisionNote}</Text>
                         ) : null}
                         <AppTextInput label="Service charge (₹)" value={serviceCharge} onChangeText={setServiceCharge} keyboardType="decimal-pad" />
+                        <AppTextInput
+                          label="Fixed diagnosis / visit charge (₹)"
+                          value={diagnosisCharge}
+                          onChangeText={setDiagnosisCharge}
+                          keyboardType="decimal-pad"
+                        />
+                        <Text style={styles.notice}>List approved additional work separately. The customer must approve this estimate before repair work starts.</Text>
+                        {additionalCharges.map((item, index) => (
+                          <View key={`additional-${index}`} style={styles.partBlock}>
+                            <AppTextInput
+                              label={`Additional work ${index + 1}`}
+                              value={item.description}
+                              onChangeText={(value) => updateAdditionalCharge(index, 'description', value)}
+                              placeholder="Describe the additional work"
+                            />
+                            <AppTextInput
+                              label="Additional charge (₹)"
+                              value={item.amount}
+                              onChangeText={(value) => updateAdditionalCharge(index, 'amount', value)}
+                              keyboardType="decimal-pad"
+                            />
+                            <Pressable onPress={() => setAdditionalCharges((current) => current.filter((_, itemIndex) => itemIndex !== index))} style={styles.removePart}>
+                              <Text style={styles.removePartText}>Remove</Text>
+                            </Pressable>
+                          </View>
+                        ))}
+                        <Pressable
+                          onPress={() => setAdditionalCharges((current) => [...current, { description: '', amount: '0' }])}
+                          style={styles.addPart}
+                        >
+                          <Text style={styles.addPartText}>+ Add additional charge</Text>
+                        </Pressable>
                         {Number(job?.prioritySurcharge || 0) > 0 ? (
                           <Text style={styles.notice}>
                             Customer priority extra charge: ₹{Number(job.prioritySurcharge).toLocaleString('en-IN')} (automatically included in the estimate).
@@ -718,6 +1006,8 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
           </View>
         );
       })}
+        </>
+      )}
     </>
   );
 
@@ -791,6 +1081,12 @@ const build_styles = () => StyleSheet.create({
   sectionTitle: { color: theme.colors.mainText, fontSize: 18, fontWeight: '700', marginBottom: 12 },
   body: { color: theme.colors.secondaryText, fontSize: 14, lineHeight: 21, marginBottom: 14 },
   notice: { color: theme.colors.infoDark, backgroundColor: theme.colors.infoLight, borderRadius: theme.borderRadius.sm, padding: theme.spacing.sm, fontSize: 12, lineHeight: 18, marginBottom: theme.spacing.md },
+  arrivalReady: { color: theme.colors.successDark, fontWeight: '700' },
+  settlementFeedback: { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.md, marginTop: theme.spacing.sm },
+  ratingRow: { flexDirection: 'row', gap: 8, marginBottom: theme.spacing.md },
+  ratingButton: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: theme.colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  ratingButtonSelected: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
+  ratingButtonText: { color: theme.colors.brandInk, fontWeight: '700' },
   bodySmall: { color: theme.colors.secondaryText, fontSize: 12, marginTop: 4 },
   fieldLabel: { color: theme.colors.mainText, fontSize: 13, fontWeight: '700', marginBottom: 9 },
   multiline: { minHeight: 110, textAlignVertical: 'top' },

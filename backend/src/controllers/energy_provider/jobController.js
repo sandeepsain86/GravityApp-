@@ -48,6 +48,26 @@ const checkIn = asyncHandler(async (req, res) =>
   ok(res, 'Checked in at site', await JobService.checkIn(req.user, req.params.id, req.body || {}))
 );
 
+const checkArrival = asyncHandler(async (req, res) =>
+  ok(res, 'Arrival eligibility checked', await JobService.checkArrival(req.user, req.params.id, req.body || {}))
+);
+
+const requestCancellation = asyncHandler(async (req, res) =>
+  ok(res, 'Cancellation request processed', await JobService.requestCancellation(req.user, req.params.id, req.body || {}))
+);
+
+const requestExpertAssistance = asyncHandler(async (req, res) =>
+  ok(res, 'Expert assistance requested', await JobService.requestExpertAssistance(req.user, req.params.id, req.body || {}))
+);
+
+const getCancellationCase = asyncHandler(async (req, res) =>
+  ok(res, 'Cancellation status fetched', await JobService.cancellationCase(req.user, req.params.id))
+);
+
+const submitCancellationFeedback = asyncHandler(async (req, res) =>
+  ok(res, 'Settlement feedback submitted', await JobService.submitCancellationFeedback(req.user, req.params.id, req.body || {}))
+);
+
 /** POST /api/v1/jobs/:id/workflow/location */
 const recordLiveLocation = asyncHandler(async (req, res) =>
   ok(res, 'Live location updated', await JobService.recordLiveLocation(req.user, req.params.id, req.body || {}))
@@ -202,6 +222,11 @@ module.exports = {
   declineJob,
   listWorkflowSteps,
   checkIn,
+  checkArrival,
+  requestCancellation,
+  requestExpertAssistance,
+  getCancellationCase,
+  submitCancellationFeedback,
   recordLiveLocation,
   recordTripLocation,
   saveDiagnosis,

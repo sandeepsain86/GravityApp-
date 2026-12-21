@@ -86,11 +86,13 @@ const pendingQuote = {
   revision: 1,
   status: 'pending_customer',
   serviceCharge: 1000,
+  diagnosisCharge: 100,
   partsTotal: 250,
-  subtotalAmount: 1250,
-  gstRate: 0,
-  gstAmount: 0,
-  totalAmount: 1250,
+  additionalCharges: [{ description: 'Consumables', amount: 50 }],
+  subtotalAmount: 1400,
+  gstRate: 10,
+  gstAmount: 140,
+  totalAmount: 1540,
   parts: [{ name: 'Fuse', quantity: 1, lineTotal: 250 }],
 };
 
@@ -206,6 +208,8 @@ describe('JobDetailScreen Quick Service estimate decision', () => {
     const tree = await renderScreen();
     let text = screenText(tree);
     expect(text).toContain('Total if approved');
+    expect(text).toContain('Diagnosis charge');
+    expect(text).toContain('Consumables');
     expect(text).toContain('Approve estimate');
     expect(text).toContain('Decline estimate · visit fee only');
 

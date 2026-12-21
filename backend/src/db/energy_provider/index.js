@@ -253,8 +253,17 @@ class Database {
         users: ['current_latitude', 'current_longitude', 'location_accuracy_m', 'location_updated_at', 'rating_count'],
         job_ratings: ['customer_user_id', 'rating', 'created_at'],
         job_partner_responses: ['offer_expires_at'],
-        jobs: ['service_gst_amount', 'priority_surcharge'],
-        job_quotes: ['gst_rate', 'gst_amount', 'priority_surcharge'],
+        jobs: [
+          'service_gst_amount',
+          'priority_surcharge',
+          'checked_in_latitude',
+          'checked_in_longitude',
+          'checked_in_accuracy_m',
+          'checked_in_at',
+          'cancellation_previous_stage',
+        ],
+        job_quotes: ['gst_rate', 'gst_amount', 'priority_surcharge', 'diagnosis_charge', 'additional_charges'],
+        earnings: ['cancellation_case_id'],
       }[tableName] || [];
       for (const columnName of additiveColumns) {
         const alreadyHasColumn = await this.hasColumn(tableName, columnName);

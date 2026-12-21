@@ -183,6 +183,14 @@ const JobModel = {
       stage: row.stage,
       assignedPartnerId: row.assigned_partner_id,
       assignedAt: row.assigned_at || null,
+      checkedInAt: row.checked_in_at || null,
+      checkInLocation: row.checked_in_latitude == null || row.checked_in_longitude == null
+        ? null
+        : {
+          latitude: Number(row.checked_in_latitude),
+          longitude: Number(row.checked_in_longitude),
+          accuracyM: row.checked_in_accuracy_m == null ? null : Number(row.checked_in_accuracy_m),
+        },
       scheduledAt: row.scheduled_at || null,
       slaDueAt: row.sla_due_at,
       slaPaused: !!row.sla_paused,

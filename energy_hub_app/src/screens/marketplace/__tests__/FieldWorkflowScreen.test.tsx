@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 import { apiService } from '../../../services/api';
+import * as jobLocation from '../../../services/jobLocation';
 import { FieldWorkflowScreen } from '../FieldWorkflowScreen';
 
 jest.setTimeout(15000);
@@ -143,5 +144,82 @@ describe('FieldWorkflowScreen demo photo step', () => {
       ],
     }));
     expect(screen.queryByText('Customer signature')).toBeNull();
+  });
+
+  it('locks a settled cancellation and collects provider settlement feedback', async () => {
+    const settledJob = {
+      ...partsUsedJob,
+      status: 'cancelled',
+      stage: 'cancelled',
+      cancellationCase: {
+        id: 8,
+        status: 'settled',
+        paymentStatus: 'successful',
+        workCompletionPercent: 50,
+        providerSatisfactionRating: null,
+        settlement: { components: { total: 675 } },
+      },
+    };
+    jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: settledJob });
+    const submitFeedback = jest.spyOn(apiService, 'submitCancellationFeedback')
+      .mockResolvedValue({ success: true, data: { cancellationCase: { providerSatisfactionRating: 5 } } });
+
+    const screen = renderScreen();
+    expect(await screen.findByText('Cancellation settled')).toBeTruthy();
+    expect(screen.getByText('Settlement total')).toBeTruthy();
+    expect(screen.getByText('₹675')).toBeTruthy();
+    expect(screen.queryByText('Complete job')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText('Settlement satisfaction 5 out of 5'));
+    fireEvent.changeText(screen.getByLabelText('Optional settlement feedback'), 'Clear breakdown.');
+    fireEvent.press(screen.getByText('Submit settlement feedback'));
+
+    await waitFor(() => {
+      expect(submitFeedback).toHaveBeenCalledWith(31, {
+        rating: 5,
+        feedback: 'Clear breakdown.',
+      });
+    });
+  });
+
+  it('requires a fresh server-verified arrival before check-in', async () => {
+      const acceptedJob = {
+        ...partsUsedJob,
+        status: 'accepted',
+        stage: 'accepted',
+      };
+      jest.spyOn(apiService, 'getJob').mockResolvedValue({ data: acceptedJob });
+      jest.spyOn(jobLocation, 'captureJobLocation').mockResolvedValue({
+        status: 'granted',
+        location: { latitude: 12.9716, longitude: 77.5946, accuracyM: 10, capturedAt: Date.now() },
+      });
+      jest.spyOn(jobLocation, 'watchActiveJobLocation').mockResolvedValue({ status: 'watching', stop: jest.fn() });
+      const checkArrival = jest.spyOn(apiService, 'checkArrival').mockResolvedValue({
+        success: true,
+        data: { canCheckIn: true, distanceMeters: 45, radiusMeters: 100 },
+      });
+      const checkIn = jest.spyOn(apiService, 'checkIn').mockResolvedValue({
+        success: true,
+        data: { stage: 'checked_in' },
+      });
+
+      const screen = renderScreen();
+      const checkInButton = await screen.findByText('Check in at site');
+      fireEvent.press(checkInButton);
+      expect(checkIn).not.toHaveBeenCalled();
+
+      fireEvent.press(screen.getByText('Check my arrival'));
+      await waitFor(() => {
+        expect(checkArrival).toHaveBeenCalledWith(31, expect.objectContaining({
+          latitude: 12.9716,
+          longitude: 77.5946,
+        }));
+        expect(screen.getByText(/Arrival verified · 45m from the site/)).toBeTruthy();
+      });
+      fireEvent.press(checkInButton);
+      await waitFor(() => expect(checkIn).toHaveBeenCalledWith(31, expect.objectContaining({
+        latitude: 12.9716,
+        longitude: 77.5946,
+      })));
   });
 });

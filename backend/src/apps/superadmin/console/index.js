@@ -1,12 +1,8 @@
 const express = require('express');
 const path = require('path');
-const { pathToFileURL } = require('url');
-const { tsImport } = require('tsx/esm/api');
+const { require: tsxRequire } = require('tsx/cjs/api');
 
-const apiModuleUrl = pathToFileURL(
-  path.resolve(__dirname, '..', 'console-api', 'index.ts'),
-).href;
-const parentUrl = pathToFileURL(__filename).href;
+const apiModulePath = path.resolve(__dirname, '..', 'console-api', 'index.ts');
 
 function createSuperadminConsole(options = {}) {
   const router = express.Router();
@@ -17,7 +13,7 @@ function createSuperadminConsole(options = {}) {
     initialize(bootstrap) {
       if (!initializePromise) {
         initializePromise = (async () => {
-          const { createSuperadminRouter } = await tsImport(apiModuleUrl, parentUrl);
+          const { createSuperadminRouter } = tsxRequire(apiModulePath, __filename);
           router.use(await createSuperadminRouter({
             bootstrap,
             storage: options.storage ?? 'database',

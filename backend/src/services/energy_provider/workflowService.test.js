@@ -66,7 +66,12 @@ test('check-in uses the latest GPS quality after recording the arrival point', a
     ServiceRequestSyncModel.transitionByReference = async () => {};
 
     const result = await WorkflowService.checkIn({ id: 17 }, 500, {
-      location: { latitude: 18.52, longitude: 73.85, accuracyM: 25 },
+      location: {
+        latitude: 18.52,
+        longitude: 73.85,
+        accuracyM: 25,
+        capturedAt: Date.now(),
+      },
     });
 
     assert.equal(result.trip.trackingQuality, 'verified');
@@ -82,6 +87,42 @@ test('check-in uses the latest GPS quality after recording the arrival point', a
     WorkflowService.appendTripPoint = originals.appendTripPoint;
     LiveLocationModel.upsert = originals.upsertLocation;
     ServiceRequestSyncModel.transitionByReference = originals.syncRequest;
+  }
+});
+
+test('arrival eligibility requires a fresh accurate fix inside the site radius', async () => {
+  const originalAssertAssigned = WorkflowService.assertAssigned;
+  const job = {
+    id: 501,
+    status: 'accepted',
+    stage: 'accepted',
+    latitude: 18.52,
+    longitude: 73.85,
+  };
+  WorkflowService.assertAssigned = async () => job;
+  try {
+    const location = {
+      latitude: 18.52,
+      longitude: 73.85,
+      accuracyM: 25,
+      capturedAt: Date.now(),
+    };
+    const result = await WorkflowService.arrivalEligibility({ id: 17 }, 501, { location });
+    assert.equal(result.canCheckIn, true);
+    assert.equal(result.distanceMeters, 0);
+
+    await assert.rejects(
+      WorkflowService.arrivalEligibility({ id: 17 }, 501, {
+        location: { ...location, capturedAt: Date.now() - 60000 },
+      }),
+      /stale/i,
+    );
+    const outsideRadius = await WorkflowService.arrivalEligibility({ id: 17 }, 501, {
+      location: { ...location, latitude: 18.53, capturedAt: Date.now() },
+    });
+    assert.equal(outsideRadius.canCheckIn, false);
+  } finally {
+    WorkflowService.assertAssigned = originalAssertAssigned;
   }
 });
 
@@ -101,6 +142,7 @@ test('trip tracking started after acceptance remains unverified without a measur
       latitude: 18.52,
       longitude: 73.85,
       accuracyM: 25,
+      capturedAt: Date.now(),
     }, {});
 
     assert.equal(updated.trip_tracking_quality, 'incomplete');

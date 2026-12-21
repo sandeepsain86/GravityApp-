@@ -39,9 +39,24 @@ const auditModel = require('../../models/energy_service/audit.model');
 const { distanceKm } = require('./serviceOfferDispatch');
 const { presentTripEstimate, roundedKm, visitAmount } = require('./tripFees');
 const { calculateServiceEstimate } = require('../../utils/energy_provider/serviceEstimate');
+const serviceCancellations = require('../energy_service/customer/service-cancellation.service');
+const workflowPolicy = require('../../config/energy_provider/workflowPolicy');
 
 /** Platform commission taken from every completed service job. */
 const PLATFORM_COMMISSION_RATE = 0.1;
+
+async function providerCancellationAction(action, ...args) {
+  try {
+    return await action(...args);
+  } catch (error) {
+    if (Number.isInteger(error.statusCode)) {
+      const mapped = new ApiError(error.statusCode, error.message, error.details);
+      mapped.code = error.code;
+      throw mapped;
+    }
+    throw error;
+  }
+}
 
 const WorkflowService = {
   PLATFORM_COMMISSION_RATE,
@@ -49,6 +64,41 @@ const WorkflowService = {
   /** The five step definitions, exposed so the app can render the checklist. */
   steps() {
     return FIELD_WORKFLOW_STEPS;
+  },
+
+  async requestCancellation(user, jobId, payload) {
+    return providerCancellationAction(
+      serviceCancellations.requestProviderCancellation,
+      user,
+      jobId,
+      payload,
+    );
+  },
+
+  async requestExpertAssistance(user, jobId, payload) {
+    return providerCancellationAction(
+      serviceCancellations.requestExpertAssistance,
+      user,
+      jobId,
+      payload,
+    );
+  },
+
+  async cancellationCase(user, jobId) {
+    return providerCancellationAction(
+      serviceCancellations.getProviderCancellationCase,
+      user,
+      jobId,
+    );
+  },
+
+  async submitCancellationFeedback(user, jobId, payload) {
+    return providerCancellationAction(
+      serviceCancellations.submitProviderFeedback,
+      user,
+      jobId,
+      payload,
+    );
   },
 
   /** Load a job and make sure it belongs to this partner. */
@@ -98,18 +148,70 @@ const WorkflowService = {
     }, handle);
   },
 
-  /** Step 1 - check-in at site. */
+  assertFreshCoordinates(location) {
+    const capturedAt = Number(location && location.capturedAt);
+    if (!Number.isSafeInteger(capturedAt)) {
+      throw ApiError.badRequest('A fresh GPS timestamp is required');
+    }
+    const ageMs = Date.now() - capturedAt;
+    if (ageMs < -5000 || ageMs > workflowPolicy.arrivalLocationMaxAgeMs) {
+      throw ApiError.conflict('Your GPS location is stale. Refresh your current location and try again.');
+    }
+  },
+
+  arrivalReadiness(job, coordinates) {
+    const hasSiteCoordinates = job.latitude != null && job.longitude != null
+      && Number.isFinite(Number(job.latitude)) && Number.isFinite(Number(job.longitude))
+      && Number(job.latitude) >= -90 && Number(job.latitude) <= 90
+      && Number(job.longitude) >= -180 && Number(job.longitude) <= 180;
+    if (!hasSiteCoordinates) {
+      return { canCheckIn: false, distanceMeters: null, reason: 'The customer site does not have a valid map pin.' };
+    }
+    if (!Number.isFinite(coordinates.accuracyM)
+      || coordinates.accuracyM <= 0
+      || coordinates.accuracyM > workflowPolicy.arrivalMaxAccuracyMeters) {
+      return {
+        canCheckIn: false,
+        distanceMeters: null,
+        reason: `Improve GPS accuracy to ${workflowPolicy.arrivalMaxAccuracyMeters}m or better before checking in.`,
+      };
+    }
+    const distanceMeters = distanceKm(
+      coordinates.latitude,
+      coordinates.longitude,
+      Number(job.latitude),
+      Number(job.longitude),
+    ) * 1000;
+    return {
+      canCheckIn: distanceMeters <= workflowPolicy.arrivalRadiusMeters,
+      distanceMeters: Math.round(distanceMeters),
+      radiusMeters: workflowPolicy.arrivalRadiusMeters,
+      accuracyMeters: coordinates.accuracyM,
+      reason: distanceMeters <= workflowPolicy.arrivalRadiusMeters
+        ? null
+        : `You are ${Math.round(distanceMeters)}m from the site. Check-in is enabled within ${workflowPolicy.arrivalRadiusMeters}m.`,
+    };
+  },
+
+  async arrivalEligibility(user, jobId, payload = {}) {
+    const job = await this.assertAssigned(user, jobId);
+    if (job.status !== 'accepted' || job.stage !== 'accepted' || job.checked_in_at) {
+      throw ApiError.conflict('This job is no longer waiting for arrival check-in');
+    }
+    const coordinates = this.validateCoordinates(payload.location || payload);
+    this.assertFreshCoordinates(coordinates);
+    const readiness = this.arrivalReadiness(job, coordinates);
+    return { jobId: job.id, ...readiness };
+  },
+
+  /** Step 1 - a fresh, accurate GPS fix must independently pass the server geofence. */
   async checkIn(user, jobId, payload = {}) {
     const job = await this.assertAssigned(user, jobId);
-    if (job.stage !== 'accepted' && job.stage !== 'checked_in') {
-      throw ApiError.conflict('This job cannot be checked in at its current stage');
-    }
-    const coordinates = payload.location == null
-      ? null
-      : this.validateCoordinates(payload.location);
-
+    const coordinates = this.validateCoordinates(payload.location);
+    this.assertFreshCoordinates(coordinates);
     const checkedInAt = nowIso();
     let tripEstimate = null;
+    let arrival = null;
     await db.transaction(async (handle) => {
       const currentJob = await handle.get(
         `SELECT * FROM \`jobs\` WHERE \`id\` = ?${db.driver === 'sqlite' ? '' : ' FOR UPDATE'}`,
@@ -118,50 +220,44 @@ const WorkflowService = {
       if (!currentJob || String(currentJob.assigned_partner_id) !== String(user.id)) {
         throw ApiError.forbidden('You are not assigned to this job');
       }
+      if (currentJob.status !== 'accepted' || currentJob.stage !== 'accepted' || currentJob.checked_in_at) {
+        throw ApiError.conflict('This job can only be checked in once, before work begins');
+      }
+      if (currentJob.job_type === 'service') {
+        arrival = this.arrivalReadiness(currentJob, coordinates);
+        if (!arrival.canCheckIn) {
+          throw ApiError.conflict(arrival.reason || 'Reach the customer site before checking in');
+        }
+      }
+
+      let latestTrip = currentJob;
+      if (currentJob.job_type === 'service' && currentJob.trip_tracking_status !== 'arrived') {
+        if (coordinates.accuracyM <= 100) {
+          latestTrip = await this.appendTripPoint(currentJob, coordinates, handle);
+        }
+      }
       await this.updateStep(job.id, 1, {
         status: 'done',
         checkedInAt,
         completedAt: checkedInAt,
       }, handle);
-      await this.advanceStage(job, 'checked_in', user.id, 'Checked in at site', handle);
-
-      if (coordinates) {
-        await LiveLocationModel.upsert(job.id, coordinates, handle);
-      }
-      if (currentJob.job_type === 'service' && currentJob.trip_tracking_status !== 'arrived') {
-        let latestTrip = currentJob;
-        if (currentJob.stage === 'accepted' && coordinates && coordinates.accuracyM <= 100) {
-          latestTrip = await this.appendTripPoint(currentJob, coordinates, handle);
-        }
-        const hasSiteCoordinates = currentJob.latitude != null && currentJob.longitude != null;
-        const validSiteCoordinates = hasSiteCoordinates
-          && Number.isFinite(Number(currentJob.latitude))
-          && Number(currentJob.latitude) >= -90 && Number(currentJob.latitude) <= 90
-          && Number.isFinite(Number(currentJob.longitude))
-          && Number(currentJob.longitude) >= -180 && Number(currentJob.longitude) <= 180;
-        const distanceToSiteKm = coordinates && validSiteCoordinates && coordinates.accuracyM <= 100
-          ? distanceKm(
-            coordinates.latitude,
-            coordinates.longitude,
-            Number(currentJob.latitude),
-            Number(currentJob.longitude),
-          )
-          : null;
-        if (Number.isFinite(distanceToSiteKm) && distanceToSiteKm > 0.3) {
-          throw ApiError.conflict('Your GPS location is not near the service site. Check in after reaching the pinned location.');
-        }
-        const isAtSite = Number.isFinite(distanceToSiteKm) && distanceToSiteKm <= 0.3;
+      await this.advanceStage(currentJob, 'checked_in', user.id, 'Checked in at site', handle);
+      await LiveLocationModel.upsert(job.id, coordinates, handle);
+      if (currentJob.job_type === 'service') {
         const trackingQuality = latestTrip.trip_tracking_quality === 'verified'
-          && isAtSite
           ? 'verified'
           : 'incomplete';
         const travelledKm = roundedKm(latestTrip.trip_distance_km);
         await JobModel.updateById(job.id, {
+          checked_in_latitude: coordinates.latitude,
+          checked_in_longitude: coordinates.longitude,
+          checked_in_accuracy_m: coordinates.accuracyM,
+          checked_in_at: checkedInAt,
           trip_tracking_status: 'arrived',
           trip_tracking_quality: trackingQuality,
           trip_tracking_stopped_at: checkedInAt,
           trip_tracking_updated_at: checkedInAt,
-          trip_tracking_accuracy_m: coordinates ? coordinates.accuracyM : null,
+          trip_tracking_accuracy_m: coordinates.accuracyM,
           trip_fee_amount: visitAmount(travelledKm),
           trip_fee_status: trackingQuality === 'verified' ? 'estimate' : 'unverified_estimate',
         }, handle);
@@ -178,7 +274,8 @@ const WorkflowService = {
       stepNumber: 1,
       status: 'done',
       checkedInAt,
-      liveTracking: !!coordinates,
+      liveTracking: true,
+      arrival,
       trip: tripEstimate,
     };
   },
@@ -205,11 +302,18 @@ const WorkflowService = {
       }
       coordinates[key] = value;
     }
+    if (location.capturedAt !== undefined && location.capturedAt !== null) {
+      if (!Number.isSafeInteger(location.capturedAt) || location.capturedAt <= 0) {
+        throw ApiError.badRequest('A valid capturedAt GPS timestamp is required');
+      }
+      coordinates.capturedAt = location.capturedAt;
+    }
     return coordinates;
   },
 
   async recordLiveLocation(user, jobId, location) {
     const coordinates = this.validateCoordinates(location);
+    this.assertFreshCoordinates(coordinates);
     const job = await this.assertAssigned(user, jobId);
     if (
       job.status !== 'in_progress' ||
@@ -226,7 +330,7 @@ const WorkflowService = {
   },
 
   async appendTripPoint(job, coordinates, handle) {
-    const timestamp = nowIso();
+    const timestamp = new Date(coordinates.capturedAt).toISOString();
     const accuracy = coordinates.accuracyM;
     const updates = {
       trip_last_latitude: coordinates.latitude,
@@ -277,6 +381,7 @@ const WorkflowService = {
 
   async recordTripLocation(user, jobId, location) {
     const coordinates = this.validateCoordinates(location);
+    this.assertFreshCoordinates(coordinates);
     if (coordinates.accuracyM == null) {
       throw ApiError.badRequest('Location accuracy is required for trip tracking');
     }
@@ -380,7 +485,12 @@ const WorkflowService = {
     return { parts: cleaned, partsTotal };
   },
 
-  async submitEstimate(user, jobId, { serviceCharge, parts = [] } = {}) {
+  async submitEstimate(user, jobId, {
+    serviceCharge,
+    diagnosisCharge = 0,
+    additionalCharges = [],
+    parts = [],
+  } = {}) {
     const job = await this.assertAssigned(user, jobId);
     if (!ServiceRequestSyncModel.isRequestReference(job.reference_id)) {
       throw ApiError.badRequest('Estimates are only available for customer service requests');
@@ -396,6 +506,27 @@ const WorkflowService = {
       || !Number.isFinite(charge) || charge < 0 || charge > 10000000) {
       throw ApiError.badRequest('Enter a valid service charge');
     }
+    const visitCharge = Number(diagnosisCharge);
+    if (!Number.isFinite(visitCharge) || visitCharge < 0 || visitCharge > 1000000) {
+      throw ApiError.badRequest('Enter a valid fixed diagnosis or visit charge');
+    }
+    if (!Array.isArray(additionalCharges) || additionalCharges.length > 20) {
+      throw ApiError.badRequest('Add no more than 20 additional estimate charges');
+    }
+    const cleanedAdditionalCharges = additionalCharges.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw ApiError.badRequest('Additional estimate charges must be valid objects');
+      }
+      const description = String(item.description || '').trim();
+      const amount = Number(item.amount);
+      if (!description || description.length > 160) {
+        throw ApiError.badRequest('Every additional charge needs a description of at most 160 characters');
+      }
+      if (!Number.isFinite(amount) || amount < 0 || amount > 1000000) {
+        throw ApiError.badRequest('Enter a valid additional charge amount');
+      }
+      return { description, amount: Math.round(amount * 100) / 100 };
+    });
     const cleanedParts = parts.map((part) => {
       if (!part || typeof part !== 'object' || Array.isArray(part)) {
         throw ApiError.badRequest('Estimate parts must be valid objects');
@@ -422,7 +553,13 @@ const WorkflowService = {
     });
     const partsTotal = Math.round(cleanedParts.reduce((sum, part) => sum + part.lineTotal, 0) * 100) / 100;
     const prioritySurcharge = Number(job.priority_surcharge || 0);
-    const estimate = calculateServiceEstimate(charge, partsTotal, prioritySurcharge);
+    const estimate = calculateServiceEstimate(
+      charge,
+      partsTotal,
+      prioritySurcharge,
+      visitCharge,
+      cleanedAdditionalCharges,
+    );
     if (estimate.totalAmount <= 0) throw ApiError.badRequest('The estimate total must be greater than zero');
 
     const quote = await db.transaction(async (handle) => {
@@ -444,6 +581,8 @@ const WorkflowService = {
         jobId: job.id,
         revision: latest ? Number(latest.revision) + 1 : 1,
         serviceCharge: Math.round(charge * 100) / 100,
+        diagnosisCharge: Math.round(visitCharge * 100) / 100,
+        additionalCharges: cleanedAdditionalCharges,
         partsTotal,
         prioritySurcharge,
         totalAmount: estimate.subtotal,
