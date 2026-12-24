@@ -4,15 +4,18 @@ const assert = require('node:assert/strict');
 const UserModel = require('../../models/energy_provider/UserModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
+const { db } = require('../../db/energy_provider');
+const { readPartnerSummary } = require('../../models/partner-rating-summary');
 const { getProfile } = require('./partnerController');
 
-async function fetchProfile(t, user, personalDetails) {
+async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}) {
   const application = {
     id: 12,
     user_id: user.id,
     mobile: user.mobile,
-    status: 'draft',
+    status: applicationStatus,
     personal_details: JSON.stringify(personalDetails),
+    professional_details: JSON.stringify(professionalDetails),
     specializations: '{}',
   };
   let responseBody;
@@ -23,6 +26,7 @@ async function fetchProfile(t, user, personalDetails) {
   t.mock.method(RegistrationModel, 'findLatestByUserAndRole', async () => application);
   t.mock.method(RegistrationModel, 'findLatestByUser', async () => application);
   t.mock.method(DocumentModel, 'findByUser', async () => []);
+  t.mock.method(db, 'query', async () => [{ average_rating: 4.5, rating_count: 3 }]);
 
   await getProfile(
     { user: { id: user.id } },
@@ -31,6 +35,14 @@ async function fetchProfile(t, user, personalDetails) {
   );
   return responseBody.data;
 }
+
+test('partner rating summary accepts PostgreSQL client query results', async () => {
+  const summary = await readPartnerSummary(7, {
+    query: async () => ({ rows: [{ average_rating: '4.5', rating_count: 3 }] }),
+  });
+
+  assert.deepEqual(summary, { rating: 4.5, rating_count: 3 });
+});
 
 test('partner profile returns mobile, date of birth, and emergency contact from the user record', async (t) => {
   const profile = await fetchProfile(t, {
@@ -59,14 +71,32 @@ test('partner profile falls back to saved registration personal details', async 
   const profile = await fetchProfile(t, {
     id: 8,
     mobile: '9988776655',
+    status: 'pending',
     date_of_birth: null,
     emergency_contact_phone: null,
+    full_name: '',
+    address: '',
+    profile_photo: '',
+    qualification: '',
+    qualification_details: '',
   }, {
+    fullName: 'Saved Partner',
     dateOfBirth: '1988-09-10',
+    address: '12 Sample Road',
     emergencyContact: '9112233445',
+    profilePhoto: 'data:image/png;base64,c2FtcGxl',
+  }, 'under_review', {
+    qualification: 'Diploma',
+    qualificationDetails: 'Electrical engineering',
   });
 
   assert.equal(profile.mobile, '9988776655');
+  assert.equal(profile.status, 'under_review');
   assert.equal(profile.dateOfBirth, '1988-09-10');
+  assert.equal(profile.fullName, 'Saved Partner');
+  assert.equal(profile.address, '12 Sample Road');
   assert.equal(profile.emergencyContact, '9112233445');
+  assert.equal(profile.profilePhoto, 'data:image/png;base64,c2FtcGxl');
+  assert.equal(profile.qualification, 'Diploma');
+  assert.equal(profile.qualificationDetails, 'Electrical engineering');
 });

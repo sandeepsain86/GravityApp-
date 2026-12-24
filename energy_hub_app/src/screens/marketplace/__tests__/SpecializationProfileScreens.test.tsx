@@ -51,6 +51,48 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 describe('specialization profile screens', () => {
+  it('prefers the submitted registration status over a stale account pending status', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: {
+        role: 'service_partner',
+        status: 'pending',
+        registrationStatus: 'under_review',
+        fullName: 'Real Partner',
+        mobile: '7689860247',
+        specializations: {},
+      },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText(/under review/i);
+    expect(screen.queryByText(/pending/i)).toBeNull();
+    expect(screen.getByText('Real Partner')).toBeTruthy();
+    jest.useRealTimers();
+  });
+
+  it('shows a real API load error instead of inventing a partner name', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(apiService, 'getProfile').mockRejectedValueOnce({
+      response: { data: { message: 'Profile service unavailable' } },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText('Profile service unavailable');
+    expect(screen.queryByText(/Partner 0247/i)).toBeNull();
+    jest.useRealTimers();
+  });
+
   it('shows the profile photo saved during registration without another upload', async () => {
     jest.useFakeTimers();
     const registrationPhoto = 'data:image/jpeg;base64,cGhvdG8=';

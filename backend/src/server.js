@@ -7,11 +7,11 @@
  *   /api/superadmin/console  Superadmin console UI API
  */
 const express = require('express');
-const cors = require('cors');
 
 const { getBaseUrl } = require('./config/shared');
 const { ensureUnifiedDatabase } = require('./config/database');
 const { createSuperadminConsole } = require('./apps/superadmin/console');
+const { createCorsMiddleware } = require('./middleware/cors');
 const { isDemoModeEnabled } = require('./utils/demo-mode');
 
 function safeStartMessage(err) {
@@ -120,6 +120,7 @@ async function start() {
 
   const app = express();
   app.disable('x-powered-by');
+  app.use(createCorsMiddleware(env.corsOrigin, env.corsOrigins));
   app.use('/api', (req, res, next) => {
     if (req.get('x-demo-mode') === 'true' && !isDemoModeEnabled()) {
       res.status(409).json({ message: 'This demo build requires DEMO_MODE_ENABLED=true on the backend.' });
@@ -129,15 +130,6 @@ async function start() {
   });
   if (env.trustProxy) app.set('trust proxy', 1);
   app.use(requestId);
-  app.use(cors({
-    origin(origin, callback) {
-      if (!origin || origin === env.corsOrigin || env.corsOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, false);
-    },
-    credentials: true,
-  }));
   app.use('/uploads', express.static(env.uploadsDir));
 
   app.use((req, res, next) => {

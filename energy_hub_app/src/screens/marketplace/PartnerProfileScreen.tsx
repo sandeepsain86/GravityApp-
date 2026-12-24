@@ -161,14 +161,20 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           });
         }
       })
-      .catch(() => {
-        if (active) setProfile({
-          fullName: user?.mobile ? `Partner ${user.mobile.slice(-4)}` : 'Energy Partner',
-          mobile: user?.mobile,
-          email: user?.email,
-          role: user?.role,
-          status: user?.status,
-        });
+      .catch((loadError: any) => {
+        if (active) {
+          setProfile({
+            mobile: user?.mobile,
+            email: user?.email,
+            role: user?.role,
+            status: user?.status,
+          });
+          setProfileError(
+            loadError?.response?.data?.message
+              || loadError?.message
+              || 'Could not load your profile details. Pull the screen again or check your connection.',
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -216,7 +222,10 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const rating = Number(profile?.rating || 0);
   const ratingCount = Number(profile?.ratingCount || 0);
   const jobs = Number(profile?.jobsCompleted || 0);
-  const isApproved = (profile?.status || user?.status) === 'approved';
+  const effectiveStatus = profile?.registrationStatus && profile.registrationStatus !== 'draft'
+    ? profile.registrationStatus
+    : profile?.status || user?.status;
+  const isApproved = effectiveStatus === 'approved';
 
   const specializationState = specializationStateForCompletion;
   const expertiseStatus = profile?.specializationStatus || specializationState.status || 'unsubmitted';
@@ -426,7 +435,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   };
   const getInitial = (n: string) => n.slice(0, 2).toUpperCase();
   const displayValue = (value?: string | number | null) => value === undefined || value === null || value === '' ? 'Not provided' : String(value);
-  const statusLabel = (profile?.status || user?.status || 'under_review').replace(/_/g, String.fromCharCode(32));
+  const statusLabel = (effectiveStatus || 'under_review').replace(/_/g, String.fromCharCode(32));
   const documentStatusColor = (status?: string) => status === 'verified' || status === 'approved'
     ? UI.greenText
     : status === 'rejected'

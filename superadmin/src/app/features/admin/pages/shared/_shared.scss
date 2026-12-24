@@ -1,11 +1,8 @@
 // Shared SCSS for admin page components.
 // Usage inside a component stylesheet:
 //   @use './shared/shared';
-//   .my-grid { @extend %grid-block; }
-//
-// Mixins emit declarations where included; placeholders collapse repeated
-// declaration groups into one compiled rule to help stay under the Angular
-// anyComponentStyle budget. Nothing here emits CSS on its own.
+//   .my-drawer { @include shared.drawer-panel(462px, var(--surface)); }
+// Component files may also copy these mixins; they emit nothing on their own.
 
 // Right-side drawer overlay + panel used by jobs / repair / projects / companies pages.
 @mixin drawer-panel($width: 462px, $background: var(--surface)) {
@@ -51,11 +48,14 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 11px;
-  @if $tone == 'error' {
+
+  @if $tone =='error' {
     border-color: rgba(200, 55, 55, .28);
     background: rgba(200, 55, 55, .08);
     color: var(--danger, #b42318);
-  } @else {
+  }
+
+  @else {
     border-color: rgba(16, 130, 76, .25);
     background: rgba(16, 130, 76, .08);
     color: var(--success, #087443);
@@ -75,14 +75,6 @@
 
 // Horizontal flex rows that pin content to both edges (headings, toolbars).
 %flex-between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-// Same as %flex-between but top-aligned rows (heading blocks with copy + actions).
-%flex-between-start {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
