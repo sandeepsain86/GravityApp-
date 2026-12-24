@@ -50,7 +50,7 @@ export function ProfileScreen() {
   const [companies, setCompanies] = useState([]);
   const [companyError, setCompanyError] = useState('');
   const [switchingCompany, setSwitchingCompany] = useState('');
-  const [emailToken, setEmailToken] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
   const [emailActionBusy, setEmailActionBusy] = useState(false);
   const [emailActionError, setEmailActionError] = useState('');
   const [emailActionMessage, setEmailActionMessage] = useState('');
@@ -124,17 +124,17 @@ export function ProfileScreen() {
   }
 
   async function onVerifyEmail() {
-    const token = emailToken.trim();
-    if (token.length < 20) {
-      setEmailActionError('Paste the complete verification token from the email.');
+    const otp = emailOtp.trim();
+    if (!/^\d{6}$/.test(otp)) {
+      setEmailActionError('Enter the complete 6-digit verification code from your email.');
       return;
     }
     setEmailActionBusy(true);
     setEmailActionError('');
     setEmailActionMessage('');
     try {
-      await verifyEmail(token);
-      setEmailToken('');
+      await verifyEmail(otp);
+      setEmailOtp('');
       setEmailActionMessage('Your email has been verified.');
     } catch (error) {
       setEmailActionError(getErrorMessage(error));
@@ -149,11 +149,11 @@ export function ProfileScreen() {
     setEmailActionMessage('');
     try {
       const result = await resendVerification();
-      setEmailToken('');
+      setEmailOtp('');
       if (result && result.alreadyVerified) {
         await refreshAccount();
       }
-      setEmailActionMessage(result?.message || 'A new verification token has been sent to your email.');
+      setEmailActionMessage(result?.message || 'A new 6-digit verification code has been sent to your email.');
     } catch (error) {
       setEmailActionError(getErrorMessage(error));
     } finally {
@@ -241,29 +241,31 @@ export function ProfileScreen() {
           <Card style={[styles.verificationCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[type.heading, { color: colors.text }]}>Verify your email</Text>
             <Text style={[type.small, { color: colors.textSecondary }]}>
-              We sent a verification token to {user.email}. Paste the complete token here to confirm your email.
+              We sent a 6-digit verification code to {user.email}. Enter the code here to confirm your email.
             </Text>
             <TextField
-              label="Email verification token"
-              value={emailToken}
+              label="Email verification OTP"
+              value={emailOtp}
               onChangeText={(value) => {
-                setEmailToken(value);
+                setEmailOtp(value.replace(/\D/g, '').slice(0, 6));
                 setEmailActionError('');
                 setEmailActionMessage('');
               }}
-              placeholder="Paste the token from your email"
+              placeholder="Enter the 6-digit OTP"
               autoCapitalize="none"
               autoCorrect={false}
               spellCheck={false}
               autoComplete="off"
-              maxLength={512}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              maxLength={6}
             />
             <Banner message={emailActionError} />
             <Button
               title="Verify email"
               onPress={onVerifyEmail}
               loading={emailActionBusy}
-              disabled={!emailToken.trim()}
+              disabled={!emailOtp.trim()}
             />
             <Button
               title="Resend verification email"

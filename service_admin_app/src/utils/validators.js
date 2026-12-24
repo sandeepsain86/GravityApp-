@@ -28,6 +28,20 @@ export function validatePhone(phone) {
   }
 }
 
+export function validateSecondaryPhone(primaryPhone, secondaryPhone) {
+  if (!String(secondaryPhone || '').trim()) return '';
+  const phoneError = validatePhone(secondaryPhone);
+  if (phoneError) return phoneError;
+  try {
+    if (primaryPhone && normalizePhone(primaryPhone) === normalizePhone(secondaryPhone)) {
+      return 'Alternate mobile number must be different from your registered mobile number.';
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 export function validateOtp(otp) {
   if (!/^\d{6}$/.test(String(otp || '').trim())) {
     return 'Enter the 6-digit code.';

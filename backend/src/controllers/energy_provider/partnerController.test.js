@@ -6,6 +6,7 @@ const RegistrationModel = require('../../models/energy_provider/RegistrationMode
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const { db } = require('../../db/energy_provider');
 const { readPartnerSummary } = require('../../models/partner-rating-summary');
+const RegistrationService = require('../../services/energy_provider/registrationService');
 const { getProfile } = require('./partnerController');
 
 async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}) {
@@ -99,4 +100,57 @@ test('partner profile falls back to saved registration personal details', async 
   assert.equal(profile.profilePhoto, 'data:image/png;base64,c2FtcGxl');
   assert.equal(profile.qualification, 'Diploma');
   assert.equal(profile.qualificationDetails, 'Electrical engineering');
+});
+
+test('partner profile update preserves parsed registration details', async (t) => {
+  let registrationUpdates;
+  t.mock.method(UserModel, 'updateById', async () => ({
+    id: 9,
+    full_name: 'Updated Partner',
+    date_of_birth: '1990-01-01',
+    address: '12 Sample Road',
+    emergency_contact_phone: '9000000001',
+    profile_photo: '',
+    qualification_details: 'Updated qualification',
+    specialization_details: {},
+    service_area_details: [],
+  }));
+  t.mock.method(RegistrationModel, 'findByMobile', async () => [{
+    id: 13,
+    partner_role: 'service_partner',
+    account_group_id: 9,
+    status: 'draft',
+    personal_details: JSON.stringify({
+      fullName: 'Old Partner',
+      dateOfBirth: '1990-01-01',
+      address: '12 Sample Road',
+    }),
+    professional_details: JSON.stringify({
+      qualification: 'Diploma',
+      qualificationDetails: 'Old qualification',
+    }),
+  }]);
+  t.mock.method(RegistrationModel, 'updateById', async (_id, updates) => {
+    registrationUpdates = updates;
+  });
+
+  await RegistrationService.updateProfile({
+    id: 9,
+    mobile: '9876543210',
+    role: 'service_partner',
+    account_group_id: 9,
+  }, {
+    fullName: 'Updated Partner',
+    qualificationDetails: 'Updated qualification',
+  });
+
+  assert.deepEqual(registrationUpdates.personal_details, {
+    fullName: 'Updated Partner',
+    dateOfBirth: '1990-01-01',
+    address: '12 Sample Road',
+  });
+  assert.deepEqual(registrationUpdates.professional_details, {
+    qualification: 'Diploma',
+    qualificationDetails: 'Updated qualification',
+  });
 });

@@ -1,4 +1,5 @@
 import { normalizePhone } from '../utils/phone';
+import { validateSecondaryPhone } from '../utils/validators';
 
 describe('Indian mobile number normalization', () => {
   it('normalizes a valid 10-digit Indian mobile number', () => {
@@ -22,5 +23,11 @@ describe('Indian mobile number normalization', () => {
   it('accepts explicit international numbers but rejects unprefixed non-Indian lengths', () => {
     expect(normalizePhone('+1 415 555 2671')).toBe('+14155552671');
     expect(() => normalizePhone('14155552671')).toThrow('Enter a valid 10-digit mobile number');
+  });
+
+  it('rejects an alternate phone that matches the registered phone after normalization', () => {
+    expect(validateSecondaryPhone('+91 98765 43210', '09876543210'))
+      .toBe('Alternate mobile number must be different from your registered mobile number.');
+    expect(validateSecondaryPhone('+91 98765 43210', '9876543211')).toBe('');
   });
 });

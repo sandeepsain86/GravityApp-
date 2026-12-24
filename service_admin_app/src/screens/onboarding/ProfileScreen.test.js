@@ -192,7 +192,7 @@ describe('ProfileScreen onboarding', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith('CompanyDetails');
   });
 
-  it('lets an unverified user submit the token from the email', async () => {
+  it('lets an unverified user submit the 6-digit OTP from the email', async () => {
     mockRoute.name = 'ProfileSettings';
     mockAuth.user = {
       id: 'user-1',
@@ -201,20 +201,20 @@ describe('ProfileScreen onboarding', () => {
       email: 'test@example.com',
       emailVerified: false,
     };
-    const token = 'a'.repeat(43);
+    const otp = '482910';
 
     await act(async () => {
       tree = create(<ProfileScreen />);
     });
     await act(async () => {
-      tree.root.findByProps({ accessibilityLabel: 'Email verification token' })
-        .props.onChangeText(token);
+      tree.root.findByProps({ accessibilityLabel: 'Email verification OTP' })
+        .props.onChangeText(otp);
     });
     await act(async () => {
       await tree.root.findByProps({ accessibilityLabel: 'Verify email' }).props.onPress();
     });
 
-    expect(mockVerifyEmail).toHaveBeenCalledWith(token);
+    expect(mockVerifyEmail).toHaveBeenCalledWith(otp);
     expect(tree.root.findAll((node) => node.children.includes('Your email has been verified.'))).toHaveLength(1);
   });
 });

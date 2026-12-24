@@ -71,7 +71,9 @@ function buildAuthResult(user, session, extras = {}) {
 }
 
 async function issueEmailCode({ userId, email, purpose, ttlMs, client }) {
-  const rawToken = tokenService.generateOpaqueToken();
+  const rawToken = purpose === 'email_verification'
+    ? otpService.generateOtp()
+    : tokenService.generateOpaqueToken();
   const expiresAt = new Date(Date.now() + ttlMs);
   await otpModel.invalidateActive(email, purpose, client);
   await otpModel.create({

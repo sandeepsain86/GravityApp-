@@ -58,7 +58,7 @@ async function sendVerification({ to, fullName, token }) {
     text: [
       `Hello ${fullName},`,
       '',
-      'Paste this verification token in Profile & settings in the Service Admin app:',
+      'Enter this 6-digit verification code in Profile & settings in the Service Admin app:',
       token,
       '',
       'This code expires in 24 hours. If you did not create an account, you can ignore this message.',

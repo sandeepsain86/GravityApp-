@@ -705,14 +705,23 @@ const RegistrationService = {
     const registration = registrations.find((entry) => entry.partner_role === user.role && String(entry.account_group_id || entry.user_id) === String(user.account_group_id || user.id));
     if (registration && ['draft', 'approved'].includes(registration.status)) {
       const registrationUpdates = {};
+      const registrationApi = RegistrationModel.toApi(registration);
+      const personalDetails = { ...(registrationApi?.personalDetails || {}) };
+      const professionalDetails = { ...(registrationApi?.professionalDetails || {}) };
       if (updates.qualificationDetails !== undefined) {
-        registrationUpdates.professional_details = { ...(registration.professional_details || {}), qualificationDetails: dbUpdates.qualification_details };
+        professionalDetails.qualificationDetails = dbUpdates.qualification_details;
       }
-      if (updates.fullName !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), fullName: dbUpdates.full_name };
-      if (updates.dateOfBirth !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), dateOfBirth: dbUpdates.date_of_birth };
-      if (updates.address !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), address: dbUpdates.address };
-      if (updates.emergencyContact !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), emergencyContact: dbUpdates.emergency_contact_phone };
-      if (updates.profilePhoto !== undefined) registrationUpdates.personal_details = { ...(registration.personal_details || {}), ...(registrationUpdates.personal_details || {}), profilePhoto: dbUpdates.profile_photo };
+      if (updates.fullName !== undefined) personalDetails.fullName = dbUpdates.full_name;
+      if (updates.dateOfBirth !== undefined) personalDetails.dateOfBirth = dbUpdates.date_of_birth;
+      if (updates.address !== undefined) personalDetails.address = dbUpdates.address;
+      if (updates.emergencyContact !== undefined) personalDetails.emergencyContact = dbUpdates.emergency_contact_phone;
+      if (updates.profilePhoto !== undefined) personalDetails.profilePhoto = dbUpdates.profile_photo;
+      if (['fullName', 'dateOfBirth', 'address', 'emergencyContact', 'profilePhoto'].some((key) => updates[key] !== undefined)) {
+        registrationUpdates.personal_details = personalDetails;
+      }
+      if (updates.qualificationDetails !== undefined) {
+        registrationUpdates.professional_details = professionalDetails;
+      }
       if (serviceAreaDetails) {
         registrationUpdates.service_area_details = serviceAreaDetails;
         registrationUpdates.service_areas = dbUpdates.service_areas;

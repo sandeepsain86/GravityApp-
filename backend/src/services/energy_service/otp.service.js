@@ -191,6 +191,7 @@ module.exports = {
   sendOtp,
   verifyOtp,
   hashOtp,
+  generateOtp,
   normalizePurpose,
   serviceCompletionPurpose,
 };

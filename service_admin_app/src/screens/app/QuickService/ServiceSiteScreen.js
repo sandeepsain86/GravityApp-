@@ -162,7 +162,6 @@ export function ServiceSiteScreen() {
           </Text>
           <Text style={type.small}>
             {standardCharge.label} — {formatCharge(standardCharge.charge)} fixed service charge.
-            Priority extra charge for Critical / Urgent is shown separately.
           </Text>
         </View>
       ) : null}

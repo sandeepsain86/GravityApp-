@@ -5,7 +5,11 @@ import {
 import { useCatalog } from '../../flows/useCatalog';
 import { useTheme } from '../../theme/ThemeContext';
 import { getErrorMessage } from '../../utils/errors';
-import { validateEmail, validateName, validatePhone } from '../../utils/validators';
+import {
+  validateEmail,
+  validateName,
+  validateSecondaryPhone,
+} from '../../utils/validators';
 import { Banner } from '../Banner';
 import { Button } from '../Button';
 import { Glyph } from '../Glyph';
@@ -112,7 +116,7 @@ export function ProfileForm({
       if (emailError) nextErrors.email = emailError;
     }
     if (secondaryPhone.trim()) {
-      const phoneError = validatePhone(secondaryPhone);
+      const phoneError = validateSecondaryPhone(initialPhone, secondaryPhone);
       if (phoneError) nextErrors.secondaryPhone = phoneError;
     }
     if (showRole && !role) nextErrors.role = 'Choose your role.';
@@ -190,7 +194,7 @@ export function ProfileForm({
         autoComplete="tel"
         textContentType="telephoneNumber"
         placeholder="+91 98765 43210"
-        hint="Optional contact number. It will not be used to sign in."
+        hint="Optional contact number. It must be different from your registered mobile number and will not be used to sign in."
       />
       {note ? (
         <View style={[styles.note, { backgroundColor: colors.successSurface, borderRadius: radius.md }]}>

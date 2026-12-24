@@ -20,6 +20,10 @@ const fullNameSchema = z.string()
   .regex(/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u, 'Name contains unsupported characters.');
 
 const opaqueTokenSchema = z.string().trim().min(20).max(512);
+const emailVerificationCodeSchema = z.string().trim().regex(
+  /^\d{6}$/,
+  'Enter the 6-digit verification code.',
+);
 
 const phoneSchema = z.string().trim().min(10).max(20).transform((value, ctx) => {
   try {
@@ -116,7 +120,7 @@ const profileSchema = z.object({
 
 const verifyEmailSchema = z.object({
   body: z.object({
-    token: opaqueTokenSchema,
+    token: emailVerificationCodeSchema,
   }).strict(),
   query: z.object({}).passthrough(),
   params: z.object({}).passthrough(),

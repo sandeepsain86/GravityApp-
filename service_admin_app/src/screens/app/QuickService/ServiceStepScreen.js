@@ -37,7 +37,6 @@ import {
   isValidPriorityOffer,
   minimumPriorityOffer,
 } from '../../../flows/priorityOffer';
-import { formatCharge, standardTaskCharge } from '../../../flows/standardTaskCharges';
 
 function categoryPresentation(draft) {
   return {
@@ -98,9 +97,6 @@ export function ServiceStepScreen() {
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
-  const taskCharge = standardTaskCharge(draft);
-  const priorityExtra = priorityLevel && priorityLevel !== 'standard' ? priorityOffer : 0;
-  const estimatedServiceTotal = (taskCharge ? taskCharge.charge : 0) + priorityExtra;
   const progress = finished ? phaseProgress(trail, 'site') : stepProgress(trail, current.title);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const sectionY = useRef({});
@@ -586,41 +582,6 @@ export function ServiceStepScreen() {
 
       {sections.map((step, index) => renderSection(step, index))}
 
-      {taskCharge ? (
-        <View style={[styles.feeTotalCard, {
-          backgroundColor: colors.primary,
-          borderColor: colors.primaryDark,
-          borderRadius: radius.card,
-        }]}
-        >
-          <View style={[styles.feeIcon, { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: radius.md }]}>
-            <Glyph name="cover" color={colors.onAccent} size={22} />
-          </View>
-          <View style={styles.feeCopy}>
-            <Text style={[type.label, { color: colors.onAccent, opacity: 0.9 }]}>
-              FIXED SERVICE CHARGE · {taskCharge.label}
-            </Text>
-            <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
-              {formatCharge(taskCharge.charge)}
-            </Text>
-            {priorityExtra > 0 ? (
-              <Text style={[type.small, { color: colors.onAccent }]}>
-                Priority extra charge · {priorityLevel}: {formatCharge(priorityExtra)}
-              </Text>
-            ) : null}
-            <Text style={[type.label, { color: colors.onAccent, opacity: 0.9, marginTop: 6 }]}>
-              ESTIMATED SERVICE TOTAL
-            </Text>
-            <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
-              {formatCharge(estimatedServiceTotal)}
-            </Text>
-            <Text style={[type.small, { color: colors.onAccent, opacity: 0.85 }]}>
-              Travel or visit fees, if applicable, are calculated from the partner's GPS after the trip.
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
       {finished ? (
         <View
           style={styles.section}
@@ -731,37 +692,6 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 10,
-  },
-  feeAmount: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  feeCard: {
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1.5,
-  },
-  feeTotalCard: {
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1.5,
-  },
-  feeIcon: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  feeCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
   },
   choiceGrid: {
     flexDirection: 'row',

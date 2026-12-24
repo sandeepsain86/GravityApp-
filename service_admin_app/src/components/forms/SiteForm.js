@@ -108,6 +108,7 @@ export function SiteForm({
         value={values.siteName}
         onChangeText={(value) => setField('siteName', value)}
         error={errors.siteName}
+        hint="Use a clear location label, e.g. Site 1, Site 2, Plant 1, Plant 2, Warehouse 1, or Main Office."
       />
       <TextField
         label="Full address"
