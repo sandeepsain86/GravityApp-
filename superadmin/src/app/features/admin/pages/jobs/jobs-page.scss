@@ -1,6 +1,7 @@
+﻿@use '../shared/shared';
+
 .jobs-page {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 11px;
   color: var(--t);
 }
@@ -110,8 +111,7 @@
 }
 
 .job-metric {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   min-height: 80px;
   align-content: center;
   gap: 2px;
@@ -329,12 +329,11 @@
 .drawer-footer button { min-height: 28px; padding: 0 8px; border-radius: 7px; font-size: 10px; cursor: pointer; }
 .quick-assign { min-width: 0; flex: 1 1 130px; }
 .job-detail-button { border: 1px solid var(--theme-1); background: var(--theme-1); color: var(--theme-1-text); }
-.job-complete-button { border: 1px solid var(--border); background: transparent; color: var(--t-2); }
 .jobs-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 6px; padding: 28px 12px; text-align: center; }
 .jobs-empty h3 { margin: 0; font-size: 14px; }
 .jobs-empty p { margin: 0; color: var(--t-2); font-size: 11px; }
 
-.job-drawer-backdrop { position: fixed; z-index: 1200; inset: 0; display: flex; justify-content: flex-end; background: rgba(11, 18, 32, .48); }
+.job-drawer-backdrop { @include shared.drawer-backdrop(1200); background: rgba(11, 18, 32, .48); }
 .job-drawer { display: flex; width: min(462px, 100%); height: 100%; flex-direction: column; border-left: 1px solid var(--border); background: var(--bg-1); box-shadow: -16px 0 45px rgba(11, 18, 32, .2); outline: 0; }
 .drawer-header { flex: 0 0 auto; align-items: flex-start; padding: 14px 15px 11px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .drawer-header h2 { margin: 5px 0 4px; font-size: 20px; font-weight: 600; }
@@ -354,11 +353,7 @@
 .detail-block > p { margin: 0; color: var(--t-2); line-height: 1.5; }
 .assignment-control { display: grid; }
 .assignment-control select { width: 100%; }
-.workflow-field input,
-.workflow-field textarea { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-1); color: var(--t); font: inherit; font-size: 11px; }
-.workflow-field textarea { resize: vertical; }
-.workflow-action { min-height: 30px; padding: 0 8px; font-size: 10px; cursor: pointer; }
-.delivery-stage-current { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.workflow-hint { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .delivery-stage-current > div { display: grid; gap: 4px; }
 .delivery-stage-current > div > span,
 .stage-age { color: var(--t-3); font-size: 10px; }
@@ -391,7 +386,6 @@
 .timeline-title-row time { color: var(--t-3); font-size: 9px; }
 .drawer-footer { flex: 0 0 auto; justify-content: flex-end; padding: 8px 15px; border-top: 1px solid var(--border); background: var(--surface); }
 .drawer-footer .workflow-hint { margin: 0 auto 0 0; }
-.drawer-complete-button { border: 1px solid var(--theme-1); background: var(--theme-1); color: var(--theme-1-text); }
 .drawer-secondary-button { border: 1px solid var(--border); background: transparent; color: var(--t-2); }
 
 @media (max-width: 900px) {

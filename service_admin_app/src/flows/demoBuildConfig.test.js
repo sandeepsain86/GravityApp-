@@ -33,13 +33,13 @@ describe('demo build configuration', () => {
       __esModule: true,
       default: {
         DEMO_BUILD: 'true',
-        EXPO_PUBLIC_API_URL: 'https://gravityapp.onrender.com',
+        EXPO_PUBLIC_API_URL: 'https://gravityapp-oxrz.onrender.com',
       },
     }));
 
     const { API_URL } = require('../config/apiConfig');
 
-    expect(API_URL).toBe('https://gravityapp.onrender.com');
+    expect(API_URL).toBe('https://gravityapp-oxrz.onrender.com');
   });
 
   it('keeps ordinary release builds on the live HTTPS API without demo mode', () => {
@@ -55,7 +55,7 @@ describe('demo build configuration', () => {
     const { API_URL } = require('../config/apiConfig');
     const { DEMO_MODE_ENABLED } = require('../config/demoMode');
 
-    expect(API_URL).toBe('https://gravityapp.onrender.com');
+    expect(API_URL).toBe('https://gravityapp-oxrz.onrender.com');
     expect(DEMO_MODE_ENABLED).toBe(false);
   });
 

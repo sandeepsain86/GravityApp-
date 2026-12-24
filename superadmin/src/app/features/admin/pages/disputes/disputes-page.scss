@@ -1,11 +1,12 @@
+﻿@use '../shared/shared';
+
 :host {
   display: block;
   min-width: 0;
 }
 
 .disputes-page {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   align-content: start;
   gap: 14px;
   color: var(--t-2);
@@ -73,8 +74,7 @@
 }
 
 .disputes-kpi > div {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 3px;
 }
 
@@ -119,8 +119,7 @@
 }
 
 .disputes-chart {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   align-content: start;
   gap: 12px;
   margin: 0;
@@ -356,8 +355,7 @@
 }
 
 .aging-column {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   height: 100%;
   grid-template-rows: auto minmax(0, 1fr) auto;
   align-items: end;
@@ -403,8 +401,7 @@
 }
 
 .trend-week {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 6px;
 }
@@ -472,8 +469,7 @@
 }
 
 .partner-rank {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
@@ -496,8 +492,7 @@
 }
 
 .partner-rank-copy {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 2px;
 }
 
@@ -526,8 +521,7 @@
 }
 
 .disputes-workspace {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 0;
   margin: 0;
   padding: 0;
@@ -536,18 +530,14 @@
 }
 
 .case-register {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 12px;
   padding: 15px;
   border-bottom: 1px solid var(--border);
 }
 
 .register-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  @extend %flex-between;
 }
 
 .register-heading h2 {
@@ -740,8 +730,7 @@
 }
 
 .case-register-context > span {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   flex: 1 1 0;
   gap: 3px;
 }
@@ -807,8 +796,7 @@
 }
 
 .case-dossier {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   align-content: start;
   gap: 14px;
   padding: 16px;
@@ -818,10 +806,7 @@
 }
 
 .dossier-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  @extend %flex-between;
 }
 
 .dossier-heading h2 {
@@ -874,8 +859,7 @@
 }
 
 .dossier-facts > div {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 4px;
   padding: 10px;
   border: 1px solid var(--border);
@@ -896,16 +880,14 @@
 }
 
 .dossier-body {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   grid-template-columns: minmax(0, 1.5fr) minmax(260px, .78fr);
   align-items: start;
   gap: 14px;
 }
 
 .dossier-evidence {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   align-content: start;
   gap: 12px;
 }
@@ -934,8 +916,7 @@
 }
 
 .evidence-grid article {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 5px;
   padding: 10px;
   border: 1px solid var(--border);
@@ -957,8 +938,7 @@
 }
 
 .detail-block {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 8px;
 }
 
@@ -970,8 +950,7 @@
 }
 
 .evidence-entry {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   grid-template-columns: minmax(105px, .6fr) minmax(0, 1.4fr);
   gap: 10px;
   margin: 0;
@@ -1011,8 +990,7 @@
 .timeline-list li span { color: var(--t-3); font-size: 8px; }
 
 .dossier-resolution {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 12px;
   padding: 13px;
   border: 1px solid var(--border);
@@ -1021,8 +999,7 @@
 }
 
 .detail-actions {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   gap: 9px;
 }
 

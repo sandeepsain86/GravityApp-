@@ -1,0 +1,90 @@
+// Shared SCSS for admin page components.
+// Usage inside a component stylesheet:
+//   @use './shared/shared';
+//   .my-grid { @extend %grid-block; }
+//
+// Mixins emit declarations where included; placeholders collapse repeated
+// declaration groups into one compiled rule to help stay under the Angular
+// anyComponentStyle budget. Nothing here emits CSS on its own.
+
+// Right-side drawer overlay + panel used by jobs / repair / projects / companies pages.
+@mixin drawer-panel($width: 462px, $background: var(--surface)) {
+  display: flex;
+  width: min($width, 100%);
+  height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: $background;
+  box-shadow: -16px 0 48px rgba(0, 0, 0, .17);
+  outline: 0;
+}
+
+@mixin drawer-backdrop($z-index: 1250) {
+  position: fixed;
+  z-index: $z-index;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(10, 18, 30, .5);
+  backdrop-filter: blur(2px);
+}
+
+// Small rounded status/pill badge (filter pills, table badges, tag chips).
+@mixin pill($background: var(--surface-2), $color: var(--t-2), $font-size: 9px) {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: $background;
+  color: $color;
+  font-size: $font-size;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+// Success / error inline message used by repair & projects pages.
+@mixin status-message($tone: 'error') {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+  @if $tone == 'error' {
+    border-color: rgba(200, 55, 55, .28);
+    background: rgba(200, 55, 55, .08);
+    color: var(--danger, #b42318);
+  } @else {
+    border-color: rgba(16, 130, 76, .25);
+    background: rgba(16, 130, 76, .08);
+    color: var(--success, #087443);
+  }
+}
+
+// Comma-separated placeholder selectors extended by page stylesheets.
+// These exist to collapse repeated declaration groups (grid containers,
+// flex headers) into one compiled rule so component styles stay under the
+// Angular anyComponentStyle budget. They generate no CSS on their own.
+
+// Display grid containers with min-width containment (card grids, scroll lists).
+%grid-block {
+  display: grid;
+  min-width: 0;
+}
+
+// Horizontal flex rows that pin content to both edges (headings, toolbars).
+%flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+// Same as %flex-between but top-aligned rows (heading blocks with copy + actions).
+%flex-between-start {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}

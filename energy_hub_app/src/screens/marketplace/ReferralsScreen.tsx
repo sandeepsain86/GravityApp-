@@ -35,7 +35,7 @@ interface ReferralRecord {
 
 const COMMISSION_RATE = 0.2;
 const MAX_COMMISSION_SERVICES = 3;
-const REFERRAL_LINK = 'https://gravityapp.onrender.com/referral/GH-ROHIT26';
+const REFERRAL_LINK = 'https://gravityapp-oxrz.onrender.com/referral/GH-ROHIT26';
 
 const REFERRALS: ReferralRecord[] = [
   {

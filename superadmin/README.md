@@ -10,7 +10,7 @@ npm start
 ```
 
 Open `http://localhost:4200`. The development server proxies API requests through [proxy.conf.json](./proxy.conf.json).
-Production builds use `https://gravityapp.onrender.com` as the API origin; local development continues to use the proxy.
+Production builds use `https://gravityapp-oxrz.onrender.com` as the API origin; local development continues to use the proxy.
 
 ## Validation
 

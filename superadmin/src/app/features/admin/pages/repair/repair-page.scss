@@ -1,3 +1,5 @@
+﻿@use '../shared/shared';
+
 .repair-kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -49,8 +51,7 @@
 }
 
 .repair-chart-card {
-  display: grid;
-  min-width: 0;
+  @extend %grid-block;
   min-height: 238px;
   align-content: start;
   gap: 9px;
@@ -223,43 +224,19 @@
 }
 
 .repair-message {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.repair-message-error {
-  border-color: rgba(200, 55, 55, .28);
-  background: rgba(200, 55, 55, .08);
-  color: var(--danger, #b42318);
+  @include shared.status-message('error');
 }
 
 .repair-message-success {
-  border-color: rgba(22, 130, 76, .25);
-  background: rgba(22, 130, 76, .08);
-  color: var(--success, #087443);
+  @include shared.status-message('success');
 }
 
 .repair-drawer-backdrop {
-  position: fixed;
-  z-index: 1250;
-  inset: 0;
-  display: flex;
-  justify-content: flex-end;
-  background: rgba(10, 18, 30, .5);
-  backdrop-filter: blur(2px);
+  @include shared.drawer-backdrop;
 }
 
 .repair-drawer {
-  display: flex;
-  width: min(462px, 100%);
-  height: 100dvh;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: -16px 0 48px rgba(0, 0, 0, .17);
-  outline: 0;
+  @include shared.drawer-panel(462px, var(--surface));
 }
 
 .repair-drawer-header {

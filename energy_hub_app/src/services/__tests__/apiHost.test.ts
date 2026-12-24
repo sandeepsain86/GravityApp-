@@ -8,7 +8,7 @@ describe('resolveApiHost', () => {
     const developmentBuild = typeof __DEV__ !== 'undefined' && __DEV__;
 
     expect(DEMO_MODE_ENABLED).toBe(developmentBuild);
-    expect(API_URL).toBe(developmentBuild ? 'http://127.0.0.1:3000' : 'https://gravityapp.onrender.com');
+    expect(API_URL).toBe(developmentBuild ? 'http://127.0.0.1:3000' : 'https://gravityapp-oxrz.onrender.com');
   });
 
   it('uses the configured live API URL in a demo release build', () => {
@@ -20,12 +20,12 @@ describe('resolveApiHost', () => {
         jest.doMock('react-native-config', () => ({
           __esModule: true,
           default: {
-            API_URL: 'https://gravityapp.onrender.com',
+            API_URL: 'https://gravityapp-oxrz.onrender.com',
             DEMO_BUILD: 'true',
           },
         }));
         const demoConfig = require('../../config/apiConfig');
-        expect(demoConfig.API_URL).toBe('https://gravityapp.onrender.com');
+        expect(demoConfig.API_URL).toBe('https://gravityapp-oxrz.onrender.com');
       });
     } finally {
       if (originalDev === undefined) delete testGlobal.__DEV__;
