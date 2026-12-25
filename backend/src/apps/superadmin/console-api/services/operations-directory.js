@@ -454,7 +454,8 @@ async function getJobs() {
          ) travel_fee_payment ON job.job_type = 'service'
          LEFT JOIN LATERAL (
            SELECT quote.revision, quote.status, quote.service_charge,
-                  quote.parts_total, quote.total_amount
+                  quote.parts_total, quote.total_amount,
+                  COALESCE((to_jsonb(quote)->>'gst_amount')::numeric, 0) AS gst_amount
              FROM energy_provider.job_quotes quote
             WHERE quote.job_id = job.id
             ORDER BY quote.revision DESC

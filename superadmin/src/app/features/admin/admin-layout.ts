@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked, ViewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
-import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { ProfileApiService } from '../../core/services/profile-api.service';
@@ -104,7 +105,12 @@ export class AdminLayout {
   ];
 
   constructor() {
-    this.operations.loadAuthorizedData();
+    this.operations.loadDomainForRoute?.(this.router.url);
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationEnd) {
+        this.operations.loadDomainForRoute?.(event.urlAfterRedirects);
+      }
+    });
     this.updateActiveNavGroup();
     effect(() => {
       void this.profileApi.loadAvatar(this.user()?.avatarUrl ?? null);

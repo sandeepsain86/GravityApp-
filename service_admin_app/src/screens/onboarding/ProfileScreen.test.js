@@ -192,6 +192,19 @@ describe('ProfileScreen onboarding', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith('CompanyDetails');
   });
 
+  it('shows an error instead of rendering malformed company data', async () => {
+    mockRoute.name = 'ProfileSettings';
+    mockCompanyMine.mockResolvedValue({ companies: { id: 'company-1' } });
+
+    await act(async () => {
+      tree = create(<ProfileScreen />);
+    });
+
+    expect(tree.root.findAll((node) => node.children.includes(
+      'Could not show all companies because the server returned invalid company data.',
+    ))).toHaveLength(1);
+  });
+
   it('lets an unverified user submit the 6-digit OTP from the email', async () => {
     mockRoute.name = 'ProfileSettings';
     mockAuth.user = {

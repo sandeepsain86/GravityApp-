@@ -117,6 +117,9 @@ interface ProfileData extends ProfileCompletionData {
   id?: string | number;
 }
 
+const isRecord = (value: unknown): boolean =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
 export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout, login } = useAuth();
   const { avatarUri, setAvatarUri } = useUserPreferences();
@@ -146,18 +149,54 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     apiService.getProfile()
       .then((response) => {
         if (active) {
-          const loadedProfile = response.data || {};
-          setProfile(loadedProfile);
-          if (typeof loadedProfile.profilePhoto === 'string' && loadedProfile.profilePhoto) {
-            void setAvatarUri(loadedProfile.profilePhoto);
+          const loadedProfile = response?.data;
+          if (!isRecord(loadedProfile)) {
+            setProfile({
+              mobile: user?.mobile,
+              email: user?.email,
+              role: user?.role,
+              status: user?.status,
+            });
+            setProfileError('Could not load your profile details because the server returned invalid data.');
+            return;
           }
-          setUserServiceAreaDetails(Array.isArray(loadedProfile.serviceAreaDetails) ? loadedProfile.serviceAreaDetails : []);
+          const profileCollections = [
+            loadedProfile.documents,
+            loadedProfile.roleAccounts,
+            loadedProfile.serviceAreaDetails,
+          ];
+          const hasInvalidCollections = profileCollections.some((collection) => (
+            collection != null
+            && (!Array.isArray(collection) || collection.some((entry) => !isRecord(entry)))
+          ));
+          const safeProfile = {
+            ...loadedProfile,
+            documents: Array.isArray(loadedProfile.documents)
+              ? loadedProfile.documents.filter(isRecord)
+              : [],
+            roleAccounts: Array.isArray(loadedProfile.roleAccounts)
+              ? loadedProfile.roleAccounts.filter(isRecord)
+              : [],
+            serviceAreaDetails: Array.isArray(loadedProfile.serviceAreaDetails)
+              ? loadedProfile.serviceAreaDetails.filter(isRecord)
+              : [],
+          };
+          setProfile(safeProfile);
+          setProfileError(hasInvalidCollections
+            ? 'Some profile details could not be displayed because the server returned invalid data.'
+            : '');
+          if (typeof safeProfile.profilePhoto === 'string' && safeProfile.profilePhoto) {
+            void setAvatarUri(safeProfile.profilePhoto).catch(() => {
+              if (active) setProfileError('Profile loaded, but the profile photo could not be saved on this device.');
+            });
+          }
+          setUserServiceAreaDetails(safeProfile.serviceAreaDetails);
           setPersonalDraft({
-            fullName: loadedProfile.fullName || '',
-            dateOfBirth: loadedProfile.dateOfBirth || '',
-            address: loadedProfile.address || '',
-            emergencyContact: loadedProfile.emergencyContact || '',
-            qualificationDetails: loadedProfile.qualificationDetails || loadedProfile.qualification || '',
+            fullName: safeProfile.fullName || '',
+            dateOfBirth: safeProfile.dateOfBirth || '',
+            address: safeProfile.address || '',
+            emergencyContact: safeProfile.emergencyContact || '',
+            qualificationDetails: safeProfile.qualificationDetails || safeProfile.qualification || '',
           });
         }
       })
@@ -255,7 +294,9 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const savedPreview = savedItems.slice(0, 3);
   const activeSpecializationCount = Object.values(approvedExpertise).filter((value) => value.enabled || categorySkills(value).length).length
     || Object.values(savedExpertise).filter((value) => value.enabled || categorySkills(value).length).length;
-  const documents: Array<{ type?: string; fileName?: string; status?: string }> = profile?.documents || [];
+  const documents: Array<{ type?: string; fileName?: string; status?: string }> = Array.isArray(profile?.documents)
+    ? profile.documents.filter(isRecord)
+    : [];
   const serviceAreas: string[] = Array.isArray(profile?.serviceAreas)
     ? profile!.serviceAreas!
     : profile?.serviceArea
@@ -265,9 +306,8 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
 
   const currentRole = (profile?.role || user?.role || 'service_partner') as UserRole;
   // Keep legacy role records intact in API data, but show only Service Partner in this app UI.
-  const availableRoleAccounts = ((profile as any)?.roleAccounts || []).filter(
-    (account: { role?: string }) => account.role === 'service_partner'
-  );
+  const availableRoleAccounts = (Array.isArray(profile?.roleAccounts) ? profile.roleAccounts : [])
+    .filter((account) => isRecord(account) && account.role === 'service_partner');
   const profileDirty = JSON.stringify(userServiceAreaDetails) !== JSON.stringify(profile?.serviceAreaDetails || []);
   const saveServiceAreas = async () => {
     setSaving(true);

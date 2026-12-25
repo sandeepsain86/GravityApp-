@@ -480,6 +480,40 @@ export class AdminApiService {
     return response.registrations;
   }
 
+  async getRegistrationsPage(options: {
+    page: number;
+    pageSize: number;
+    q?: string;
+    app?: 'all' | 'energy-hub' | 'service-admin';
+    role?: 'all' | 'service' | 'repairing' | 'panelmaker' | 'supplier';
+  }): Promise<{
+    registrations: PlatformRegistration[];
+    total: number;
+    page: number;
+    pageSize: number;
+    pageCount: number;
+    energyHubCount?: number;
+    serviceAdminCount?: number;
+  }> {
+    const params = new URLSearchParams({
+      page: String(options.page),
+      pageSize: String(options.pageSize),
+      app: options.app || 'all',
+      role: options.role || 'all',
+    });
+    if (options.q) params.set('q', options.q);
+    const response = await firstValueFrom(
+      this.http.get<{
+        registrations: PlatformRegistration[];
+        total: number;
+        page: number;
+        pageSize: number;
+        pageCount: number;
+      }>(`${API_PREFIX}/admin/registrations?${params.toString()}`, { withCredentials: true }),
+    );
+    return response;
+  }
+
   async getRegistrationDetails(id: string): Promise<PlatformRegistrationDetails> {
     const response = await firstValueFrom(
       this.http.get<{ details: PlatformRegistrationDetails }>(

@@ -37,7 +37,21 @@ interface ApiDependencies {
     updateCustomerAppModule(moduleKey: string, enabled: boolean, reason: string): Promise<Record<string, unknown>>;
   };
   platformDirectory?: {
-    listRegistrations(): Promise<PlatformRegistration[]>;
+    listRegistrations(options?: {
+      page?: number | string;
+      pageSize?: number | string;
+      q?: string;
+      app?: string;
+      role?: string;
+    }): Promise<PlatformRegistration[] | {
+      registrations: PlatformRegistration[];
+      total: number;
+      page: number;
+      pageSize: number;
+      pageCount: number;
+      energyHubCount?: number;
+      serviceAdminCount?: number;
+    }>;
     getRegistrationDetails(id: string): Promise<PlatformRegistrationDetails | null>;
     reviewRegistration?(id: string, decision: string, reason?: string): Promise<PlatformRegistrationDetails | null>;
   };
@@ -1955,12 +1969,39 @@ export function createApiRouter(dependencies: ApiDependencies): Router {
     '/admin/registrations',
     authenticate,
     requirePermission(access, 'directory', 'view'),
-    async (_request, response): Promise<void> => {
+    async (request, response): Promise<void> => {
       if (!platformDirectory) {
         response.status(503).json({ message: 'The platform registration directory is unavailable.' });
         return;
       }
-      response.json({ registrations: await platformDirectory.listRegistrations() });
+      const query = request.query as Record<string, unknown>;
+      const hasPagination = ['page', 'pageSize', 'q', 'app', 'role']
+        .some((key) => Object.prototype.hasOwnProperty.call(query, key));
+      if (!hasPagination) {
+        response.json({ registrations: await platformDirectory.listRegistrations() });
+        return;
+      }
+      const options = {
+        page: typeof query.page === 'string' ? query.page : '1',
+        pageSize: typeof query.pageSize === 'string' ? query.pageSize : '24',
+        q: typeof query.q === 'string' ? query.q : '',
+        app: typeof query.app === 'string' ? query.app : 'all',
+        role: typeof query.role === 'string' ? query.role : 'all',
+      };
+      const result = await platformDirectory.listRegistrations(options);
+      if (Array.isArray(result)) {
+        response.json({ registrations: result });
+        return;
+      }
+      response.json({
+        registrations: result.registrations,
+        total: result.total,
+        page: result.page,
+        pageSize: result.pageSize,
+        pageCount: result.pageCount,
+        energyHubCount: result.energyHubCount,
+        serviceAdminCount: result.serviceAdminCount,
+      });
     },
   );
 

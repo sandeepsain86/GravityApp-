@@ -68,6 +68,30 @@ test('nearby ranking uses real coordinates, service areas, and configured radius
   assert.deepEqual(rankPartnersForJob([partner(6, 18.52, 73.85)], { ...job, latitude: null }), []);
 });
 
+test('service-area fallback keeps a request visible when the GPS pin is outside the 10 km radius', () => {
+  const fallback = partner(7, 26.917, 75.716, 0, 'Jaipur');
+  const request = {
+    ...job,
+    site_area: 'Jaipur',
+    latitude: 37.421998,
+    longitude: -122.084,
+  };
+
+  assert.deepEqual(rankPartnersForJob([fallback], request).map((item) => item.id), [7]);
+});
+
+test('service-area fallback includes approved partners without a GPS fix', () => {
+  const noGps = partner(8, null, null, 0, 'Jaipur');
+  const request = {
+    ...job,
+    site_area: 'Jaipur',
+    latitude: 37.421998,
+    longitude: -122.084,
+  };
+
+  assert.deepEqual(rankPartnersForJob([noGps], request).map((item) => item.id), [8]);
+});
+
 test('nearby map returns anonymous approximate coordinates for eligible partners only', async () => {
   const partners = [
     partner(1, 18.52, 73.86),
@@ -148,4 +172,55 @@ test('sequential dispatch offers the nearest eligible partner for 40 seconds the
 
   assert.equal(responses[0].response, 'expired');
   assert.equal(responses[1].partner_id, 2);
+});
+
+test('sequential dispatch falls back to approved online partners when fresh GPS is unavailable', async () => {
+  const responses = [];
+  const fallbackPartner = {
+    ...partner(7, 26.917, 75.716, 0, 'Jaipur'),
+    location_updated_at: '2026-12-01T10:00:00.000Z',
+  };
+  const now = new Date('2026-12-14T10:00:00.000Z');
+  const db = {
+    async transaction(callback) {
+      return callback({
+        async run() { return { affectedRows: 1 }; },
+      });
+    },
+  };
+  const partnerResponseModel = {
+    findByJob: async () => responses.map((row) => ({ ...row })),
+    create: async (data) => {
+      responses.push({
+        id: responses.length + 1,
+        job_id: data.jobId,
+        partner_id: data.partnerId,
+        response: data.response,
+        offer_expires_at: data.offerExpiresAt,
+      });
+    },
+    updateById: async () => {},
+  };
+
+  const result = await advanceSequentialServiceOffers({
+    db,
+    jobModel: {
+      findOpenForRole: async () => [{
+        ...job,
+        site_area: 'Jaipur',
+        latitude: 37.421998,
+        longitude: -122.084,
+      }],
+    },
+    userModel: {
+      findAvailableWithFreshLocation: async () => [],
+      findAvailable: async () => [fallbackPartner],
+    },
+    partnerResponseModel,
+    listEligibleJobs: async () => [{ id: job.id }],
+    now,
+  });
+
+  assert.equal(result.offeredCount, 1);
+  assert.equal(responses[0].partner_id, 7);
 });

@@ -38,7 +38,11 @@ const UserModel = {
    *  be offered a job. */
   findAvailable: async (role, handle = db) =>
     handle.query(
-      `SELECT * FROM \`${TABLE}\`
+      `SELECT id, mobile, email, role, account_group_id, status,
+              full_name, business_name, specialization_status, specialization_details,
+              service_areas, travel_radius_km, is_online, is_busy,
+              current_latitude, current_longitude, location_accuracy_m, location_updated_at
+         FROM \`${TABLE}\`
         WHERE \`role\` = ?
           AND \`status\` = 'approved'
           AND \`is_online\` = 1
@@ -48,7 +52,11 @@ const UserModel = {
 
   findAvailableWithFreshLocation: async (role, freshAfter, handle = db) =>
     handle.query(
-      `SELECT * FROM \`${TABLE}\`
+      `SELECT id, mobile, email, role, account_group_id, status,
+              full_name, business_name, specialization_status, specialization_details,
+              service_areas, travel_radius_km, is_online, is_busy,
+              current_latitude, current_longitude, location_accuracy_m, location_updated_at
+         FROM \`${TABLE}\`
         WHERE \`role\` = ?
           AND \`status\` = 'approved'
           AND \`is_online\` = 1

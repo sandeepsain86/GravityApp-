@@ -19,7 +19,19 @@ export function useCompanySites() {
     setError('');
     try {
       const data = await siteApi.list(company.id);
-      setSites((data && data.sites) || []);
+      const listedSites = data && data.sites;
+      if (listedSites == null) {
+        setSites([]);
+        return;
+      }
+      if (!Array.isArray(listedSites) || listedSites.some((site) => !site
+        || typeof site !== 'object'
+        || Array.isArray(site)
+        || (typeof site.id !== 'string' && typeof site.id !== 'number'))) {
+        setError('Could not load saved sites because the server returned invalid site data.');
+        return;
+      }
+      setSites(listedSites);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

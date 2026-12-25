@@ -65,7 +65,7 @@ function rankPartnersForJob(partners, job) {
   const jobLatitude = Number(job.latitude);
   const jobLongitude = Number(job.longitude);
 
-  return partners
+  const ranked = partners
     .filter((partner) => isWithinServiceArea(partner, job)
       && validCoordinate(partner.current_latitude, partner.current_longitude))
     .map((partner) => ({
@@ -86,6 +86,14 @@ function rankPartnersForJob(partners, job) {
       || String(left.partner.id).localeCompare(String(right.partner.id), undefined, { numeric: true }),
     )
     .map(({ partner }) => partner);
+
+  if (ranked.length) return ranked;
+
+  return partners
+    .filter((partner) => isWithinServiceArea(partner, job))
+    .sort((left, right) =>
+      String(left.id).localeCompare(String(right.id), undefined, { numeric: true }),
+    );
 }
 
 function createServiceOfferDispatch({
@@ -170,10 +178,13 @@ async function advanceSequentialServiceOffers({
         .filter((row) => ['offered', 'declined', 'expired', 'accepted', 'cancelled'].includes(row.response))
         .map((row) => String(row.partner_id))
     );
-    const partners = await userModel.findAvailableWithFreshLocation(
+    const freshPartners = await userModel.findAvailableWithFreshLocation(
       'service_partner',
       new Date(now.getTime() - locationFreshnessMs).toISOString(),
     );
+    const partners = freshPartners.length
+      ? freshPartners
+      : await userModel.findAvailable('service_partner');
     const ranked = rankPartnersForJob(partners, job);
 
     let recipient = null;

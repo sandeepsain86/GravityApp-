@@ -17,7 +17,21 @@ const { getCustomerAppConfig, updateCustomerAppModule } = require('./services/ad
 };
 const { createPlatformDirectory } = require('./services/platform-directory.js') as {
   createPlatformDirectory: () => {
-    listRegistrations(): Promise<PlatformRegistration[]>;
+  listRegistrations(options?: {
+    page?: number | string;
+    pageSize?: number | string;
+    q?: string;
+    app?: string;
+    role?: string;
+  }): Promise<PlatformRegistration[] | {
+    registrations: PlatformRegistration[];
+    total: number;
+    page: number;
+    pageSize: number;
+    pageCount: number;
+    energyHubCount?: number;
+    serviceAdminCount?: number;
+  }>;
     getRegistrationDetails(id: string): Promise<PlatformRegistrationDetails | null>;
     reviewRegistration(id: string, decision: string, reason?: string): Promise<PlatformRegistrationDetails | null>;
   };

@@ -566,6 +566,32 @@ export class OperationsService {
       .map(({ domain }) => this.loadDomain(domain)));
   }
 
+  loadDomainForRoute(route: string): void {
+    let domain: string | null = null;
+    if (route.startsWith('/livemonitor')) domain = 'livemonitor';
+    else if (route.startsWith('/jobs')) domain = 'jobs';
+    else if (route.startsWith('/repair')) domain = 'repair';
+    else if (route.startsWith('/projects')) domain = 'projects';
+    else if (route.startsWith('/inventory')) domain = 'inventory';
+    else if (route.startsWith('/verification')) domain = 'verification';
+    else if (route.startsWith('/disputes')) domain = 'disputes';
+    else if (route.startsWith('/companies')) domain = 'companies';
+    else if (route.startsWith('/amc')) domain = 'amc';
+    else if (route.startsWith('/finance')) domain = 'finance';
+    else if (route.startsWith('/invoices')) domain = 'invoices';
+    else if (route.startsWith('/analytics')) domain = 'analytics';
+    else if (route.startsWith('/directory')) domain = 'partner-app';
+    else if (route.startsWith('/dashboard') && this.auth.canAccess('jobs')) domain = 'jobs';
+
+    if (!domain) return;
+    const page = domain === 'livemonitor' ? 'livemonitor'
+      : domain as PageKey;
+    if (!this.auth.canAccess(page)) return;
+    const status = this.sourceStatus(domain);
+    if (status === 'loading' || (status !== 'unknown' && !this.loadErrors()[domain])) return;
+    void this.loadDomain(domain);
+  }
+
   sourceStatus(domain: string): SourceStatus {
     return this.sourceStatuses()[domain] ?? 'unknown';
   }
@@ -607,6 +633,11 @@ export class OperationsService {
         const result = await this.api.getOperations<OperationsResponse<PartnerRoleCount>>(domain);
         this.partnerRoleCounts.set(result.items);
         this.sourceStatuses.update((statuses) => ({ ...statuses, [domain]: result.sourceStatus }));
+        this.loadErrors.update((errors) => {
+          const next = { ...errors };
+          delete next[domain];
+          return next;
+        });
         return true;
       }
       if (domain === 'analytics') {
@@ -614,6 +645,11 @@ export class OperationsService {
         this.analyticsEvents.set(result.items);
         this._analyticsInsights.set(result.insights ?? EMPTY_ANALYTICS_INSIGHTS);
         this.sourceStatuses.update((statuses) => ({ ...statuses, analytics: result.sourceStatus }));
+        this.loadErrors.update((errors) => {
+          const next = { ...errors };
+          delete next['analytics'];
+          return next;
+        });
         return true;
       }
       if (domain === 'inventory') {
@@ -676,6 +712,11 @@ export class OperationsService {
       if (domain === 'invoices') this.invoices.set(result.items as Invoice[]);
       if (domain === 'repair') this.repairs.set(result.items as RepairTicket[]);
       if (domain === 'projects') this.projects.set(result.items as ProjectRequest[]);
+      this.loadErrors.update((errors) => {
+        const next = { ...errors };
+        delete next[domain];
+        return next;
+      });
       return true;
     } catch (error) {
       const message = error instanceof HttpErrorResponse && typeof error.error?.message === 'string'

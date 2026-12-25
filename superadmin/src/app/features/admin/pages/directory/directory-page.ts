@@ -38,9 +38,13 @@ export class DirectoryPage {
   readonly operations = inject(OperationsService);
 
   readonly registrations = signal<PlatformRegistration[]>([]);
+  readonly energyHubCount = signal(0);
+  readonly serviceAdminCount = signal(0);
   readonly activeFilter = signal<AppFilter>('all');
   readonly search = signal('');
   readonly page = signal(1);
+  readonly total = signal(0);
+  readonly serverPageCount = signal(1);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly pageSize = 24;
@@ -50,40 +54,15 @@ export class DirectoryPage {
     count: this.operations.partnerRoleCounts().find((item) => item.type === role.id)?.count ?? 0,
   })));
   readonly partnerFlows = PARTNER_FLOWS;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly totalPartners = computed(() =>
     this.operations.partnerRoleCounts().reduce((total, role) => total + role.count, 0),
   );
 
   readonly filtered = computed(() => {
-    const query = this.search().trim().toLowerCase();
-    const roleFilter = this.roleFilter();
-    return this.registrations().filter((registration) => {
-      const matchesApp = this.activeFilter() === 'all' || registration.app === this.activeFilter();
-      const registrationRole = registration.role.toLocaleLowerCase();
-      const matchesRole = roleFilter === 'all'
-        || (roleFilter === 'repairing' && registrationRole.includes('repair'))
-        || (roleFilter === 'panelmaker' && registrationRole.includes('panel'))
-        || (roleFilter === 'supplier' && registrationRole.includes('supplier'))
-        || (roleFilter === 'service' && registrationRole.includes('service'));
-      const searchable = [
-        registration.name,
-        registration.email,
-        registration.phone,
-        registration.registrationId,
-        registration.role,
-        registration.profile.businessName,
-        registration.profile.companyName,
-      ].filter(Boolean).join(' ').toLowerCase();
-      return matchesApp && matchesRole && (!query || searchable.includes(query));
-    });
+    return this.registrations();
   });
 
-  readonly energyHubCount = computed(
-    () => this.registrations().filter((registration) => registration.app === 'energy-hub').length,
-  );
-  readonly serviceAdminCount = computed(
-    () => this.registrations().filter((registration) => registration.app === 'service-admin').length,
-  );
   readonly onlineCount = computed(
     () => this.registrations().filter(
       (registration) => registration.app === 'energy-hub' && registration.profile.online === true,
@@ -94,16 +73,15 @@ export class DirectoryPage {
       ? Math.round((this.onlineCount() / this.energyHubCount()) * 100)
       : 0,
   );
-  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
+  readonly pageCount = computed(() => Math.max(1, this.serverPageCount()));
   readonly visibleRegistrations = computed(() => {
-    const start = (this.page() - 1) * this.pageSize;
-    return this.filtered().slice(start, start + this.pageSize);
+    return this.registrations();
   });
   readonly showingStart = computed(() =>
-    this.filtered().length ? (this.page() - 1) * this.pageSize + 1 : 0,
+    this.total() ? (this.page() - 1) * this.pageSize + 1 : 0,
   );
   readonly showingEnd = computed(() =>
-    Math.min(this.page() * this.pageSize, this.filtered().length),
+    Math.min(this.page() * this.pageSize, this.total()),
   );
 
   constructor() {
@@ -114,7 +92,19 @@ export class DirectoryPage {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.registrations.set(await this.api.getRegistrations());
+      const result = await this.api.getRegistrationsPage({
+        page: this.page(),
+        pageSize: this.pageSize,
+        q: this.search().trim(),
+        app: this.activeFilter(),
+        role: this.roleFilter(),
+      });
+      this.registrations.set(result.registrations);
+      this.total.set(result.total);
+      this.serverPageCount.set(result.pageCount);
+      this.page.set(result.page);
+      this.energyHubCount.set(result.energyHubCount ?? 0);
+      this.serviceAdminCount.set(result.serviceAdminCount ?? 0);
     } catch (error) {
       this.error.set(this.api.errorMessage(error, 'Unable to load registered accounts.'));
     } finally {
@@ -125,26 +115,32 @@ export class DirectoryPage {
   setFilter(filter: AppFilter): void {
     this.activeFilter.set(filter);
     this.page.set(1);
+    void this.load();
   }
 
   setRoleFilter(filter: PartnerRoleFilter): void {
     this.roleFilter.set(this.roleFilter() === filter ? 'all' : filter);
     this.activeFilter.set(filter === 'all' ? this.activeFilter() : 'energy-hub');
     this.page.set(1);
+    void this.load();
   }
 
   changePage(nextPage: number): void {
     this.page.set(Math.min(Math.max(nextPage, 1), this.pageCount()));
+    void this.load();
   }
 
   updateSearch(event: Event): void {
     this.search.set((event.target as HTMLInputElement).value);
     this.page.set(1);
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { void this.load(); }, 300);
   }
 
   clearSearch(): void {
     this.search.set('');
     this.page.set(1);
+    void this.load();
   }
 
   clearFilters(): void {

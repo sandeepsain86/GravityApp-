@@ -3,11 +3,14 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RootNavigator } from '../RootNavigator';
 import { UserPreferencesProvider } from '../../providers/UserPreferencesProvider';
+import { apiService } from '../../services/api';
 
+const mockSetAvatarUri = jest.fn((_uri: string | null): Promise<unknown> => Promise.resolve());
 jest.mock('../../providers/UserPreferencesProvider', () => ({
   useUserPreferences: () => ({
     appearance: 'light',
     colors: require('../../components/theme').createThemeColors('light', 'ocean'),
+    setAvatarUri: mockSetAvatarUri,
   }),
   UserPreferencesProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -87,9 +90,17 @@ jest.mock('../../services/api', () => ({
     getEarningsSummary: () => Promise.resolve({
       data: { totalNet: 1850, pendingAmount: 1850, counts: { total: 1 } },
     }),
-    getProfile: () => Promise.resolve({
-      data: { role: 'service_partner', fullName: 'Test Partner', isOnline: false, isBusy: false, jobsCompleted: 3, rating: 4.8, roleAccounts: [{ role: 'service_partner', status: 'approved', userId: 1 }] },
-    }),
+    getProfile: jest.fn(() => Promise.resolve({
+      data: {
+        role: 'service_partner',
+        fullName: 'Test Partner',
+        isOnline: false,
+        isBusy: false,
+        jobsCompleted: 3,
+        rating: 4.8,
+        roleAccounts: [{ role: 'service_partner', status: 'approved', userId: 1 }],
+      },
+    })),
     getDocumentChecklist: () => Promise.resolve({ data: [] }),
     getRegistration: () => Promise.resolve({ data: {} }),
   },
@@ -120,6 +131,20 @@ jest.mock('../../providers/RegistrationProvider', () => ({
 describe('RootNavigator', () => {
   beforeEach(() => {
     mockRegistrationState.draft = null;
+    mockSetAvatarUri.mockReset();
+    mockSetAvatarUri.mockResolvedValue(undefined);
+    jest.mocked(apiService.getProfile).mockReset();
+    jest.mocked(apiService.getProfile).mockResolvedValue({
+      data: {
+        role: 'service_partner',
+        fullName: 'Test Partner',
+        isOnline: false,
+        isBusy: false,
+        jobsCompleted: 3,
+        rating: 4.8,
+        roleAccounts: [{ role: 'service_partner', status: 'approved', userId: 1 }],
+      },
+    });
   });
 
   const renderNavigator = () => render(
@@ -269,6 +294,41 @@ describe('RootNavigator', () => {
 
     fireEvent.press(screen.getByLabelText('Profile'));
     expect(await screen.findByText('My Profile')).toBeTruthy();
+  });
+
+  it('keeps the profile screen available when profile collections are malformed', async () => {
+    mockAuthState.isLoading = false;
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = { id: '1', mobile: '9876543210', role: 'service_partner', status: 'approved' };
+    jest.mocked(apiService.getProfile).mockResolvedValue(JSON.parse(
+      '{"data":{"role":"service_partner","fullName":"Test Partner","documents":{},"roleAccounts":"invalid","serviceAreaDetails":[null]}}',
+    ));
+    const screen = renderNavigator();
+
+    fireEvent.press(screen.getByLabelText('Open partner profile'));
+
+    expect(await screen.findByText('My Profile')).toBeTruthy();
+    expect(await screen.findByText(
+      'Some profile details could not be displayed because the server returned invalid data.',
+    )).toBeTruthy();
+  });
+
+  it('surfaces local profile-photo persistence failures without rejecting the screen load', async () => {
+    mockAuthState.isLoading = false;
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = { id: '1', mobile: '9876543210', role: 'service_partner', status: 'approved' };
+    mockSetAvatarUri.mockRejectedValue(new Error('Storage write failed'));
+    jest.mocked(apiService.getProfile).mockResolvedValue(JSON.parse(
+      '{"data":{"role":"service_partner","fullName":"Test Partner","profilePhoto":"https://example.test/avatar.jpg"}}',
+    ));
+    const screen = renderNavigator();
+
+    fireEvent.press(screen.getByLabelText('Open partner profile'));
+
+    expect(await screen.findByText('My Profile')).toBeTruthy();
+    expect(await screen.findByText(
+      'Profile loaded, but the profile photo could not be saved on this device.',
+    )).toBeTruthy();
   });
 
   it('returns to Home when the profile has no previous route', async () => {

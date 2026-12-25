@@ -6,7 +6,10 @@ test('platform directory returns private-safe profiles with stable app registrat
   let requestedProfilePhotoIds = [];
   const providerDb = {
     async query(sql, values = []) {
-      if (sql.includes('FROM job_ratings')) {
+      if (sql.includes('COUNT(*)::int AS count') && sql.includes('FROM users')) {
+        return [{ count: 2 }];
+      }
+      if (sql.includes('job_ratings')) {
         return [
           { partner_id: 12, average_rating: '4.75', rating_count: 4 },
         ];
@@ -88,6 +91,9 @@ test('platform directory returns private-safe profiles with stable app registrat
   };
   const servicePool = {
     async query(sql) {
+      if (sql.includes('COUNT(*)::int AS count') && sql.includes('FROM public.users')) {
+        return { rows: [{ count: 1 }] };
+      }
       if (sql.includes('FROM public.field_jobs')) return { rows: [] };
       if (sql.includes('FROM public.users')) {
         return {
@@ -133,6 +139,97 @@ test('platform directory returns private-safe profiles with stable app registrat
   assert.equal(new Set(registrations.map((entry) => entry.registrationId)).size, registrations.length);
   assert.equal('password_hash' in customer, false);
   assert.equal('bank_account_number' in partner, false);
+});
+
+test('platform directory paginates globally across both registration sources', async () => {
+  const providerUsers = [
+    { id: 101, role: 'service_partner', status: 'approved', full_name: 'Provider May', created_at: '2026-05-01T00:00:00.000Z' },
+    { id: 102, role: 'service_partner', status: 'approved', full_name: 'Provider March', created_at: '2026-03-01T00:00:00.000Z' },
+    { id: 103, role: 'service_partner', status: 'approved', full_name: 'Provider January', created_at: '2026-01-01T00:00:00.000Z' },
+  ];
+  const customerUsers = [
+    { id: 'customer-apr', role: 'owner', status: 'active', full_name: 'Customer April', created_at: '2026-04-01T00:00:00.000Z' },
+    { id: 'customer-feb', role: 'owner', status: 'active', full_name: 'Customer February', created_at: '2026-02-01T00:00:00.000Z' },
+    { id: 'customer-dec', role: 'owner', status: 'active', full_name: 'Customer December', created_at: '2025-12-01T00:00:00.000Z' },
+  ];
+  let providerCandidateLimit;
+  let customerCandidateLimit;
+  const providerDb = {
+    async query(sql, values = []) {
+      if (sql.includes('COUNT(*)::int AS count')) return [{ count: providerUsers.length }];
+      if (sql.includes('job_ratings')) return [];
+      if (sql.includes('LEFT JOIN partner_applications latest_application')) {
+        providerCandidateLimit = values[values.length - 2];
+        return providerUsers.slice(0, providerCandidateLimit);
+      }
+      if (sql.includes('FROM partner_applications')) return [];
+      if (sql.includes('FROM jobs')) return [];
+      if (sql.includes('FROM earnings')) return [];
+      throw new Error('Unexpected provider query');
+    },
+  };
+  const servicePool = {
+    async query(sql, values = []) {
+      if (sql.includes('COUNT(*)::int AS count')) return { rows: [{ count: customerUsers.length }] };
+      if (sql.includes('WITH filtered_users AS')) {
+        customerCandidateLimit = values[values.length - 2];
+        return { rows: customerUsers.slice(0, customerCandidateLimit) };
+      }
+      throw new Error('Unexpected service query');
+    },
+  };
+  const directory = createPlatformDirectory({ providerDb, servicePool });
+
+  const result = await directory.listRegistrations({ page: 2, pageSize: 2 });
+
+  assert.deepEqual(result.registrations.map((registration) => registration.id), [
+    'energy-hub:102',
+    'service-admin:customer-feb',
+  ]);
+  assert.equal(result.total, 6);
+  assert.equal(result.page, 2);
+  assert.equal(result.pageSize, 2);
+  assert.equal(result.pageCount, 3);
+  assert.equal(providerCandidateLimit, 4);
+  assert.equal(customerCandidateLimit, 4);
+});
+
+test('platform directory applies service-admin text filtering in the database', async () => {
+  const queries = [];
+  const servicePool = {
+    async query(sql, values = []) {
+      queries.push({ sql, values });
+      if (sql.includes('COUNT(*)::int AS count')) return { rows: [{ count: 1 }] };
+      return {
+        rows: [{
+          id: 'customer-42',
+          full_name: 'Rohan Mehta',
+          role: 'owner',
+          status: 'active',
+          created_at: '2026-04-01T00:00:00.000Z',
+        }],
+      };
+    },
+  };
+  const directory = createPlatformDirectory({
+    providerDb: { async query() { throw new Error('Provider query should be excluded'); } },
+    servicePool,
+  });
+
+  const result = await directory.listRegistrations({
+    app: 'service-admin',
+    q: 'Rohan',
+    page: 1,
+    pageSize: 10,
+  });
+
+  assert.equal(result.total, 1);
+  assert.equal(result.registrations[0].id, 'service-admin:customer-42');
+  assert.equal(queries.length, 2);
+  for (const query of queries) {
+    assert.match(query.sql, /ILIKE/);
+    assert.ok(query.values.includes('%Rohan%'));
+  }
 });
 
 test('customer review persists the company decision, reason, and audit record', async () => {
@@ -299,15 +396,6 @@ test('partner profile includes job stages, documents and payout breakdown withou
       if (sql.includes('FROM jobs')) {
         return [
           {
-            id: 102,
-            reference_id: 'JOB-102',
-            job_type: 'service',
-            title: 'Newly accepted service',
-            status: 'accepted',
-            stage: 'accepted',
-            created_at: '2026-03-01T00:00:00.000Z',
-          },
-          {
             id: 101,
             reference_id: 'JOB-101',
             job_type: 'service',
@@ -323,7 +411,22 @@ test('partner profile includes job stages, documents and payout breakdown withou
             distance_km: 8.5,
             estimated_drive_minutes: 24,
           },
+          {
+            id: 102,
+            reference_id: 'JOB-102',
+            job_type: 'service',
+            title: 'Newly accepted service',
+            status: 'accepted',
+            stage: 'accepted',
+            created_at: '2026-03-01T00:00:00.000Z',
+          },
         ];
+      }
+      if (sql.includes('FROM (') && sql.includes('job_ratings')) {
+        return [{ partner_id: 21, average_rating: '4.7', rating_count: 1 }];
+      }
+      if (sql.includes('FROM (') && sql.includes('job_ratings')) {
+        return [{ partner_id: 21, average_rating: '4.7', rating_count: 1 }];
       }
       if (sql.includes('FROM earnings')) {
         return [{

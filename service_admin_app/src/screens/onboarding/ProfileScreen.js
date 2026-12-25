@@ -25,6 +25,19 @@ import { getErrorMessage } from '../../utils/errors';
 import { pickProfilePhoto } from '../../utils/pickPhoto';
 import { saveProfileAndRefresh } from '../../flows/saveProfile';
 
+function readCompanies(data) {
+  const companies = data && data.companies;
+  if (companies == null) return { companies: [], invalid: false };
+  if (!Array.isArray(companies)) return { companies: [], invalid: true };
+
+  const validCompanies = companies.filter((item) => item
+    && typeof item === 'object'
+    && !Array.isArray(item)
+    && (typeof item.id === 'string' || typeof item.id === 'number')
+    && typeof item.companyName === 'string');
+  return { companies: validCompanies, invalid: validCompanies.length !== companies.length };
+}
+
 export function ProfileScreen() {
   const navigation = useNavigation();
   const route = useRoute();
@@ -42,7 +55,7 @@ export function ProfileScreen() {
   } = useAuth();
   const { colors, space, type, scheme } = useTheme();
   useCatalog('account_role');
-  const { sites } = useCompanySites();
+  const { sites, error: sitesError } = useCompanySites();
   const [photoError, setPhotoError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoPreviewVisible, setPhotoPreviewVisible] = useState(false);
@@ -60,7 +73,13 @@ export function ProfileScreen() {
     let active = true;
     companyApi.mine()
       .then((data) => {
-        if (active) setCompanies(data.companies || []);
+        if (active) {
+          const result = readCompanies(data);
+          setCompanies(result.companies);
+          if (result.invalid) {
+            setCompanyError('Could not show all companies because the server returned invalid company data.');
+          }
+        }
       })
       .catch((error) => {
         if (active) setCompanyError(getErrorMessage(error));
@@ -100,7 +119,11 @@ export function ProfileScreen() {
       await companyApi.select(nextCompany.id);
       await refreshAccount();
       const data = await companyApi.mine();
-      setCompanies(data.companies || []);
+      const result = readCompanies(data);
+      setCompanies(result.companies);
+      if (result.invalid) {
+        setCompanyError('Could not show all companies because the server returned invalid company data.');
+      }
     } catch (error) {
       setCompanyError(getErrorMessage(error));
     } finally {
@@ -278,6 +301,7 @@ export function ProfileScreen() {
         {emailActionMessage ? <Banner message={emailActionMessage} tone="success" /> : null}
         <Banner message={photoError} />
         <Banner message={companyError} />
+        <Banner message={company && company.id ? sitesError : ''} />
 
         <View style={styles.infoSection}>
           <Text style={[type.label, { color: colors.textSecondary }]}>COMPANY DETAILS</Text>

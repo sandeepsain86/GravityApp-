@@ -331,7 +331,7 @@ function shortText(value, limit = 240) {
 
 async function getProviderDetails(connections, userId) {
   const { providerDb } = connections;
-  const [users, applications, jobs, earningsRows, documents, vehicles, stageRows, workflowRows, liveLocations, customerRatingRows] = await Promise.all([
+  const [users, applications, jobs, earningsRows, documents, vehicles, stageRows, workflowRows, customerRatingRows, liveLocations] = await Promise.all([
     providerDb.query(
       `SELECT id, mobile, email, role, status, full_name, business_name, address, profile_photo,
               years_experience, qualification, qualification_details, specialization_details,
@@ -1027,45 +1027,108 @@ async function getServiceAdminDetails(connections, userId) {
 
 function createPlatformDirectory(connections = { providerDb, servicePool }) {
   return {
-    async listRegistrations() {
-      const [providerUsers, applications, activeJobs, jobCounts, earnings, customerRatingRows, serviceUsers] = await Promise.all([
-        connections.providerDb.query(
-          `SELECT id, mobile, email, role, status, full_name, business_name, address,
-                  years_experience, qualification, qualification_details, specialization_details,
-                  service_areas, rating, jobs_completed, is_online, is_busy, reference_id, created_at
-             FROM users
-            WHERE role IS NOT NULL AND role <> 'admin'
-            ORDER BY created_at DESC`,
-        ),
-        connections.providerDb.query(
-          `SELECT id, user_id, partner_role, status, reference_id, service_areas,
-                  professional_details, categories, specializations, submitted_at, created_at
-             FROM partner_applications
-            ORDER BY id DESC`,
-        ),
-        connections.providerDb.query(
-          `SELECT id, reference_id, assigned_partner_id, title, status, stage, site_address,
-                  site_area, scheduled_at, sla_due_at, estimated_drive_minutes, created_at, updated_at
-             FROM jobs
-            WHERE assigned_partner_id IS NOT NULL AND status IN ('accepted', 'in_progress')
-            ORDER BY updated_at DESC, id DESC`,
-        ),
-        connections.providerDb.query(
-          `SELECT assigned_partner_id, COUNT(*) AS total_services
-             FROM jobs
-            WHERE assigned_partner_id IS NOT NULL
-            GROUP BY assigned_partner_id`,
-        ),
-        connections.providerDb.query(
-          `SELECT partner_id, status, net_amount FROM earnings`,
-        ),
-        connections.providerDb.query(ratingSummarySql()),
-        connections.servicePool.query(
-          `WITH service_totals AS (
+    async listRegistrations(options = {}) {
+      const paginated = options && (options.page !== undefined || options.pageSize !== undefined
+        || options.q !== undefined || options.app !== undefined || options.role !== undefined);
+      const requestedPage = Number(options.page || 1);
+      const requestedPageSize = Number(options.pageSize || 24);
+      const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+      const pageSize = Number.isSafeInteger(requestedPageSize)
+        ? Math.min(100, Math.max(1, requestedPageSize))
+        : 24;
+      const offset = (page - 1) * pageSize;
+      const candidateLimit = offset + pageSize;
+      const q = String(options.q || '').trim();
+      const app = String(options.app || 'all');
+      const role = String(options.role || 'all');
+      const providerRoleMap = {
+        service: 'service_partner',
+        repairing: 'repairing_partner',
+        panelmaker: 'panel_maker',
+        supplier: 'supplier',
+      };
+      const providerRole = providerRoleMap[role] || null;
+      const providerWhere = [
+        "u.role IS NOT NULL",
+        "u.role <> 'admin'",
+      ];
+      const providerParams = [];
+      if (providerRole) {
+        providerParams.push(providerRole);
+        providerWhere.push('u.role = ?');
+      }
+      if (q) {
+        providerWhere.push(`(LOWER(COALESCE(u.full_name, '')) LIKE LOWER(?)
+          OR LOWER(COALESCE(u.business_name, '')) LIKE LOWER(?)
+          OR LOWER(COALESCE(u.mobile, '')) LIKE LOWER(?)
+          OR LOWER(COALESCE(u.email, '')) LIKE LOWER(?)
+          OR LOWER(COALESCE(u.reference_id, '')) LIKE LOWER(?))`);
+        providerParams.push(...Array(5).fill(`%${q}%`));
+      }
+      const providerQueryParams = paginated
+        ? [...providerParams, candidateLimit, 0]
+        : providerParams;
+
+      const providerWhereSql = providerWhere.length ? `WHERE ${providerWhere.join(' AND ')}` : '';
+      const providerLimitClause = paginated
+        ? ' LIMIT ? OFFSET ?'
+        : '';
+
+      const serviceWhere = [];
+      const serviceParams = [];
+      if (q) {
+        serviceWhere.push(`(COALESCE(u.name, '') ILIKE $1
+          OR COALESCE(u.email, '') ILIKE $1
+          OR COALESCE(u.phone, '') ILIKE $1)`);
+        serviceParams.push(`%${q}%`);
+      }
+      const serviceWhereSql = serviceWhere.length ? `WHERE ${serviceWhere.join(' AND ')}` : '';
+      const serviceLimitClause = paginated
+        ? ` LIMIT $${serviceParams.length + 1} OFFSET $${serviceParams.length + 2}`
+        : '';
+      const serviceQueryParams = paginated
+        ? [...serviceParams, candidateLimit, 0]
+        : serviceParams;
+
+      const includeProviders = app !== 'service-admin';
+      const includeServiceUsers = app !== 'energy-hub' && role === 'all';
+      const providerPromise = !includeProviders
+        ? Promise.resolve([])
+        : connections.providerDb.query(
+          `SELECT u.id, u.mobile, u.email, u.role, u.status, u.full_name, u.business_name, u.address,
+                  u.years_experience, u.qualification, u.qualification_details, u.specialization_details,
+                  u.service_areas, u.rating, u.jobs_completed, u.is_online, u.is_busy, u.reference_id, u.created_at
+             FROM users u
+             LEFT JOIN partner_applications latest_application
+               ON latest_application.id = (
+                 SELECT application.id
+                   FROM partner_applications application
+                  WHERE application.user_id = u.id AND application.partner_role = u.role
+                  ORDER BY application.id DESC
+                  LIMIT 1
+               )
+            ${providerWhereSql}
+            ORDER BY COALESCE(latest_application.submitted_at, latest_application.created_at, u.created_at) DESC,
+                     u.id DESC${providerLimitClause}`,
+          providerQueryParams,
+        );
+      const servicePromise = !includeServiceUsers
+        ? Promise.resolve({ rows: [] })
+        : connections.servicePool.query(
+          `WITH filtered_users AS (
+             SELECT u.id, u.name, u.email, u.phone, role.name AS role, u.status, u.created_at,
+                    co.company_name, co.city AS company_city, co.approval_status AS company_approval_status
+               FROM public.users u
+               JOIN public.roles role ON role.id = u.role_id
+               LEFT JOIN public.companies co ON co.id = u.company_id
+              ${serviceWhereSql}
+              ORDER BY u.created_at DESC, u.id DESC${serviceLimitClause}
+           ), service_totals AS (
              SELECT customer.user_id,
                     COUNT(request.id)::int AS total_services,
                     COUNT(request.id) FILTER (WHERE request.status = 'completed')::int AS completed_services
                FROM public.customers customer
+               JOIN filtered_users filtered ON filtered.id = customer.user_id
                LEFT JOIN public.service_requests request ON request.customer_id = customer.id
               GROUP BY customer.user_id
            ), latest_services AS (
@@ -1075,6 +1138,7 @@ function createPlatformDirectory(connections = { providerDb, servicePool }) {
                     CONCAT_WS(', ', site.site_name, site.address) AS site_location,
                     request.preferred_date, request.preferred_time, request.created_at
                FROM public.customers customer
+               JOIN filtered_users filtered ON filtered.id = customer.user_id
                JOIN public.service_requests request ON request.customer_id = customer.id
                LEFT JOIN public.service_categories category ON category.id = request.category_id
                LEFT JOIN public.sites site ON site.id = request.site_id
@@ -1091,14 +1155,83 @@ function createPlatformDirectory(connections = { providerDb, servicePool }) {
                   latest.preferred_date AS latest_service_date,
                   latest.preferred_time AS latest_service_time,
                   latest.created_at AS latest_service_at
-             FROM public.users u
-             JOIN public.roles role ON role.id = u.role_id
-             LEFT JOIN public.companies co ON co.id = u.company_id
+             FROM filtered_users u
              LEFT JOIN service_totals totals ON totals.user_id = u.id
-             LEFT JOIN latest_services latest ON latest.user_id = u.id
-            ORDER BY u.created_at DESC`,
-        ),
+             LEFT JOIN latest_services latest ON latest.user_id = u.id`,
+          serviceQueryParams,
+        );
+
+      const [providerUsers, serviceUsers, providerCount, serviceCount] = await Promise.all([
+        providerPromise,
+        servicePromise,
+        !includeProviders
+          ? Promise.resolve([{ count: 0 }])
+          : connections.providerDb.query(
+            `SELECT COUNT(*)::int AS count FROM users u ${providerWhereSql}`,
+            providerParams,
+          ),
+        !includeServiceUsers
+          ? Promise.resolve({ rows: [{ count: 0 }] })
+          : connections.servicePool.query(
+            `SELECT COUNT(*)::int AS count
+               FROM public.users u
+               JOIN public.roles role ON role.id = u.role_id
+              ${serviceWhereSql}`,
+            serviceParams,
+          ),
       ]);
+
+      const providerIds = providerUsers.map((user) => user.id);
+      let applications = [];
+      let activeJobs = [];
+      let jobCounts = [];
+      let earnings = [];
+      let customerRatingRows = [];
+      if (providerIds.length) {
+        const placeholders = providerIds.map(() => '?').join(', ');
+        [
+          applications,
+          activeJobs,
+          jobCounts,
+          earnings,
+          customerRatingRows,
+        ] = await Promise.all([
+          connections.providerDb.query(
+            `SELECT id, user_id, partner_role, status, reference_id, service_areas,
+                    professional_details, categories, specializations, submitted_at, created_at
+               FROM partner_applications
+              WHERE user_id IN (${placeholders})
+              ORDER BY id DESC`,
+            providerIds,
+          ),
+          connections.providerDb.query(
+            `SELECT id, reference_id, assigned_partner_id, title, status, stage, site_address,
+                    site_area, scheduled_at, sla_due_at, estimated_drive_minutes, created_at, updated_at
+               FROM jobs
+              WHERE assigned_partner_id IN (${placeholders})
+                AND status IN ('accepted', 'in_progress')
+              ORDER BY updated_at DESC, id DESC`,
+            providerIds,
+          ),
+          connections.providerDb.query(
+            `SELECT assigned_partner_id, COUNT(*) AS total_services
+               FROM jobs
+              WHERE assigned_partner_id IN (${placeholders})
+              GROUP BY assigned_partner_id`,
+            providerIds,
+          ),
+          connections.providerDb.query(
+            `SELECT partner_id, status, net_amount
+               FROM earnings
+              WHERE partner_id IN (${placeholders})`,
+            providerIds,
+          ),
+          connections.providerDb.query(
+            ratingSummarySql(`WHERE partner_id IN (${placeholders})`),
+            providerIds,
+          ),
+        ]);
+      }
 
       const partners = buildProviderRegistrations(
         providerUsers,
@@ -1130,9 +1263,26 @@ function createPlatformDirectory(connections = { providerDb, servicePool }) {
           if (photosByPartner.has(userId)) partner.profile.avatarUrl = photosByPartner.get(userId);
         }
       }
-      return [...partners, ...buildServiceRegistrations(serviceUsers.rows)]
+      const registrations = [...partners, ...buildServiceRegistrations(serviceUsers.rows)]
         .sort((left, right) => (Date.parse(right.registeredAt || '') || 0) -
           (Date.parse(left.registeredAt || '') || 0));
+      if (!paginated) return registrations;
+      const providerTotal = !includeProviders
+        ? 0
+        : Number(providerCount[0]?.count || 0);
+      const customerTotal = !includeServiceUsers
+        ? 0
+        : Number(serviceCount.rows?.[0]?.count || 0);
+      const total = providerTotal + customerTotal;
+      return {
+        registrations: registrations.slice(offset, offset + pageSize),
+        total,
+        page,
+        pageSize,
+        pageCount: Math.max(1, Math.ceil(total / pageSize)),
+        energyHubCount: providerTotal,
+        serviceAdminCount: customerTotal,
+      };
     },
     async getRegistrationDetails(id) {
       const match = /^(energy-hub|service-admin):(.+)$/.exec(String(id));

@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { pool } = require('../../../../config/energy_service/db');
 const {
   cleanFaultDescription,
+  createOperationsDirectory,
   getPartners,
   getProjects,
   getRepairs,
@@ -209,6 +211,42 @@ test('open job value uses stored customer quote or stored base and service charg
   assert.equal(completed.customerPaymentStatus, 'pending');
   assert.equal(completed.customerPaymentAmount, 125.5);
   assert.equal(mapJob({ ...baseRow, status: 'completed' }, activity).customerPaymentStatus, 'due');
+});
+
+test('job reader includes stored quote GST without requiring a GST column', async () => {
+  const originalQuery = pool.query;
+  let jobsQuery = '';
+  pool.query = async (sql) => {
+    if (sql.includes('FROM energy_provider.jobs job')) {
+      jobsQuery = sql;
+      return {
+        rows: [{
+          id: 8,
+          reference_id: 'JOB-8',
+          job_type: 'service',
+          target_role: 'service_partner',
+          status: 'open',
+          service_quote_revision: 2,
+          service_quote_status: 'pending_customer',
+          service_quote_service_charge: 1451,
+          service_quote_parts_total: 0,
+          service_quote_total_amount: 1712.18,
+        }],
+      };
+    }
+    if (sql.includes('FROM energy_provider.job_stage_history')) return { rows: [] };
+    if (sql.includes('FROM energy_provider.users partner')) return { rows: [] };
+    throw new Error('Unexpected operations directory query');
+  };
+
+  try {
+    const result = await createOperationsDirectory().getData('jobs');
+    assert.match(jobsQuery, /to_jsonb\(quote\)->>'gst_amount'/);
+    assert.doesNotMatch(jobsQuery, /\bquote\.gst_amount\b/);
+    assert.equal(result.jobs[0].serviceQuote.totalAmount, 1712.18);
+  } finally {
+    pool.query = originalQuery;
+  }
 });
 
 test('job coordinates older than 90 minutes are retained as stale timestamps, not live locations', () => {
