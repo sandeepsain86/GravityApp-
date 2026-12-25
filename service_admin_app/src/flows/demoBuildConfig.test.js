@@ -76,4 +76,22 @@ describe('demo build configuration', () => {
 
     expect(config.apiBaseUrl).toBe('http://127.0.0.1:3000');
   });
+
+  it('keeps an Android debug build on the configured production HTTPS origin', () => {
+    global.__DEV__ = true;
+    jest.doMock('react-native', () => ({
+      Platform: { OS: 'android', constants: { Model: 'Pixel 8' } },
+    }));
+    jest.doMock('react-native-config', () => ({
+      __esModule: true,
+      default: {
+        EXPO_PUBLIC_API_URL: 'https://gravityapp-oxrz.onrender.com/',
+        EXPO_PUBLIC_USE_ADB_REVERSE: '1',
+      },
+    }));
+
+    const { config } = require('../config/env');
+
+    expect(config.apiBaseUrl).toBe('https://gravityapp-oxrz.onrender.com');
+  });
 });

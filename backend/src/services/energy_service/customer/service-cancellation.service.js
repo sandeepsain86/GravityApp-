@@ -6,7 +6,7 @@ const customerModel = require('../../../models/energy_service/customer/customer.
 const support = require('./support');
 const policy = require('../../../config/energy_provider/workflowPolicy');
 const { isDemoModeEnabled } = require('../../../utils/demo-mode');
-const { cancellationAmount } = require('../../energy_provider/tripFees');
+const { cancellationAmount, travelAmount } = require('../../energy_provider/tripFees');
 const {
   calculateCancellationSettlement,
   presentSettlement,
@@ -15,6 +15,7 @@ const {
 
 const MANAGE = 'customer.services.manage';
 const SERVICE_REFERENCE = /^QS-\d{4}-\d{6}$/;
+const RECOVERY_INSTALLMENT_PAISE = 2000;
 
 function assertProviderJobId(jobId) {
   const value = String(jobId);
@@ -55,6 +56,8 @@ function caseApi(row, paymentRows = []) {
     reason: row.reason,
     status: row.status,
     paymentStatus: row.payment_status,
+    deferredAmount: rupeesFromPaise(Number(row.deferred_amount_paise || 0)),
+    preCheckInTravelRecovery: Boolean(snapshot.preCheckInTravelRecovery),
     workCompletionPercent: row.work_completion_percent == null ? null : Number(row.work_completion_percent),
     requiresCompletionPercent: Boolean(snapshot.requiresCompletionPercent),
     completionPercentRange: snapshot.completionPercentRange || null,
@@ -144,6 +147,22 @@ function workStage(job) {
   return job.stage === 'cancellation_pending' || job.stage === 'cancellation_disputed'
     ? job.cancellation_previous_stage || 'accepted'
     : job.stage;
+}
+
+function hasCheckedIn(job) {
+  return Boolean(job.checked_in_at)
+    || ['checked_in', 'diagnosed', 'parts_used', 'photos_done', 'completed'].includes(workStage(job));
+}
+
+function buildPreCheckInSettlement(job) {
+  const travelVerified = job.trip_tracking_quality === 'verified';
+  const travelExpense = travelVerified
+    ? travelAmount(Number(job.trip_distance_km || 0))
+    : 0;
+  return presentSettlement(calculateCancellationSettlement({
+    travelExpense,
+    travelVerified,
+  }));
 }
 
 function buildSettlement(job, request, quote, caseType, completionPercent) {
@@ -242,6 +261,7 @@ async function insertCase(client, {
   submittedQuote,
   deadline,
   penaltyPoints = 0,
+  preCheckInTravelRecovery = false,
 }) {
   const amounts = settlement ? databaseAmounts(settlement) : {
     work: 0, diagnosis: 0, additional: 0, travel: 0, gst: 0, total: 0,
@@ -256,6 +276,7 @@ async function insertCase(client, {
       : null,
     travelQuality: job.trip_tracking_quality || 'unverified',
     travelDistanceKm: Number(job.trip_distance_km || 0),
+    preCheckInTravelRecovery,
     gstTreatment: 'Service GST is recalculated only on settled service components; travel GST is separate. Existing estimate GST is not added again.',
   };
   const result = await client.query(
@@ -322,6 +343,127 @@ async function publicCase(client, row) {
   return caseApi(row, await paymentRows(client, row.id));
 }
 
+async function recoveryRows(client, companyId, lock = false) {
+  const balances = await client.query(
+    `SELECT id, amount_paise, provider_amount_paise,
+            recovered_paise, provider_recovered_paise
+     FROM service_cancellation_recovery_balances
+     WHERE company_id = $1 AND recovered_paise < amount_paise
+     ORDER BY created_at, id
+     ${lock ? 'FOR UPDATE' : ''}`,
+    [companyId],
+  );
+  if (!balances.rows.length) return [];
+  const reservations = await client.query(
+    `SELECT balance_id, SUM(amount_paise)::bigint AS reserved_paise,
+            SUM(provider_amount_paise)::bigint AS provider_reserved_paise
+     FROM service_cancellation_recovery_installments
+     WHERE balance_id = ANY($1::bigint[]) AND status = 'reserved'
+     GROUP BY balance_id`,
+    [balances.rows.map((row) => row.id)],
+  );
+  const reservedByBalance = new Map(
+    reservations.rows.map((row) => [String(row.balance_id), row]),
+  );
+  return balances.rows.map((row) => {
+    const reservation = reservedByBalance.get(String(row.id));
+    return {
+      ...row,
+      reserved_paise: Number(reservation && reservation.reserved_paise || 0),
+      provider_reserved_paise: Number(reservation && reservation.provider_reserved_paise || 0),
+    };
+  });
+}
+
+function recoverySummary(rows) {
+  const outstanding = rows.reduce(
+    (sum, row) => sum + Number(row.amount_paise) - Number(row.recovered_paise),
+    0,
+  );
+  const available = rows.reduce(
+    (sum, row) => sum + Number(row.amount_paise) - Number(row.recovered_paise) - row.reserved_paise,
+    0,
+  );
+  const installment = Math.min(RECOVERY_INSTALLMENT_PAISE, Math.max(0, available));
+  return {
+    outstandingBalance: rupeesFromPaise(outstanding),
+    availableBalance: rupeesFromPaise(Math.max(0, available)),
+    installmentAmount: rupeesFromPaise(installment),
+    currency: 'INR',
+  };
+}
+
+async function getCustomerCancellationRecoveryBalance(user) {
+  const companyId = support.companyIdOf(user);
+  return withTransaction(async (client) => ({
+    recovery: recoverySummary(await recoveryRows(client, companyId)),
+  }));
+}
+
+async function reserveCompanyRecoveryInstallment(client, companyId, requestId, expectedAmount) {
+  await client.query(
+    'SELECT id FROM public.companies WHERE id = $1 FOR UPDATE',
+    [companyId],
+  );
+  const rows = await recoveryRows(client, companyId, true);
+  const summary = recoverySummary(rows);
+  const expectedPaise = expectedAmount == null ? 0 : Math.round(Number(expectedAmount) * 100);
+  const installmentPaise = Math.round(summary.installmentAmount * 100);
+  if (expectedPaise !== installmentPaise) {
+    throw new AppError(
+      'The outstanding cancellation recovery changed. Review the updated amount before submitting.',
+      409,
+      'CANCELLATION_RECOVERY_CHANGED',
+    );
+  }
+
+  let remainingPaise = installmentPaise;
+  for (const row of rows) {
+    if (remainingPaise <= 0) break;
+    const availablePaise = Number(row.amount_paise)
+      - Number(row.recovered_paise)
+      - row.reserved_paise;
+    if (availablePaise <= 0) continue;
+    const providerRemainingPaise = Number(row.provider_amount_paise)
+      - Number(row.provider_recovered_paise)
+      - row.provider_reserved_paise;
+    const sourceRemainingPaise = Number(row.amount_paise)
+      - Number(row.recovered_paise)
+      - row.reserved_paise;
+    const amountPaise = Math.min(remainingPaise, availablePaise);
+    const providerAmountPaise = Math.min(
+      Math.max(0, providerRemainingPaise),
+      amountPaise === sourceRemainingPaise
+        ? Math.max(0, providerRemainingPaise)
+        : Math.round(amountPaise * Math.max(0, providerRemainingPaise) / sourceRemainingPaise),
+    );
+    await client.query(
+      `INSERT INTO service_cancellation_recovery_installments
+         (balance_id, service_request_id, amount_paise, provider_amount_paise)
+       VALUES ($1, $2::uuid, $3, $4)`,
+      [row.id, requestId, amountPaise, providerAmountPaise],
+    );
+    remainingPaise -= amountPaise;
+  }
+  if (remainingPaise !== 0) {
+    throw new AppError(
+      'The outstanding cancellation recovery changed. Review the updated amount before submitting.',
+      409,
+      'CANCELLATION_RECOVERY_CHANGED',
+    );
+  }
+  return { installmentAmount: summary.installmentAmount };
+}
+
+async function releaseRecoveryInstallments(client, requestId) {
+  await client.query(
+    `UPDATE service_cancellation_recovery_installments
+     SET status = 'released'
+     WHERE service_request_id = $1::uuid AND status = 'reserved'`,
+    [requestId],
+  );
+}
+
 async function insertHistory(client, job, toStage, actorId, note) {
   await client.query(
     `INSERT INTO energy_provider.job_stage_history
@@ -331,7 +473,15 @@ async function insertHistory(client, job, toStage, actorId, note) {
   );
 }
 
-async function cancelJobAndSettle(client, request, job, cancellationCase, breakdown, paymentStatus) {
+async function cancelJobAndSettle(
+  client,
+  request,
+  job,
+  cancellationCase,
+  breakdown,
+  paymentStatus,
+  { deferredTravel = false, deferredAmountPaise = 0 } = {},
+) {
   if (job.status === 'completed' || job.stage === 'completed') {
     throw new AppError('A completed service job cannot be cancelled.', 409, 'JOB_ALREADY_COMPLETED');
   }
@@ -346,10 +496,10 @@ async function cancelJobAndSettle(client, request, job, cancellationCase, breakd
          trip_tracking_status = 'cancelled',
          trip_tracking_stopped_at = NOW(),
          trip_fee_amount = $2,
-         trip_fee_status = CASE WHEN $2 > 0 THEN 'paid' ELSE 'not_due' END,
+         trip_fee_status = CASE WHEN $2 > 0 THEN $3 ELSE 'not_due' END,
          updated_at = NOW()
      WHERE id = $1`,
-    [job.id, rupeesFromPaise(breakdown.componentsPaise.travel)],
+    [job.id, rupeesFromPaise(breakdown.componentsPaise.travel), deferredTravel ? 'deferred' : 'paid'],
   );
   if (job.assigned_partner_id) {
     await client.query(
@@ -381,7 +531,7 @@ async function cancelJobAndSettle(client, request, job, cancellationCase, breakd
   );
   await recordRequestStatus(client, request, 'cancelled', 'Cancellation settlement completed.');
 
-  if (job.assigned_partner_id && breakdown.componentsPaise.providerNet > 0) {
+  if (!deferredTravel && job.assigned_partner_id && breakdown.componentsPaise.providerNet > 0) {
     await client.query(
       `INSERT INTO energy_provider.earnings
          (partner_id, job_id, cancellation_case_id, source, gross_amount,
@@ -400,26 +550,38 @@ async function cancelJobAndSettle(client, request, job, cancellationCase, breakd
   }
   await client.query(
     `UPDATE service_job_cancellation_cases
-     SET status = 'settled', payment_status = $2, resolved_at = NOW(), updated_at = NOW()
+     SET status = 'settled', payment_status = $2, deferred_amount_paise = $3,
+         resolved_at = NOW(), updated_at = NOW()
      WHERE id = $1`,
-    [cancellationCase.id, paymentStatus],
+    [cancellationCase.id, paymentStatus, deferredAmountPaise],
   );
+  await releaseRecoveryInstallments(client, request.id);
   await insertEvent(
     client,
     cancellationCase.id,
     'system',
     null,
-    'settlement_completed',
-    'The service request was cancelled after the settlement was completed.',
-    { totalAmountPaise: breakdown.componentsPaise.total, paymentStatus },
+    deferredTravel ? 'travel_recovery_deferred' : 'settlement_completed',
+    deferredTravel
+      ? 'The service was cancelled without an immediate payment; verified travel was added to the company recovery balance.'
+      : 'The service request was cancelled after the settlement was completed.',
+    {
+      totalAmountPaise: breakdown.componentsPaise.total,
+      deferredAmountPaise,
+      paymentStatus,
+    },
   );
   await notifyCustomer(
     client,
     request,
     job,
     'customer.service.cancellation.settled',
-    'Cancellation settlement completed and the service request is cancelled.',
-    { cancellationCaseId: Number(cancellationCase.id), paymentStatus },
+    deferredTravel && deferredAmountPaise > 0
+      ? 'The service was cancelled without immediate payment. Verified travel will be recovered transparently in ₹20 installments on future service requests.'
+      : deferredTravel
+        ? 'The service was cancelled. No verified travel charge was due.'
+        : 'Cancellation settlement completed and the service request is cancelled.',
+    { cancellationCaseId: Number(cancellationCase.id), paymentStatus, deferredAmountPaise },
   );
 }
 
@@ -466,6 +628,7 @@ async function cancelUnassignedRequest(user, requestId, req) {
        WHERE id = $1::uuid AND status = 'searching'`,
       [request.id],
     );
+    await releaseRecoveryInstallments(client, request.id);
     await recordRequestStatus(client, request, 'cancelled', 'Customer cancelled before a provider accepted.');
     await insertHistory(client, job, 'cancelled', null, 'Customer cancelled before provider acceptance; no fee charged.');
     await insertEvent(client, cancellationCase.id, 'customer', user.id, 'cancelled_free', cancellationCase.reason);
@@ -511,8 +674,11 @@ async function createCustomerCancellationCase(user, requestId, body = {}, req) {
     const reason = text(body.reason || 'Customer requested cancellation.', 'Cancellation reason');
     const quote = await latestQuote(client, job.id);
     const submittedQuote = quote;
-    const requiresPercent = Boolean(quote && quote.status === 'approved');
-    const settlement = requiresPercent ? null : buildSettlement(job, request, quote, 'customer', null);
+    const preCheckInTravelRecovery = !hasCheckedIn(job);
+    const requiresPercent = !preCheckInTravelRecovery && Boolean(quote && quote.status === 'approved');
+    const settlement = preCheckInTravelRecovery
+      ? buildPreCheckInSettlement(job)
+      : requiresPercent ? null : buildSettlement(job, request, quote, 'customer', null);
     const deadline = new Date(Date.now() + policy.cancellationResponseTimeoutHours * 60 * 60 * 1000);
     const cancellationCase = await insertCase(client, {
       request,
@@ -526,6 +692,7 @@ async function createCustomerCancellationCase(user, requestId, body = {}, req) {
       quote,
       submittedQuote,
       deadline,
+      preCheckInTravelRecovery,
     });
     await client.query(
       `UPDATE energy_provider.jobs
@@ -607,10 +774,13 @@ async function getCustomerCancellationEstimate(user, requestId) {
       throw new AppError('This service request can no longer be cancelled.', 409, 'INVALID_STATUS_TRANSITION');
     }
     const quote = await latestQuote(client, job.id);
+    const hasDeferredTravelRecovery = Boolean(job.assigned_partner_id && !hasCheckedIn(job));
     const requiresCompletionPercent = Boolean(
-      job.assigned_partner_id && quote && quote.status === 'approved',
+      job.assigned_partner_id && !hasDeferredTravelRecovery && quote && quote.status === 'approved',
     );
-    const breakdown = requiresCompletionPercent
+    const breakdown = hasDeferredTravelRecovery
+      ? buildPreCheckInSettlement(job)
+      : requiresCompletionPercent
       ? null
       : buildSettlement(job, request, quote, 'customer', null);
     const stageLabels = {
@@ -626,6 +796,13 @@ async function getCustomerCancellationEstimate(user, requestId) {
         stageLabel: stageLabels[request.status] || request.status,
         lifecycleStatus: request.status,
         requiresCompletionPercent,
+        deferredAmount: hasDeferredTravelRecovery && breakdown
+          ? breakdown.components.total
+          : 0,
+        paymentRequired: !hasDeferredTravelRecovery && Boolean(
+          breakdown && breakdown.components.total > 0,
+        ),
+        preCheckInTravelRecovery: hasDeferredTravelRecovery,
         completionPercentRange: requiresCompletionPercent ? { min: 35, max: 95 } : null,
         breakdown,
         paymentStatus: 'not_collected',
@@ -653,9 +830,37 @@ async function estimateCancellationCase(user, requestId, caseId, body = {}) {
     const completionPercent = body.workCompletionPercent == null
       ? null
       : Number(body.workCompletionPercent);
-    const breakdown = buildSettlement(job, request, quote, cancellationCase.case_type, completionPercent);
+    const snapshot = parseJson(cancellationCase.settlement_snapshot);
+    const breakdown = snapshot.preCheckInTravelRecovery
+      ? buildPreCheckInSettlement(job)
+      : buildSettlement(job, request, quote, cancellationCase.case_type, completionPercent);
     return { settlement: breakdown };
   });
+}
+
+async function insertDeferredRecoveryBalance(client, request, job, cancellationCase, breakdown) {
+  const amountPaise = breakdown.componentsPaise.total;
+  const providerAmountPaise = breakdown.componentsPaise.travel;
+  if (amountPaise <= 0) return 0;
+  if (!job.assigned_partner_id) {
+    throw new AppError('Verified travel cannot be recovered without an assigned provider.', 409, 'RECOVERY_PROVIDER_MISSING');
+  }
+  await client.query(
+    `INSERT INTO service_cancellation_recovery_balances
+       (cancellation_case_id, company_id, customer_id, source_job_id, provider_id,
+        amount_paise, provider_amount_paise)
+     VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7)`,
+    [
+      cancellationCase.id,
+      request.company_id,
+      request.customer_id,
+      job.id,
+      job.assigned_partner_id,
+      amountPaise,
+      providerAmountPaise,
+    ],
+  );
+  return amountPaise;
 }
 
 async function decideCancellationCase(user, requestId, caseId, body = {}, req) {
@@ -741,13 +946,75 @@ async function decideCancellationCase(user, requestId, caseId, body = {}, req) {
     if (cancellationCase.case_type === 'customer' && action !== 'proceed') {
       throw new AppError('Choose continue or proceed with cancellation.', 422, 'VALIDATION_ERROR');
     }
+    const snapshot = parseJson(cancellationCase.settlement_snapshot);
+    if (cancellationCase.case_type === 'customer'
+      && snapshot.preCheckInTravelRecovery
+      && !hasCheckedIn(job)) {
+      const breakdown = buildPreCheckInSettlement(job);
+      const amounts = databaseAmounts(breakdown);
+      snapshot.breakdown = breakdown;
+      snapshot.requiresCompletionPercent = false;
+      const deferredAmountPaise = await insertDeferredRecoveryBalance(
+        client,
+        request,
+        job,
+        cancellationCase,
+        breakdown,
+      );
+      await client.query(
+        `UPDATE service_job_cancellation_cases
+         SET work_completion_percent = NULL,
+             settlement_snapshot = $2::jsonb,
+             work_amount_paise = $3,
+             diagnosis_amount_paise = $4,
+             additional_amount_paise = $5,
+             travel_amount_paise = $6,
+             gst_amount_paise = $7,
+             total_amount_paise = $8,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [
+          cancellationCase.id,
+          JSON.stringify(snapshot),
+          amounts.work,
+          amounts.diagnosis,
+          amounts.additional,
+          amounts.travel,
+          amounts.gst,
+          amounts.total,
+        ],
+      );
+      await cancelJobAndSettle(
+        client,
+        request,
+        job,
+        cancellationCase,
+        breakdown,
+        'not_required',
+        { deferredTravel: true, deferredAmountPaise },
+      );
+      await support.audit(
+        req,
+        user,
+        'customer.service.cancellation.travel_deferred',
+        'service_request',
+        request.id,
+        request.site_id,
+        'Pre-check-in cancellation completed without immediate payment; verified travel was added to the company balance.',
+        client,
+      );
+      return {
+        cancellationCase: await publicCase(client, await latestCase(client, job.id)),
+        paymentRequired: false,
+        deferredAmount: rupeesFromPaise(deferredAmountPaise),
+      };
+    }
     const quote = await latestQuote(client, job.id);
     const completionPercent = body.workCompletionPercent == null
       ? null
       : Number(body.workCompletionPercent);
     const breakdown = buildSettlement(job, request, quote, cancellationCase.case_type, completionPercent);
     const amounts = databaseAmounts(breakdown);
-    const snapshot = parseJson(cancellationCase.settlement_snapshot);
     snapshot.breakdown = breakdown;
     snapshot.requiresCompletionPercent = false;
     await client.query(
@@ -1384,9 +1651,13 @@ module.exports = {
   disputeCancellation,
   estimateCancellationCase,
   expireOverdueCancellationCases,
+  getCustomerCancellationRecoveryBalance,
   getCustomerCancellationCase,
   getCustomerCancellationEstimate,
   getProviderCancellationCase,
+  hasCheckedIn,
+  buildPreCheckInSettlement,
+  reserveCompanyRecoveryInstallment,
   requestExpertAssistance,
   requestProviderCancellation,
   submitCustomerFeedback,

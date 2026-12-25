@@ -256,20 +256,8 @@ async function createRequest(user, body, req) {
 
      const status = submit ? 'submitted' : 'draft';
 
-      // 4. Saara data ek saath console me dekho
-      console.log("INSERT DATA:", {
-        customerId: customer.id,
-        companyId,
-        siteId: body.siteId,
-        existingContractId: body.existingContractId,
-        requestType: body.requestType,
-        requestedService: body.requestedService,
-        status,
-        attachmentIds: body.attachmentIds,
-      });
-
       const row = await amcModel.insertRequest({
-        customerId: customer.id,
+        customerId: customer.user_id,
         companyId,
         siteId: body.siteId,
         existingContractId: body.existingContractId,

@@ -130,11 +130,12 @@ async function insertMarketplaceJob(record, client) {
        reference_id, job_type, target_role, title, description, category, equipment,
        equipment_model, brand, issue_tags, urgency, customer_name, customer_company,
        customer_phone, customer_email, customer_user_id, site_address, site_area, latitude, longitude,
-       base_pay, service_charge, priority_surcharge, status, scheduled_at, customer_otp, created_at, updated_at
+       base_pay, service_charge, priority_surcharge, cancellation_recovery_amount,
+       status, scheduled_at, customer_otp, created_at, updated_at
      )
      VALUES (
        $1, 'service', 'service_partner', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-       $12, $13, $14, $15, $16, $17, $18, 0, $21, $19, 'open', $20, NULL, NOW(), NOW()
+       $12, $13, $14, $15, $16, $17, $18, 0, $21, $19, $22, 'open', $20, NULL, NOW(), NOW()
      )
      RETURNING id`,
     [
@@ -159,6 +160,7 @@ async function insertMarketplaceJob(record, client) {
       record.prioritySurcharge,
       record.scheduledAt,
       record.serviceCharge || 0,
+      record.cancellationRecoveryAmount || 0,
     ],
   );
   return result.rows[0];
@@ -168,7 +170,8 @@ async function findMarketplaceJob(referenceId, client) {
   const result = await db(client).query(
     `SELECT j.id, j.status AS job_status, j.stage AS job_stage,
             j.assigned_partner_id, j.service_charge, j.parts_total,
-            j.priority_surcharge, j.total_bill, j.latitude AS site_latitude, j.longitude AS site_longitude,
+            j.priority_surcharge, j.cancellation_recovery_amount,
+            j.total_bill, j.latitude AS site_latitude, j.longitude AS site_longitude,
             j.trip_distance_km, j.trip_tracking_status, j.trip_tracking_quality,
             j.trip_tracking_accuracy_m, j.trip_tracking_updated_at, j.trip_fee_amount,
             j.trip_fee_status,
@@ -177,6 +180,7 @@ async function findMarketplaceJob(referenceId, client) {
             q.diagnosis_charge AS quote_diagnosis_charge,
             q.additional_charges AS quote_additional_charges,
             q.priority_surcharge AS quote_priority_surcharge,
+            q.cancellation_recovery_amount AS quote_cancellation_recovery_amount,
             q.total_amount AS quote_total_amount, q.gst_rate AS quote_gst_rate,
             q.gst_amount AS quote_gst_amount, q.parts AS quote_parts,
             q.status AS quote_status, q.decision_note AS quote_decision_note,

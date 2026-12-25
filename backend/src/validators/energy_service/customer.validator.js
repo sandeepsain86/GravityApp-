@@ -388,6 +388,7 @@ const createServiceRequestSchema = requestSchema(z.object({
     value: answerValue,
   }).strict()).max(40).optional(),
   attachmentIds,
+  expectedCancellationRecoveryAmount: z.number().finite().nonnegative().optional(),
 }).strict().superRefine((body, ctx) => {
   const offer = body.priorityOffer;
   if (body.priorityLevel === 'critical') {

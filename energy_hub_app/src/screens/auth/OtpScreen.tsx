@@ -265,7 +265,7 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
                 onPress={() => setOtp(devOtp)}
               >
                 <Text style={styles.developmentOtp}>
-                  Development OTP: {devOtp} · Tap to fill and verify
+                  Development OTP (Testing Only): {devOtp} · Tap to fill and verify
                 </Text>
               </TouchableOpacity>
             ) : null}

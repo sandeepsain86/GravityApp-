@@ -201,6 +201,7 @@ const JobQuoteModel = {
       additional_charges: JSON.stringify(record.additionalCharges || []),
       parts_total: record.partsTotal,
       priority_surcharge: record.prioritySurcharge || 0,
+      cancellation_recovery_amount: record.cancellationRecoveryAmount || 0,
       total_amount: record.totalAmount,
       gst_rate: record.gstRate,
       gst_amount: record.gstAmount,
@@ -235,11 +236,13 @@ const JobQuoteModel = {
     diagnosisCharge: Number(row.diagnosis_charge || 0),
     partsTotal: Number(row.parts_total || 0),
     prioritySurcharge: Number(row.priority_surcharge || 0),
+    cancellationRecoveryAmount: Number(row.cancellation_recovery_amount || 0),
     additionalCharges: parseJson(row.additional_charges, []),
     subtotalAmount: Number(row.service_charge || 0)
       + Number(row.diagnosis_charge || 0)
       + Number(row.parts_total || 0)
       + Number(row.priority_surcharge || 0)
+      + Number(row.cancellation_recovery_amount || 0)
       + parseJson(row.additional_charges, []).reduce((sum, item) => sum + Number(item.amount || 0), 0),
     gstRate: Number(row.gst_rate || 0),
     gstAmount: Number(row.gst_amount || 0),
@@ -247,6 +250,7 @@ const JobQuoteModel = {
       + Number(row.diagnosis_charge || 0)
       + Number(row.parts_total || 0)
       + Number(row.priority_surcharge || 0)
+      + Number(row.cancellation_recovery_amount || 0)
       + parseJson(row.additional_charges, []).reduce((sum, item) => sum + Number(item.amount || 0), 0)
       + Number(row.gst_amount || 0),
     parts: parseJson(row.parts, []),

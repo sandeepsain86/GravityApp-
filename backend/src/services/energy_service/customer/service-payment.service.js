@@ -75,9 +75,48 @@ function serviceTotalPaise(job) {
     ? Number(job.total_bill)
     : (quoteApproved && photosReady
       ? Number(job.service_charge || 0) + Number(job.parts_total || 0)
-        + Number(job.priority_surcharge || 0) + Number(job.service_gst_amount || 0)
+        + Number(job.priority_surcharge || 0) + Number(job.cancellation_recovery_amount || 0)
+        + Number(job.service_gst_amount || 0)
       : 0);
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0;
+}
+
+async function settleCancellationRecoveryInstallments(pool, requestId) {
+  await pool.query(
+    `WITH paid AS (
+       UPDATE service_cancellation_recovery_installments
+       SET status = 'paid', paid_at = NOW()
+       WHERE service_request_id = $1::uuid AND status = 'reserved'
+       RETURNING balance_id, amount_paise, provider_amount_paise
+     ),
+     totals AS (
+       SELECT balance_id, SUM(amount_paise)::bigint AS amount_paise,
+              SUM(provider_amount_paise)::bigint AS provider_amount_paise
+       FROM paid
+       GROUP BY balance_id
+     ),
+     recovered AS (
+       UPDATE service_cancellation_recovery_balances balance
+       SET recovered_paise = balance.recovered_paise + totals.amount_paise,
+           provider_recovered_paise = balance.provider_recovered_paise + totals.provider_amount_paise
+       FROM totals
+       WHERE balance.id = totals.balance_id
+       RETURNING balance.cancellation_case_id, balance.source_job_id,
+                 balance.provider_id, totals.provider_amount_paise
+     )
+     INSERT INTO energy_provider.earnings
+       (partner_id, job_id, cancellation_case_id, source, gross_amount,
+        commission, deductions, net_amount, status, created_at)
+     SELECT provider_id, source_job_id, cancellation_case_id, 'cancellation_recovery',
+            provider_amount_paise / 100.0, 0, 0, provider_amount_paise / 100.0,
+            'pending', NOW()
+     FROM recovered
+     WHERE provider_amount_paise > 0
+     ON CONFLICT (cancellation_case_id) DO UPDATE
+       SET gross_amount = energy_provider.earnings.gross_amount + EXCLUDED.gross_amount,
+           net_amount = energy_provider.earnings.net_amount + EXCLUDED.net_amount`,
+    [requestId],
+  );
 }
 
 function publicTravelFeePayment(row, job) {
@@ -519,6 +558,7 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
       `SELECT r.id, r.request_number, r.status AS request_status,
               j.id AS job_id, j.status AS job_status, j.stage AS job_stage,
               j.total_bill, j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount,
+              j.cancellation_recovery_amount,
               j.trip_fee_amount, j.trip_fee_status, q.status AS quote_status
          FROM service_requests r
          LEFT JOIN energy_provider.jobs j ON j.reference_id = r.request_number
@@ -550,6 +590,9 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
     if (!isDemoModeEnabled(env) && row && ['creating', 'created'].includes(row.status)) {
       row = await reconcilePayment(row, getCredentials(env));
     }
+    if (row && row.status === 'paid' && Number(job.cancellation_recovery_amount || 0) > 0) {
+      await settleCancellationRecoveryInstallments(pool, requestId);
+    }
     return {
       requestStatus: job.request_status,
       payment: publicPayment(row, job),
@@ -559,11 +602,13 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
 
   async function getPartnerPaymentStatus(user, jobId) {
     const result = await pool.query(
-      `SELECT j.id AS job_id, j.reference_id, j.assigned_partner_id,
+      `SELECT request.id AS request_id, j.id AS job_id, j.reference_id, j.assigned_partner_id,
               j.status AS job_status, j.stage AS job_stage, j.total_bill,
-              j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount, q.status AS quote_status,
+              j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount,
+              j.cancellation_recovery_amount, q.status AS quote_status,
               p.status AS payment_status, p.amount_paise, p.provider_status, p.paid_at
          FROM energy_provider.jobs j
+         LEFT JOIN public.service_requests request ON request.request_number = j.reference_id
          LEFT JOIN LATERAL (
            SELECT status FROM energy_provider.job_quotes
             WHERE job_id = j.id ORDER BY revision DESC LIMIT 1
@@ -582,6 +627,9 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
     const isPaid = amountPaise > 0
       && job.payment_status === 'paid'
       && Number(job.amount_paise) === amountPaise;
+    if (isPaid && Number(job.cancellation_recovery_amount || 0) > 0) {
+      await settleCancellationRecoveryInstallments(pool, job.request_id);
+    }
     return {
       status: isPaid ? 'paid' : amountPaise > 0 ? 'due' : 'not_due',
       amount: amountPaise / 100,
@@ -639,6 +687,7 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
         `SELECT r.id AS request_id, r.request_number, r.status AS request_status,
                 j.id AS job_id, j.status AS job_status, j.stage AS job_stage,
                 j.total_bill, j.service_charge, j.parts_total, j.priority_surcharge, j.service_gst_amount, j.schedule_status,
+                        j.cancellation_recovery_amount,
                 q.status AS quote_status,
                 j.customer_name, j.customer_email, j.customer_phone
            FROM service_requests r
@@ -715,6 +764,9 @@ function createServicePaymentService(pool = defaultPool, options = {}) {
         [row.id],
       );
       row = saved.rows[0] || { ...row, status: 'paid', provider_status: 'demo_paid', paid_at: new Date().toISOString() };
+      if (Number(job.cancellation_recovery_amount || 0) > 0) {
+        await settleCancellationRecoveryInstallments(pool, requestId);
+      }
       return { payment: { ...publicPayment(row, job), demo: true } };
     }
 

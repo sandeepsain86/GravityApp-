@@ -4,6 +4,18 @@ const assert = require('node:assert/strict');
 const UserModel = require('../../models/energy_provider/UserModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
+const { db } = require('../../db/energy_provider/index');
+const { getProfile } = require('./partnerController');
+
+async function fetchProfile(t, user, personalDetails) {
+  const previousReady = db.ready;
+  const previousPool = db.pool;
+  db.ready = true;
+  db.pool = {};
+  t.after(() => {
+    db.ready = previousReady;
+    db.pool = previousPool;
+  });
 const { db } = require('../../db/energy_provider');
 const { readPartnerSummary } = require('../../models/partner-rating-summary');
 const RegistrationService = require('../../services/energy_provider/registrationService');
@@ -28,6 +40,12 @@ async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft
   t.mock.method(RegistrationModel, 'findLatestByUserAndRole', async () => application);
   t.mock.method(RegistrationModel, 'findLatestByUser', async () => application);
   t.mock.method(DocumentModel, 'findByUser', async () => []);
+  t.mock.method(db, 'query', async (sql) => {
+    if (String(sql).includes('GROUP BY partner_id')) {
+      return [{ average_rating: user.rating ?? 0, rating_count: user.rating_count ?? 0 }];
+    }
+    return [];
+  });
   t.mock.method(db, 'query', async () => [{ average_rating: 4.5, rating_count: 3 }]);
 
   await getProfile(

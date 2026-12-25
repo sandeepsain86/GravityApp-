@@ -196,6 +196,10 @@ async function getServiceCancellationEstimate(req, res) {
   sendSuccess(res, await services.getCancellationEstimate(req.user, req.params.id));
 }
 
+async function getCancellationRecoveryBalance(req, res) {
+  sendSuccess(res, await services.getCancellationRecoveryBalance(req.user));
+}
+
 async function getServiceCancellationCase(req, res) {
   sendSuccess(res, await services.getCancellationCase(req.user, req.params.id));
 }
@@ -451,6 +455,7 @@ module.exports = {
   listServiceRequests,
   getServiceRequest,
   getServiceCancellationEstimate,
+  getCancellationRecoveryBalance,
   getServiceCancellationCase,
   createServiceCancellationCase,
   estimateServiceCancellationCase,

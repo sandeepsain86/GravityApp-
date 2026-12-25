@@ -16,17 +16,20 @@
  * point imports it first.
  */
 
-process.env.DATABASE_URL = 'sqlite://./data/http_smoke.db';
-process.env.NODE_ENV = 'test';
-process.env.HOST = '127.0.0.1';
-process.env.PORT = '5099';
-process.env.BASE_URL = `http://${process.env.HOST}:${process.env.PORT}`;
-
 const fs = require('fs');
 const path = require('path');
 
 const BACKEND_ROOT = path.join(__dirname, '..', '..', '..');
-const DB_FILE = path.join(BACKEND_ROOT, 'data', 'http_smoke.db');
+const DB_FILE = process.env.SMOKE_TEST_DB_FILE
+  ? path.resolve(BACKEND_ROOT, process.env.SMOKE_TEST_DB_FILE)
+  : path.join(BACKEND_ROOT, 'data', 'http_smoke.db');
+const relativeDbFile = path.relative(BACKEND_ROOT, DB_FILE).replace(/\\/g, '/');
+process.env.DATABASE_URL = `sqlite://./${relativeDbFile}`;
+process.env.NODE_ENV = 'test';
+process.env.ENABLE_DEV_OTP = 'false';
+process.env.HOST = '127.0.0.1';
+process.env.PORT = '5099';
+process.env.BASE_URL = `http://${process.env.HOST}:${process.env.PORT}`;
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
 [DB_FILE, `${DB_FILE}-journal`].forEach((file) => {
@@ -35,6 +38,7 @@ fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
 const { db } = require('../../db/energy_provider/index');
 const UserModel = require('../../models/energy_provider/UserModel');
+const OtpModel = require('../../models/energy_provider/OtpModel');
 const JobModel = require('../../models/energy_provider/JobModel');
 const { app, server } = require('../../apps/energy_provider/index');
 
@@ -81,6 +85,14 @@ const seed = async () => {
     businessName: 'Test Business',
   });
   await UserModel.create({
+    mobile: '9000000041',
+    email: 'other-partner@example.com',
+    role: 'service_partner',
+    status: 'approved',
+    fullName: 'Other Test Partner',
+    businessName: 'Other Test Business',
+  });
+  await UserModel.create({
     mobile: '9000000015',
     email: 'admin@example.com',
     role: 'admin',
@@ -107,4 +119,4 @@ const seed = async () => {
   });
 };
 
-module.exports = { state, check, request, seed, db, server };
+module.exports = { state, check, request, seed, db, server, OtpModel };

@@ -311,6 +311,11 @@ export function buildServiceRequest(draft) {
   };
   const standard = standardTaskCharge(draft);
   if (standard) payload.standardTaskCharge = standard.charge;
+  if (draft.cancellationRecoveryAmount != null
+    && Number.isFinite(Number(draft.cancellationRecoveryAmount))
+    && Number(draft.cancellationRecoveryAmount) > 0) {
+    payload.expectedCancellationRecoveryAmount = Number(draft.cancellationRecoveryAmount);
+  }
   if (payload.priorityLevel === 'urgent') {
     const requestedWithinHours = draft.requestedWithinHours == null
       ? 2

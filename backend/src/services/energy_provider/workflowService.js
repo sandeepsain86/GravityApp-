@@ -553,6 +553,7 @@ const WorkflowService = {
     });
     const partsTotal = Math.round(cleanedParts.reduce((sum, part) => sum + part.lineTotal, 0) * 100) / 100;
     const prioritySurcharge = Number(job.priority_surcharge || 0);
+    const cancellationRecoveryAmount = Number(job.cancellation_recovery_amount || 0);
     const estimate = calculateServiceEstimate(
       charge,
       partsTotal,
@@ -585,7 +586,8 @@ const WorkflowService = {
         additionalCharges: cleanedAdditionalCharges,
         partsTotal,
         prioritySurcharge,
-        totalAmount: estimate.subtotal,
+        cancellationRecoveryAmount,
+        totalAmount: estimate.subtotal + cancellationRecoveryAmount,
         gstRate: estimate.gstRate,
         gstAmount: estimate.gstAmount,
         parts: cleanedParts,
@@ -732,8 +734,9 @@ const WorkflowService = {
     const serviceCharge = Number(job.service_charge || 0);
     const prioritySurcharge = Number(job.priority_surcharge || 0);
     const serviceSubtotal = serviceCharge + computedPartsTotal + prioritySurcharge;
+    const cancellationRecoveryAmount = Number(job.cancellation_recovery_amount || 0);
     const gstAmount = Number(job.service_gst_amount || 0);
-    const totalBill = serviceSubtotal + gstAmount;
+    const totalBill = serviceSubtotal + cancellationRecoveryAmount + gstAmount;
 
     if (linkedRequest) {
       const payment = await servicePaymentService.getPartnerPaymentStatus(user, job.id);
@@ -799,7 +802,7 @@ const WorkflowService = {
            (\`partner_id\`, \`job_id\`, \`source\`, \`gross_amount\`, \`commission\`,
             \`deductions\`, \`net_amount\`, \`status\`, \`created_at\`)
          VALUES (?, ?, 'service', ?, ?, ?, ?, 'pending', ?)`,
-        [user.id, job.id, totalBill, commission, gstAmount, payout, nowIso()]
+        [user.id, job.id, serviceSubtotal + gstAmount, commission, gstAmount, payout, nowIso()]
       );
       await this.updateStep(job.id, 5, { status: 'done', completedAt: nowIso() }, handle);
       await StageHistoryModel.create({

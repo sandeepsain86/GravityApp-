@@ -272,11 +272,11 @@ class Database {
             await this.run(
               `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = ${this.driver === 'mysql' ? 'CURRENT_TIMESTAMP' : "'1970-01-01T00:00:00.000Z'"} WHERE ${quote(this.driver, columnName)} IS NULL`
             );
-            if (this.driver !== 'mysql') {
+            if (this.driver === 'postgres') {
               await this.run(
                 `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
               );
-            } else {
+            } else if (this.driver === 'mysql') {
               await this.run(
                 `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} DATETIME NOT NULL`
               );
@@ -286,11 +286,11 @@ class Database {
             await this.run(
               `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 0 WHERE ${quote(this.driver, columnName)} IS NULL`
             );
-            if (this.driver !== 'mysql') {
+            if (this.driver === 'postgres') {
               await this.run(
                 `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
               );
-            } else {
+            } else if (this.driver === 'mysql') {
               await this.run(
                 `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} INT NOT NULL`
               );
@@ -300,11 +300,11 @@ class Database {
             await this.run(
               `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 'legacy-unknown' WHERE ${quote(this.driver, columnName)} IS NULL`
             );
-            if (this.driver !== 'mysql') {
+            if (this.driver === 'postgres') {
               await this.run(
                 `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
               );
-            } else {
+            } else if (this.driver === 'mysql') {
               await this.run(
                 `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} TEXT NOT NULL`
               );
@@ -324,11 +324,11 @@ class Database {
           await this.run(
             `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 0 WHERE ${quote(this.driver, columnName)} IS NULL`
           );
-          if (this.driver !== 'mysql') {
+          if (this.driver === 'postgres') {
             await this.run(
               `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
             );
-          } else {
+          } else if (this.driver === 'mysql') {
             await this.run(
               `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} INT NOT NULL`
             );
@@ -338,11 +338,11 @@ class Database {
           await this.run(
             `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = ${this.driver === 'mysql' ? 'CURRENT_TIMESTAMP' : "'1970-01-01T00:00:00.000Z'"} WHERE ${quote(this.driver, columnName)} IS NULL`
           );
-          if (this.driver !== 'mysql') {
+          if (this.driver === 'postgres') {
             await this.run(
               `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
             );
-          } else {
+          } else if (this.driver === 'mysql') {
             await this.run(
               `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} DATETIME NOT NULL`
             );
@@ -352,11 +352,11 @@ class Database {
           await this.run(
             `UPDATE ${quote(this.driver, tableName)} SET ${quote(this.driver, columnName)} = 'legacy-unknown' WHERE ${quote(this.driver, columnName)} IS NULL`
           );
-          if (this.driver !== 'mysql') {
+          if (this.driver === 'postgres') {
             await this.run(
               `ALTER TABLE ${quote(this.driver, tableName)} ALTER COLUMN ${quote(this.driver, columnName)} SET NOT NULL`
             );
-          } else {
+          } else if (this.driver === 'mysql') {
             await this.run(
               `ALTER TABLE ${quote(this.driver, tableName)} MODIFY ${quote(this.driver, columnName)} TEXT NOT NULL`
             );

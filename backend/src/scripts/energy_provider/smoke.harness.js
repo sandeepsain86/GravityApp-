@@ -7,11 +7,6 @@
  * Run with:  node scripts/smoke.js
  */
 
-process.env.DATABASE_URL = 'sqlite://./data/smoke_test.db';
-process.env.NODE_ENV = 'test';
-process.env.HOST = '127.0.0.1';
-process.env.PORT = '5098';
-
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
@@ -19,7 +14,15 @@ const { tables } = require('../../db/energy_provider/schema');
 const { renderTable } = require('../../db/energy_provider/dialect');
 
 const BACKEND_ROOT = path.join(__dirname, '..', '..', '..');
-const DB_FILE = path.join(BACKEND_ROOT, 'data', 'smoke_test.db');
+const DB_FILE = process.env.SMOKE_TEST_DB_FILE
+  ? path.resolve(BACKEND_ROOT, process.env.SMOKE_TEST_DB_FILE)
+  : path.join(BACKEND_ROOT, 'data', 'smoke_test.db');
+const relativeDbFile = path.relative(BACKEND_ROOT, DB_FILE).replace(/\\/g, '/');
+process.env.DATABASE_URL = `sqlite://./${relativeDbFile}`;
+process.env.NODE_ENV = 'test';
+process.env.ENABLE_DEV_OTP = 'false';
+process.env.HOST = '127.0.0.1';
+process.env.PORT = '5098';
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
 // Start from a clean database every run.

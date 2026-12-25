@@ -7,7 +7,6 @@ const otpModel = require('../../models/energy_service/otp.model');
 const smsService = require('./sms.service');
 const emailService = require('./email.service');
 const auditService = require('./audit.service');
-const { isDemoOtpAllowed } = require('../../utils/demo-otp');
 
 function invalidOtp() {
   return new AppError('The verification code is invalid or has expired.', 400, 'INVALID_OTP');
@@ -65,18 +64,17 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
 
   const otp = generateOtp(identifier);
   const expiresAt = new Date(Date.now() + env.otpTtlSeconds * 1000);
-
-  const demoOtpAllowed = isDemoOtpAllowed({
-    enabled: env.demoModeEnabled,
-    allowlist: env.demoOtpAllowlist,
-    identifier,
-    purpose: normalizedPurpose,
-  });
-  if (env.nodeEnv === 'production' && env.demoModeEnabled && !demoOtpAllowed) {
+  const devOtpEnabled = env.nodeEnv === 'development' && env.devOtpEnabled;
+  if (
+    env.nodeEnv === 'development'
+    && env.smsProvider === 'dev'
+    && !devOtpEnabled
+    && !env.devMailbox
+  ) {
     throw new AppError(
-      'This test environment only issues OTPs to allowlisted test accounts.',
-      403,
-      'DEMO_OTP_NOT_ALLOWLISTED',
+      'Development OTP mode is disabled. Set ENABLE_DEV_OTP=true for local testing.',
+      503,
+      'DEV_OTP_DISABLED',
     );
   }
 
@@ -90,7 +88,7 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
     maxAttempts: env.otpMaxAttempts,
   });
 
-  if (!demoOtpAllowed) {
+  if (!devOtpEnabled) {
     if (channel === 'email') {
       await emailService.sendOtp({ to: identifier, otp });
     } else {

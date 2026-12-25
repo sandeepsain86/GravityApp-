@@ -179,6 +179,7 @@ const JobModel = {
       basePay: row.base_pay,
       serviceCharge: row.service_charge,
       prioritySurcharge: Number(row.priority_surcharge || 0),
+      cancellationRecoveryAmount: Number(row.cancellation_recovery_amount || 0),
       status: row.status,
       stage: row.stage,
       assignedPartnerId: row.assigned_partner_id,

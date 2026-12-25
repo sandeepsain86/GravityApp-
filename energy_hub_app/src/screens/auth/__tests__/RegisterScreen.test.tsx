@@ -84,6 +84,7 @@ describe('RegisterScreen', () => {
     fireEvent.press(screen.getByText('Verify mobile & continue'));
 
     await waitFor(() => expect(screen.getByLabelText('Fill development OTP')).toBeTruthy());
+    expect(screen.getByText('Development OTP (Testing Only): 123456 · Tap to fill')).toBeTruthy();
     expect(mockRegisterStart).toHaveBeenCalledWith('6377595936', 'partner@example.com', 'service_partner');
     fireEvent.press(screen.getByLabelText('Fill development OTP'));
     expect(screen.getByLabelText('One-time password').props.value).toBe('123456');

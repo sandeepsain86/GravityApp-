@@ -28,14 +28,14 @@ const baseEnvironment = {
   TWILIO_AUTH_TOKEN: 'audit-twilio-auth-token',
   TWILIO_FROM_NUMBER: '+14155552671',
   ENABLE_DEV_MAILBOX: 'false',
+  ENABLE_DEV_OTP: 'false',
   DEMO_MODE_ENABLED: 'false',
-  DEMO_OTP_ALLOWLIST: '',
 };
 
 function loadProductionConfig(overrides = {}) {
   return spawnSync(
     process.execPath,
-    ['-e', "const { env } = require('./src/config/energy_service/env'); console.log(env.smsProvider);"],
+    ['-e', "const { env } = require('./src/config/energy_service/env'); console.log(JSON.stringify({ smsProvider: env.smsProvider, devOtpEnabled: env.devOtpEnabled }));"],
     {
       cwd: backendRoot,
       env: { ...baseEnvironment, ...overrides },
@@ -147,24 +147,31 @@ test('production configuration rejects a missing SMS provider', () => {
   assert.match(result.stderr, /SMS_PROVIDER=twilio is required in production/);
 });
 
-test('production demo configuration needs test identities but no mail or SMS provider', () => {
-  const missingAllowlist = loadProductionConfig({
-    DEMO_MODE_ENABLED: 'true',
-    DEMO_OTP_ALLOWLIST: '',
-    SMS_PROVIDER: '',
-    SMTP_HOST: '',
-  });
-  assert.notEqual(missingAllowlist.status, 0);
-  assert.match(missingAllowlist.stderr, /DEMO_OTP_ALLOWLIST must contain test identities/);
-
+test('production demo configuration does not enable OTP development mode', () => {
   const demo = loadProductionConfig({
     DEMO_MODE_ENABLED: 'true',
-    DEMO_OTP_ALLOWLIST: '9000000001,test@example.test',
     SMS_PROVIDER: '',
     SMTP_HOST: '',
   });
   assert.equal(demo.status, 0, demo.stderr);
-  assert.match(demo.stdout, /dev/);
+  assert.deepEqual(JSON.parse(demo.stdout), { smsProvider: 'dev', devOtpEnabled: false });
+
+  const devOtp = loadProductionConfig({ ENABLE_DEV_OTP: 'true' });
+  assert.notEqual(devOtp.status, 0);
+  assert.match(devOtp.stderr, /ENABLE_DEV_OTP can only be enabled when NODE_ENV=development/);
+
+  const environmentMissing = loadProductionConfig({ NODE_ENV: '', ENABLE_DEV_OTP: 'true' });
+  assert.notEqual(environmentMissing.status, 0);
+  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP can only be enabled when NODE_ENV=development/);
+
+  const localOtp = loadProductionConfig({
+    NODE_ENV: 'development',
+    DB_SSL: 'false',
+    SMS_PROVIDER: 'dev',
+    ENABLE_DEV_OTP: 'true',
+  });
+  assert.equal(localOtp.status, 0, localOtp.stderr);
+  assert.deepEqual(JSON.parse(localOtp.stdout), { smsProvider: 'dev', devOtpEnabled: true });
 });
 
 test('production configuration rejects a missing or reused OTP hash secret', () => {

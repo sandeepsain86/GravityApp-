@@ -91,6 +91,9 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.queryByText('Review 5')).toBeNull();
     expect(screen.getByText(/Step \d+ of 5/)).toBeTruthy();
     expect(screen.getByText('Current Address')).toBeTruthy();
+    expect(screen.getByText('Emergency Contact Name')).toBeTruthy();
+    expect(screen.getByText('Alternative Number (required · different from registered number)')).toBeTruthy();
+    expect(screen.getByText('Take profile photo')).toBeTruthy();
     expect(screen.getByText('Emergency Contact Details')).toBeTruthy();
     expect(screen.getByText('Contact Name (not a number · letters only)')).toBeTruthy();
     expect(screen.getByText('Alternative Contact Number (different from your registered number)')).toBeTruthy();

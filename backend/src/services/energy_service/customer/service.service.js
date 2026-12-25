@@ -99,6 +99,7 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }
     urgency: priorityLevel,
     prioritySurcharge: priorityOffer,
     serviceCharge: fixedServiceCharge || 0,
+    cancellationRecoveryAmount: Number(body.cancellationRecoveryAmount || 0),
     customerName: user.name || user.email || 'Customer',
     customerCompany: row.company_name,
     customerPhone: phone,
@@ -128,8 +129,10 @@ function marketplaceQuote(job) {
   const diagnosisCharge = Number(job.quote_diagnosis_charge || 0);
   const partsTotal = Number(job.quote_parts_total || 0);
   const prioritySurcharge = Number(job.quote_priority_surcharge || 0);
+  const cancellationRecoveryAmount = Number(job.quote_cancellation_recovery_amount || 0);
   const additionalTotal = additionalCharges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const subtotalAmount = serviceCharge + diagnosisCharge + partsTotal + prioritySurcharge + additionalTotal;
+  const subtotalAmount = serviceCharge + diagnosisCharge + partsTotal
+    + prioritySurcharge + cancellationRecoveryAmount + additionalTotal;
   return {
     id: job.quote_id,
     revision: job.quote_revision,
@@ -138,6 +141,7 @@ function marketplaceQuote(job) {
     partsTotal,
     additionalCharges,
     prioritySurcharge,
+    cancellationRecoveryAmount,
     subtotalAmount,
     gstRate: Number(job.quote_gst_rate || 0),
     gstAmount: Number(job.quote_gst_amount || 0),
@@ -321,6 +325,7 @@ async function presentRequest(companyId, row, client, withHistory) {
     marketplacePartnerAssigned: !!(marketplaceJob && marketplaceJob.assigned_partner_id),
     serviceCharge: marketplaceJob ? marketplaceJob.service_charge : null,
     prioritySurcharge: marketplaceJob ? marketplaceJob.priority_surcharge : null,
+    cancellationRecoveryAmount: Number(marketplaceJob && marketplaceJob.cancellation_recovery_amount || 0),
     tripFeeAmount: marketplaceJob ? marketplaceJob.trip_fee_amount : null,
     tripFeeStatus: marketplaceJob ? marketplaceJob.trip_fee_status : null,
     quote: marketplaceQuote(marketplaceJob),
@@ -444,10 +449,24 @@ async function createRequest(user, body, req) {
         preferredDate: body.preferredDate || null,
         preferredTime: body.preferredTime || null,
       }, client);
+      const recovery = await serviceCancellations.reserveCompanyRecoveryInstallment(
+        client,
+        companyId,
+        row.id,
+        body.expectedCancellationRecoveryAmount,
+      );
       await serviceModel.insertSelections(row.id, resolved.choices, client);
       await serviceModel.insertAnswers(row.id, details.answers, client);
       await serviceModel.insertMarketplaceJob(
-        marketplaceJobRecord({ row, site, user, flow, resolved, details, body: pricedBody }),
+        marketplaceJobRecord({
+          row,
+          site,
+          user,
+          flow,
+          resolved,
+          details,
+          body: { ...pricedBody, cancellationRecoveryAmount: recovery.installmentAmount },
+        }),
         client,
       );
       await support.recordStatus(client, {
@@ -492,6 +511,7 @@ async function createRequest(user, body, req) {
           status: row.status,
           statusLabel: row.status_label,
           submittedAt: row.submitted_at,
+          cancellationRecoveryAmount: recovery.installmentAmount,
         },
       };
     });
@@ -571,6 +591,10 @@ function cancelRequest(user, id, body, req) {
 
 function getCancellationCase(user, id) {
   return serviceCancellations.getCustomerCancellationCase(user, id);
+}
+
+function getCancellationRecoveryBalance(user) {
+  return serviceCancellations.getCustomerCancellationRecoveryBalance(user);
 }
 
 function createCancellationCase(user, id, body, req) {
@@ -878,6 +902,7 @@ module.exports = {
   getRequest,
   getSignoffOtp,
   getCancellationEstimate,
+  getCancellationRecoveryBalance,
   getCancellationCase,
   createRequest,
   createCancellationCase,

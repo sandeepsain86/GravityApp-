@@ -2,7 +2,6 @@ const {
   getDatabaseConfig,
   getPublicUploadsDir,
 } = require('../shared');
-const { parseDemoOtpAllowlist } = require('../../utils/demo-otp');
 
 function required(name) {
   const value = process.env[name];
@@ -31,16 +30,15 @@ function boolEnv(name, fallback) {
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const demoModeEnabled = boolEnv('DEMO_MODE_ENABLED', false);
-const demoOtpAllowlist = parseDemoOtpAllowlist(process.env.DEMO_OTP_ALLOWLIST);
+const devOtpEnabled = boolEnv('ENABLE_DEV_OTP', false);
+if (devOtpEnabled && process.env.NODE_ENV !== 'development') {
+  throw new Error('ENABLE_DEV_OTP can only be enabled when NODE_ENV=development.');
+}
 const accessTokenSecret = required('ACCESS_TOKEN_SECRET');
 const placeholderSecret = 'replace-with-at-least-32-random-characters';
 
 if (accessTokenSecret.length < 32 || accessTokenSecret === placeholderSecret) {
   throw new Error('ACCESS_TOKEN_SECRET must be a unique random string of at least 32 characters.');
-}
-
-if (nodeEnv === 'production' && demoModeEnabled && demoOtpAllowlist.length === 0) {
-  throw new Error('DEMO_OTP_ALLOWLIST must contain test identities when demo mode is enabled in production.');
 }
 
 const devMailbox = boolEnv('ENABLE_DEV_MAILBOX', false);
@@ -79,7 +77,7 @@ if (nodeEnv === 'production'
 const env = {
   nodeEnv,
   demoModeEnabled,
-  demoOtpAllowlist,
+  devOtpEnabled,
   port: intEnv('PORT', Number(required('PORT')), 1, 65535),
   host: required('HOST'),
   corsOrigin: required('CORS_ORIGIN'),

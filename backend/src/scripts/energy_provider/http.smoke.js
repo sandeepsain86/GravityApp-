@@ -4,7 +4,7 @@
  * Run with:  node scripts/http.smoke.js
  */
 
-const { state, check, request, seed, db, server } = require('./http.harness');
+const { state, check, request, seed, db, server, OtpModel } = require('./http.harness');
 
 let listener = null;
 
@@ -17,8 +17,11 @@ const run = async () => {
   const otp = await request('POST', '/auth/otp/request', { body: { mobile: '9876543210' } });
   check('otp request succeeds', otp.status === 200, otp.body);
 
-  const otpCode = otp.body?.data?.devOtp;
-  check('otp is returned in test mode', !!otpCode);
+  const otpCode = (await OtpModel.findLatestForMobile('9876543210')).code;
+  check(
+    'test-mode OTP request stores the code without exposing it in the API response',
+    otp.status === 200 && !otp.body?.data?.devOtp && /^\d{6}$/.test(otpCode),
+  );
 
   const verify = await request('POST', '/auth/otp/verify', {
     body: { mobile: '9876543210', otp: otpCode },
@@ -33,22 +36,28 @@ const run = async () => {
 
   console.log('\nRegistration API access');
   const registration = await request('POST', '/registration/start', {
-    body: { mobile: '9876543210', email: 'partner@example.com', role: 'service_partner' },
+    body: { mobile: '9000000042', email: 'registration@example.com', role: 'service_partner' },
   });
-  check('registration start creates a draft and sends a separate registration OTP', registration.status === 200 && !!registration.body?.data?.devOtp);
+  const registrationOtp = (await OtpModel.findLatestForMobile('9000000042')).code;
+  check('registration start creates a draft without exposing its OTP', registration.status === 200 && !registration.body?.data?.devOtp && /^\d{6}$/.test(registrationOtp));
   const registrationId = registration.body?.data?.id;
   const registrationVerify = await request('POST', '/auth/otp/verify', {
     body: {
-      mobile: '9876543210',
-      otp: registration.body?.data?.devOtp,
+      mobile: '9000000042',
+      otp: registrationOtp,
       purpose: 'registration',
     },
   });
-  check('registration OTP preserves the draft registration ID', String(registrationVerify.body?.data?.registrationId) === String(registrationId));
+  check(
+    'registration OTP verifies and preserves the draft registration ID',
+    registrationVerify.status === 200
+      && String(registrationVerify.body?.data?.registrationId) === String(registrationId),
+  );
+  const registrationToken = registrationVerify.body?.data?.token;
   const publicChecklist = await request('GET', `/registration/${registrationId}/checklist`);
   check('registration details require authentication', publicChecklist.status === 401);
   const personalDetails = await request('PUT', `/registration/${registrationId}/personal-details`, {
-    token,
+    token: registrationToken,
     body: {
       fullName: 'Test Partner',
       dateOfBirth: '1990-01-01',
@@ -59,7 +68,7 @@ const run = async () => {
     },
   });
   check('owner can save personal details and profile photo', personalDetails.status === 200, personalDetails.body);
-  const checklist = await request('GET', `/registration/${registrationId}/checklist`, { token });
+  const checklist = await request('GET', `/registration/${registrationId}/checklist`, { token: registrationToken });
   const checklistTypes = checklist.body?.data?.filter((item) => item.required).map((item) => item.type) || [];
   check(
     'owner can read the required documents checklist',
@@ -74,8 +83,10 @@ const run = async () => {
   const otherOtp = await request('POST', '/auth/otp/request', {
     body: { mobile: '9000000041', purpose: 'login' },
   });
+  const otherOtpCode = (await OtpModel.findLatestForMobile('9000000041')).code;
+  check('login OTP response omits the generated code in test mode', !otherOtp.body?.data?.devOtp);
   const otherLogin = await request('POST', '/auth/otp/verify', {
-    body: { mobile: '9000000041', otp: otherOtp.body?.data?.devOtp, purpose: 'login' },
+    body: { mobile: '9000000041', otp: otherOtpCode, purpose: 'login' },
   });
   const crossAccount = await request('GET', `/registration/${registrationId}/checklist`, {
     token: otherLogin.body?.data?.token,
@@ -147,10 +158,12 @@ const run = async () => {
   const adminOtp = await request('POST', '/auth/otp/request', {
     body: { mobile: '9000000015', purpose: 'login' },
   });
+  const adminOtpCode = (await OtpModel.findLatestForMobile('9000000015')).code;
+  check('administrator OTP response omits the generated code in test mode', !adminOtp.body?.data?.devOtp);
   const adminLogin = await request('POST', '/auth/otp/verify', {
     body: {
       mobile: '9000000015',
-      otp: adminOtp.body?.data?.devOtp,
+      otp: adminOtpCode,
       purpose: 'login',
     },
   });

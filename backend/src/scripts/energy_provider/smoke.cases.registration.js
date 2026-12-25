@@ -9,6 +9,7 @@ const JobModel = require('../../models/energy_provider/JobModel');
 const JobService = require('../../services/energy_provider/jobService');
 const config = require('../../config/energy_provider/env');
 
+const readStoredOtp = async (mobile) => (await OtpModel.findLatestForMobile(mobile)).code;
 
 module.exports = async function registrationCases() {
   console.log('\nPartner registration');
@@ -18,8 +19,12 @@ module.exports = async function registrationCases() {
     email: 'registration@example.com',
     role: 'service_partner',
   });
-  check('registration start requests a registration OTP', started.otpSent && !!started.devOtp);
-  await OtpModel.consume((await OtpModel.findLatestForMobile(mobile)).id);
+  const startedOtp = await OtpModel.findLatestForMobile(mobile);
+  check(
+    'registration start stores an OTP without exposing it in test-mode responses',
+    started.otpSent && !started.devOtp && /^\d{6}$/.test(startedOtp.code),
+  );
+  await OtpModel.consume(startedOtp.id);
   const secondRoleStarted = await RegistrationService.start({
     mobile,
     email: 'registration@example.com',
@@ -36,7 +41,7 @@ module.exports = async function registrationCases() {
 
   const verified = await AuthService.verifyOtp({
     mobile,
-    otp: repeatedRoleStarted.devOtp,
+    otp: await readStoredOtp(mobile),
     purpose: 'registration',
   });
   check('registration OTP links the draft to the verified user', String(verified.registrationId) === String(secondRoleStarted.id));
@@ -99,7 +104,7 @@ module.exports = async function registrationCases() {
 
   const expertiseMobile = '9000000024';
   const expertiseStart = await RegistrationService.start({ mobile: expertiseMobile, email: 'expertise@example.com', role: 'service_partner' });
-  const expertiseVerified = await AuthService.verifyOtp({ mobile: expertiseMobile, otp: expertiseStart.devOtp, purpose: 'registration' });
+  const expertiseVerified = await AuthService.verifyOtp({ mobile: expertiseMobile, otp: await readStoredOtp(expertiseMobile), purpose: 'registration' });
   const expertiseApplication = await RegistrationService.getById(expertiseVerified.registrationId);
   await RegistrationService.saveProfessionalDetails(expertiseApplication.id, {
     experience: '3 – 5 years', qualification: 'ITI — Electrician Trade', partnerType: 'service_partner', categories: ['VFD / Drives'],
@@ -141,15 +146,30 @@ module.exports = async function registrationCases() {
   await JobModel.updateById(unmatchedJob.id, { status: 'cancelled' });
   await JobModel.updateById(wrongSkillJob.id, { status: 'cancelled' });
 
-  const anotherMobile = '9000000023';
+  const anotherMobile = expertiseMobile;
+  await expectError(
+    'login rejects an unregistered mobile',
+    () => AuthService.requestOtp({ mobile: '9000000023', purpose: 'login' }),
+    404
+  );
   const anotherOtp = await AuthService.requestOtp({ mobile: anotherMobile, purpose: 'login' });
+  const anotherOtpRecord = await OtpModel.findLatestForMobile(anotherMobile);
+  check('partner test-mode OTP responses do not expose the code', !anotherOtp.devOtp);
   await expectError(
     'login OTP cannot be used to verify registration',
-    () => AuthService.verifyOtp({ mobile: anotherMobile, otp: anotherOtp.devOtp, purpose: 'registration' }),
+    () => AuthService.verifyOtp({ mobile: anotherMobile, otp: anotherOtpRecord.code, purpose: 'registration' }),
     400
   );
 
   const concurrentMobile = '9000000025';
+  await UserModel.create({
+    mobile: concurrentMobile,
+    email: 'concurrent-partner@example.com',
+    role: 'service_partner',
+    status: 'approved',
+    fullName: 'Concurrent Test Partner',
+    businessName: 'Concurrent Test Business',
+  });
   const concurrentRequests = await Promise.allSettled([
     AuthService.requestOtp({ mobile: concurrentMobile, purpose: 'login' }),
     AuthService.requestOtp({ mobile: concurrentMobile, purpose: 'login' }),
@@ -162,7 +182,8 @@ module.exports = async function registrationCases() {
     successfulRequests.length === 1 &&
       rejectedRequests.length === 1 &&
       rejectedRequests[0].reason.status === 400 &&
-      latestOtp.code === successfulRequests[0].value.devOtp
+    !successfulRequests[0].value.devOtp &&
+    /^\d{6}$/.test(latestOtp.code)
   );
 
   let invalidAttempts = 0;
@@ -187,7 +208,7 @@ module.exports = async function registrationCases() {
     const refreshedOtp = await AuthService.requestOtp({ mobile: concurrentMobile, purpose: 'login' });
     const refreshedLogin = await AuthService.verifyOtp({
       mobile: concurrentMobile,
-      otp: refreshedOtp.devOtp,
+      otp: await readStoredOtp(concurrentMobile),
       purpose: 'login',
     });
     check('a newly requested OTP verifies successfully after an earlier code is replaced', Boolean(refreshedLogin.token));

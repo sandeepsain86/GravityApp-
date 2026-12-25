@@ -194,12 +194,12 @@ export function OTPVerificationScreen() {
             style={styles.devCard}
           >
             <Text style={[type.small, styles.center, { color: colors.textSecondary }]}>
-              Test OTP: <Text style={styles.devOtp}>{devOtp}</Text> · Tap to fill
+              Development OTP (Testing Only): <Text style={styles.devOtp}>{devOtp}</Text> · Tap to fill
             </Text>
           </Pressable>
         ) : DEMO_MODE_ENABLED ? (
           <Text style={[type.small, styles.center, { color: colors.textTertiary }]}>
-            Demo OTP unavailable. Check that this test account is allowlisted on the backend, then resend.
+            Development OTP unavailable. Use a development backend with ENABLE_DEV_OTP=true, then resend.
           </Text>
         ) : null}
         <Banner message={error} />

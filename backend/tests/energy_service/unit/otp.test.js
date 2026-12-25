@@ -3,19 +3,23 @@ const assert = require('node:assert/strict');
 const { env } = require('../../../src/config/energy_service/env');
 const otpModel = require('../../../src/models/energy_service/otp.model');
 const smsService = require('../../../src/services/energy_service/sms.service');
+const emailService = require('../../../src/services/energy_service/email.service');
 const auditService = require('../../../src/services/energy_service/audit.service');
 const otpService = require('../../../src/services/energy_service/otp.service');
 
+test('returns OTP only when the explicit development flag is enabled', async () => {
 test('returns OTP in development and only for allowlisted production demo accounts', async () => {
   const originalEnv = {
     nodeEnv: env.nodeEnv,
+    devOtpEnabled: env.devOtpEnabled,
     devMailbox: env.devMailbox,
+    smsProvider: env.smsProvider,
     demoModeEnabled: env.demoModeEnabled,
-    demoOtpAllowlist: env.demoOtpAllowlist,
   };
   const originalConsoleInfo = console.info;
   const otpLogs = [];
   let smsDeliveries = 0;
+  let emailDeliveries = 0;
   let otpCreates = 0;
   const originalMethods = {
     findLatest: otpModel.findLatest,
@@ -23,6 +27,7 @@ test('returns OTP in development and only for allowlisted production demo accoun
     invalidateActive: otpModel.invalidateActive,
     create: otpModel.create,
     sendOtp: smsService.sendOtp,
+    sendEmailOtp: emailService.sendOtp,
     createAuditLog: auditService.createAuditLog,
   };
 
@@ -31,11 +36,13 @@ test('returns OTP in development and only for allowlisted production demo accoun
   otpModel.invalidateActive = async () => {};
   otpModel.create = async () => { otpCreates += 1; };
   smsService.sendOtp = async () => { smsDeliveries += 1; };
+  emailService.sendOtp = async () => { emailDeliveries += 1; };
   auditService.createAuditLog = async () => {};
   console.info = (...args) => otpLogs.push(args.join(' '));
 
   try {
     env.nodeEnv = 'development';
+    env.devOtpEnabled = true;
     env.devMailbox = true;
     const development = await otpService.sendOtp({
       identifier: 'dev@example.test',
@@ -43,17 +50,41 @@ test('returns OTP in development and only for allowlisted production demo accoun
       purpose: 'login',
     });
     assert.match(development.devOtp, /^\d{6}$/);
-    assert.match(otpLogs[0], /^\[DEV OTP\] purpose=login code=\d{6}$/);
+    assert.equal(smsDeliveries, 0);
+    assert.equal(emailDeliveries, 0);
 
+    env.devOtpEnabled = false;
     env.devMailbox = false;
+    await assert.rejects(
+      otpService.sendOtp({
+        identifier: 'dev@example.test',
+        channel: 'sms',
+        purpose: 'login',
+      }),
+      { code: 'DEV_OTP_DISABLED' },
+    );
+    env.smsProvider = 'twilio';
+    const mailboxDisabled = await otpService.sendOtp({
     const developmentWithoutMailbox = await otpService.sendOtp({
       identifier: 'dev@example.test',
       channel: 'sms',
       purpose: 'login',
     });
+    assert.equal(mailboxDisabled.devOtp, undefined);
+    assert.equal(smsDeliveries, 1);
+
+    env.devOtpEnabled = true;
+    const developmentEmail = await otpService.sendOtp({
+      identifier: 'dev@example.test',
+      channel: 'email',
+      purpose: 'signup',
+    });
+    assert.match(developmentEmail.devOtp, /^\d{6}$/);
+    assert.equal(emailDeliveries, 0);
     assert.match(developmentWithoutMailbox.devOtp, /^\d{6}$/);
 
     env.nodeEnv = 'test';
+    env.devOtpEnabled = true;
     env.devMailbox = true;
     const testEnvironment = await otpService.sendOtp({
       identifier: 'dev@example.test',
@@ -61,39 +92,20 @@ test('returns OTP in development and only for allowlisted production demo accoun
       purpose: 'login',
     });
     assert.equal(testEnvironment.devOtp, undefined);
-    assert.equal(otpLogs.length, 1);
 
     env.nodeEnv = 'production';
+    env.devOtpEnabled = false;
+    env.devMailbox = false;
     env.demoModeEnabled = true;
-    env.demoOtpAllowlist = ['9000000001'];
-    const deliveriesBeforeDemo = smsDeliveries;
-    const allowlistedDemo = await otpService.sendOtp({
+    const deliveriesBeforeProduction = smsDeliveries;
+    const production = await otpService.sendOtp({
       identifier: '9000000001',
       channel: 'sms',
       purpose: 'login',
     });
-    assert.match(allowlistedDemo.devOtp, /^\d{6}$/);
-    assert.equal(smsDeliveries, deliveriesBeforeDemo);
-
-    const completionOtp = await otpService.sendOtp({
-      identifier: '+91 90000 00001',
-      channel: 'sms',
-      purpose: 'svc_completion:QS-2026-000123',
-    });
-    assert.match(completionOtp.devOtp, /^\d{6}$/);
-    assert.equal(smsDeliveries, deliveriesBeforeDemo);
-
-    const createsBeforeUnlisted = otpCreates;
-    await assert.rejects(
-      otpService.sendOtp({
-        identifier: '9000000002',
-        channel: 'sms',
-        purpose: 'login',
-      }),
-      { statusCode: 403, code: 'DEMO_OTP_NOT_ALLOWLISTED' },
-    );
-    assert.equal(smsDeliveries, deliveriesBeforeDemo);
-    assert.equal(otpCreates, createsBeforeUnlisted);
+    assert.equal(production.devOtp, undefined);
+    assert.equal(smsDeliveries, deliveriesBeforeProduction + 1);
+    assert.deepEqual(otpLogs, []);
   } finally {
     Object.assign(env, originalEnv);
     console.info = originalConsoleInfo;
@@ -104,6 +116,7 @@ test('returns OTP in development and only for allowlisted production demo accoun
       create: originalMethods.create,
     });
     smsService.sendOtp = originalMethods.sendOtp;
+    emailService.sendOtp = originalMethods.sendEmailOtp;
     auditService.createAuditLog = originalMethods.createAuditLog;
   }
 });

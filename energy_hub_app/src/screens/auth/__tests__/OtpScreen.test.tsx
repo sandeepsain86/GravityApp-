@@ -50,7 +50,7 @@ describe('OtpScreen', () => {
     jest.useRealTimers();
   });
 
-  it('shows and fills a server-provided development OTP without demo-build mode', async () => {
+  it('shows and fills a server-provided development OTP with a testing-only label', async () => {
     mockVerifyOtp.mockClear().mockResolvedValue({ success: false, message: 'OTP verification failed' });
     const navigation = { replace: jest.fn() };
     const screen = render(
@@ -62,7 +62,7 @@ describe('OtpScreen', () => {
       </UserPreferencesProvider>
     );
 
-    expect(screen.getByText('Development OTP: 482910 · Tap to fill and verify')).toBeTruthy();
+    expect(screen.getByText('Development OTP (Testing Only): 482910 · Tap to fill and verify')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Fill development OTP'));
     expect(screen.getByLabelText('One-time password').props.value).toBe('482910');
     await waitFor(() => expect(mockVerifyOtp).toHaveBeenCalledWith(
@@ -70,6 +70,20 @@ describe('OtpScreen', () => {
       '482910',
       'login',
     ), { timeout: 1000 });
+  });
+
+  it('does not show a development OTP when the server omits it', () => {
+    const navigation = { replace: jest.fn() };
+    const screen = render(
+      <UserPreferencesProvider>
+        <OtpScreen
+          route={{ params: { mobile: '9000000015', purpose: 'login' } }}
+          navigation={navigation}
+        />
+      </UserPreferencesProvider>
+    );
+
+    expect(screen.queryByText(/Development OTP \(Testing Only\)/)).toBeNull();
   });
 
   it('auto-verifies a filled development OTP and routes an approved partner to Home', async () => {

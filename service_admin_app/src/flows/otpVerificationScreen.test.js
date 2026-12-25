@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import { Text } from 'react-native';
 import { OTPVerificationScreen } from '../screens/auth/OTP/OTPVerificationScreen';
 
 const mockRouteParams = {
@@ -17,7 +18,7 @@ jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
 }));
 
-jest.mock('../config/demoMode', () => ({ DEMO_MODE_ENABLED: false }));
+jest.mock('../config/demoMode', () => ({ DEMO_MODE_ENABLED: true }));
 
 jest.mock('../hooks/useAuth', () => ({
   useAuth: () => ({ sendOtp: mockSendOtp, verifyOtp: mockVerifyOtp }),
@@ -48,17 +49,39 @@ jest.mock('../components/Screen', () => ({
 }));
 
 describe('OTPVerificationScreen server-provided OTP', () => {
-  it('displays and fills a server-provided test OTP in a release build', () => {
+  it('displays and fills a server-provided test OTP in the demo build', () => {
     let tree;
     act(() => {
       tree = create(<OTPVerificationScreen />);
     });
 
+    expect(tree.root.findByProps({ accessibilityLabel: 'Fill development OTP' })).toBeTruthy();
+    expect(
+      tree.root.findAllByType(Text).some((node) =>
+        String(node.props.children).includes('Development OTP (Testing Only):')
+      )
+    ).toBe(true);
     act(() => {
       tree.root.findByProps({ accessibilityLabel: 'Fill development OTP' }).props.onPress();
     });
 
     expect(tree.root.findByProps({ accessibilityLabel: 'OTP' }).props.value).toBe('482910');
     act(() => tree.unmount());
+  });
+
+  it('does not display an OTP when the backend response omits one', () => {
+    const originalDevOtp = mockRouteParams.devOtp;
+    mockRouteParams.devOtp = '';
+    try {
+      let tree;
+      act(() => {
+        tree = create(<OTPVerificationScreen />);
+      });
+
+      expect(tree.root.findAllByProps({ accessibilityLabel: 'Fill development OTP' })).toHaveLength(0);
+      act(() => tree.unmount());
+    } finally {
+      mockRouteParams.devOtp = originalDevOtp;
+    }
   });
 });

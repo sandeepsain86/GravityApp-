@@ -72,6 +72,7 @@ export function ServiceReviewScreen() {
   const [local, setLocal] = useState({});
   const [errors, setErrors] = useState({});
   const [createdRequest, setCreatedRequest] = useState(null);
+  const [recoveryBalance, setRecoveryBalance] = useState(null);
   const steps = draft.steps || [];
   const trail = draft.trail || [];
   const categoryCode = draft.categoryCode || '';
@@ -106,6 +107,13 @@ export function ServiceReviewScreen() {
 
   useFocusEffect(useCallback(() => {
     reloadSites();
+    let cancelled = false;
+    customerApi.cancellationRecoveryBalance().then((response) => {
+      if (!cancelled) setRecoveryBalance((response && response.recovery) || null);
+    }).catch(() => {
+      if (!cancelled) setRecoveryBalance(null);
+    });
+    return () => { cancelled = true; };
   }, [reloadSites]));
 
   function openEditor(edit) {
@@ -181,7 +189,21 @@ export function ServiceReviewScreen() {
     setFormError('');
     const { result, error } = await submit(async () => {
       const attachmentIds = await uploadPendingAttachments(draft, patch);
-      return customerApi.createServiceRequest(buildServiceRequest({ ...draft, attachmentIds }));
+      let expectedRecovery;
+      try {
+        const recoveryResponse = await customerApi.cancellationRecoveryBalance();
+        const recovery = recoveryResponse && recoveryResponse.recovery;
+        if (recovery && Number(recovery.installmentAmount) > 0) {
+          expectedRecovery = Number(recovery.installmentAmount);
+        }
+      } catch (_err) {
+        expectedRecovery = undefined;
+      }
+      const payload = buildServiceRequest({ ...draft, attachmentIds });
+      if (expectedRecovery != null) {
+        payload.expectedCancellationRecoveryAmount = expectedRecovery;
+      }
+      return customerApi.createServiceRequest(payload);
     });
     if (error) {
       setFormError(getErrorMessage(error));
@@ -347,6 +369,21 @@ export function ServiceReviewScreen() {
           <Text style={[type.small, styles.chargeNote]}>
             Travel or visit fees, if applicable, are calculated from the partner's GPS after the trip. Parts or additional work are quoted after inspection.
           </Text>
+          {recoveryBalance && Number(recoveryBalance.installmentAmount || 0) > 0 ? (
+            <View style={styles.chargeRow}>
+              <Text style={[type.body, styles.chargeLabel]}>
+                Pending travel recovery installment ({recoveryBalance.currency || 'INR'})
+              </Text>
+              <Text style={[type.body, styles.chargeValue]}>
+                ₹{Number(recoveryBalance.installmentAmount).toLocaleString('en-IN')}
+              </Text>
+            </View>
+          ) : null}
+          {recoveryBalance && Number(recoveryBalance.outstandingBalance || 0) > 0 ? (
+            <Text style={[type.small, styles.chargeNote]}>
+              A pending travel recovery of ₹{Number(recoveryBalance.outstandingBalance).toLocaleString('en-IN')} will be collected in ₹20 installments added to the service charge on this and future requests.
+            </Text>
+          ) : null}
         </View>
       ) : null}
 

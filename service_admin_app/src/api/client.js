@@ -4,13 +4,18 @@ import { getDeviceMeta } from '../storage/preferences';
 import { secureStorage } from '../storage/secureStorage';
 import { ApiError } from '../utils/errors';
 import { getMockForPath } from './mockData';
+import { buildApiUrl, endpointForLog } from './apiUrl';
 import Config from 'react-native-config';
 
 let accessToken = null;
 let refreshPromise = null;
 let sessionExpiredHandler = null;
 
-const DEBUG = __DEV__;
+const DEBUG = __DEV__ || DEMO_MODE_ENABLED;
+
+if (DEBUG) {
+  console.info(`[API] Resolved base URL: ${endpointForLog(config.apiBaseUrl)}`);
+}
 
 // Fallback URLs agar primary server na chale (comma separated .env se).
 const FALLBACK_URLS = (Config.EXPO_PUBLIC_API_FALLBACK_URLS || '')
@@ -21,16 +26,42 @@ const FALLBACK_URLS = (Config.EXPO_PUBLIC_API_FALLBACK_URLS || '')
 function apiLog(method, url, status) {
   if (!DEBUG) return;
   try {
-    console.log(`[API] ${method} ${url} -> ${status || 'NETWORK_ERROR'}`);
+    console.info(`[API] ${method} ${endpointForLog(url)} -> ${status || 'NETWORK_ERROR'}`);
   } catch (_e) {
     // ignore logging errors
   }
 }
 
-function apiDiagnostic(method, path, status, code, requestId) {
+function apiDiagnostic(method, url, status, code, requestId, responseErrorMessage) {
   if (!DEBUG) return;
   try {
-    console.warn('[API error]', JSON.stringify({ method, path, status, code, requestId }));
+    console.warn('[API error]', JSON.stringify({
+      method,
+      endpoint: endpointForLog(url),
+      status,
+      code,
+      requestId,
+      responseErrorMessage: String(responseErrorMessage || '').slice(0, 240) || null,
+    }));
+  } catch (_e) {
+    // Diagnostics must never replace the request error.
+  }
+}
+
+function apiNetworkDiagnostic(method, url, error) {
+  if (!DEBUG) return;
+  try {
+    const networkErrorType = error && error.name ? String(error.name) : 'UnknownError';
+    const networkErrorMessage = networkErrorType === 'AbortError'
+      ? 'Request timed out'
+      : String(error && error.message ? error.message : 'Unknown network error').slice(0, 240);
+    console.warn('[API network error]', JSON.stringify({
+      method,
+      endpoint: endpointForLog(url),
+      status: 0,
+      networkErrorType,
+      networkErrorMessage,
+    }));
   } catch (_e) {
     // Diagnostics must never replace the request error.
   }
@@ -95,10 +126,11 @@ async function performRefresh() {
 
   let response;
   try {
+    const url = buildApiUrl(config.apiBaseUrl, '/api/auth/refresh');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
     try {
-      response = await fetch(`${config.apiBaseUrl}/api/auth/refresh`, {
+      response = await fetch(url, {
         method: 'POST',
         headers: buildHeaders(false),
         body: JSON.stringify(await deviceBody(stored.refreshToken)),
@@ -108,6 +140,7 @@ async function performRefresh() {
       clearTimeout(timer);
     }
   } catch (_error) {
+    apiNetworkDiagnostic('POST', buildApiUrl(config.apiBaseUrl, '/api/auth/refresh'), _error);
     throw new ApiError(
       'Unable to reach the server. Check your connection and try again.',
       0,
@@ -150,11 +183,13 @@ export async function request(path, options = {}) {
   // Fail fast instead of hanging the UI: big uploads get a longer window.
   const timeoutMs = path.includes('attachments') ? 120000 : 20000;
 
-  const primaryUrl = `${config.apiBaseUrl}${path}`;
+  const primaryUrl = buildApiUrl(config.apiBaseUrl, path);
   let response;
+  let responseUrl = primaryUrl;
   let lastError = null;
 
   // 1) Pehle primary URL try karein.
+  apiLog(method, primaryUrl, 'REQUEST');
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -176,6 +211,7 @@ export async function request(path, options = {}) {
   if (!response && FALLBACK_URLS.length > 0) {
     for (const base of FALLBACK_URLS) {
       const fallbackUrl = base.replace(/\/$/, '') + path;
+      apiLog(method, fallbackUrl, 'FALLBACK_REQUEST');
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -189,7 +225,10 @@ export async function request(path, options = {}) {
         } finally {
           clearTimeout(timer);
         }
-        if (response) break;
+        if (response) {
+          responseUrl = fallbackUrl;
+          break;
+        }
       } catch (_fbError) {
         lastError = _fbError;
         continue;
@@ -199,6 +238,7 @@ export async function request(path, options = {}) {
 
   if (!response) {
     apiLog(method, primaryUrl, 'NETWORK_ERROR');
+    apiNetworkDiagnostic(method, primaryUrl, lastError);
     // Frontend-only offline fallback: jab backend connect na ho,
     // toh mock data return kare taaki app crash na kare aur dashboard chal rahe rahe.
     const mock = getMockForPath(path);
@@ -213,7 +253,7 @@ export async function request(path, options = {}) {
     );
   }
 
-  apiLog(method, primaryUrl, response.status);
+  apiLog(method, responseUrl, response.status);
 
   if (response.status === 401 && auth && retry && !SKIP_REFRESH.has(path)) {
     const refreshed = await refreshAccessToken();
@@ -228,7 +268,7 @@ export async function request(path, options = {}) {
   if (!response.ok || !payload || payload.success === false) {
     const error = payload && payload.error ? payload.error : {};
     const requestId = error.requestId || response.headers?.get?.('x-request-id') || null;
-    apiDiagnostic(method, path, response.status, error.code || 'ERROR', requestId);
+    apiDiagnostic(method, responseUrl, response.status, error.code || 'ERROR', requestId, error.message);
     const apiError = new ApiError(
       error.message || 'Something went wrong. Please try again.',
       response.status,
@@ -246,7 +286,7 @@ export async function request(path, options = {}) {
  * Dashboard ya kisi screen se call karke check kiya ja sakta hai ki server reachable hai ya nahi.
  */
 export async function testApiConnection() {
-  const url = `${config.apiBaseUrl}/api/auth/me`;
+  const url = buildApiUrl(config.apiBaseUrl, '/api/auth/me');
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);

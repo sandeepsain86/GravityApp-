@@ -13,7 +13,6 @@ const { AuditLogModel } = require('../../models/energy_provider/MarketplaceModel
 const { generateOtp } = require('../../utils/energy_provider/otp');
 const { signAccessToken, signRefreshToken } = require('../../utils/energy_provider/jwt');
 const { ApiError, isValidMobile } = require('../../utils/energy_provider/apiError');
-const { isDemoOtpAllowed } = require('../../utils/demo-otp');
 const { db } = require('../../db/energy_provider/index');
 const identityRoleGuard = require('../identityRoleGuard');
 
@@ -113,17 +112,15 @@ const AuthService = {
         throw ApiError.badRequest(`Please wait ${waitSeconds}s before requesting a new OTP`);
       }
 
-      const otp = generateOtp();
-      const demoOtpAllowed = isDemoOtpAllowed({
-        enabled: config.DEMO_MODE_ENABLED,
-        allowlist: config.DEMO_OTP_ALLOWLIST,
-        identifier: mobile,
-        purpose,
-      });
-      if (config.NODE_ENV === 'production' && config.DEMO_MODE_ENABLED && !demoOtpAllowed) {
-        throw ApiError.forbidden('This test environment only issues OTPs to allowlisted test accounts');
+      const devOtpEnabled = config.NODE_ENV === 'development' && config.ENABLE_DEV_OTP;
+      if (config.NODE_ENV === 'development' && !devOtpEnabled) {
+        throw ApiError.serviceUnavailable(
+          'Development OTP mode is disabled. Set ENABLE_DEV_OTP=true for local testing.',
+        );
       }
-      if (!demoOtpAllowed) await deliverOtp(mobile, otp);
+
+      const otp = generateOtp();
+      if (!devOtpEnabled) await deliverOtp(mobile, otp);
       const record = await OtpModel.create(mobile, {
         otp,
         ttlMs: config.OTP_TTL_MS,
@@ -136,7 +133,7 @@ const AuthService = {
         purpose,
         otpSent: true,
         expiresAt: record.expires_at,
-        devOtp: config.NODE_ENV === 'production' && !demoOtpAllowed ? undefined : otp,
+        ...(devOtpEnabled ? { devOtp: otp } : {}),
       };
     });
   },

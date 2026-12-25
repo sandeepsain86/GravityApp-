@@ -221,6 +221,7 @@ const tables = {
       base_pay: { type: 'real', default: 0 },
       service_charge: { type: 'real', default: 0 },
       priority_surcharge: { type: 'real', default: 0 },
+      cancellation_recovery_amount: { type: 'real', default: 0 },
       service_gst_amount: { type: 'real', default: 0 },
       // open | accepted | in_progress | completed | cancelled | declined
       status: { type: 'text', default: 'open' },
@@ -381,6 +382,7 @@ const tables = {
       additional_charges: { type: 'json', default: '[]' },
       parts_total: { type: 'real', default: 0 },
       priority_surcharge: { type: 'real', default: 0 },
+      cancellation_recovery_amount: { type: 'real', default: 0 },
       total_amount: { type: 'real', default: 0 },
       gst_rate: { type: 'real', default: 0 },
       gst_amount: { type: 'real', default: 0 },

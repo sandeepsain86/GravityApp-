@@ -1,5 +1,4 @@
 const shared = require('../shared');
-const { parseDemoOtpAllowlist } = require('../../utils/demo-otp');
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const testDatabaseUrl = NODE_ENV === 'test' ? process.env.DATABASE_URL || '' : '';
 const database = testDatabaseUrl ? null : shared.getDatabaseConfig();
@@ -11,6 +10,15 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 }
 if (!HOST) {
   throw new Error('Missing required environment variable: HOST');
+}
+
+const devOtpRaw = process.env.ENABLE_DEV_OTP;
+if (devOtpRaw !== undefined && devOtpRaw !== '' && !['true', 'false'].includes(devOtpRaw)) {
+  throw new Error('ENABLE_DEV_OTP must be true or false.');
+}
+const ENABLE_DEV_OTP = devOtpRaw === 'true';
+if (ENABLE_DEV_OTP && process.env.NODE_ENV !== 'development') {
+  throw new Error('ENABLE_DEV_OTP can only be enabled when NODE_ENV=development.');
 }
 
 /**
@@ -25,7 +33,7 @@ module.exports = {
   HOST,
   NODE_ENV,
   DEMO_MODE_ENABLED: process.env.DEMO_MODE_ENABLED === 'true',
-  DEMO_OTP_ALLOWLIST: parseDemoOtpAllowlist(process.env.DEMO_OTP_ALLOWLIST),
+  ENABLE_DEV_OTP,
   JWT_SECRET: process.env.JWT_SECRET || '',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   REFRESH_TOKEN_EXPIRES_IN: process.env.REFRESH_TOKEN_EXPIRES_IN || '30d',
