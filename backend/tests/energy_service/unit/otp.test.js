@@ -6,7 +6,7 @@ const smsService = require('../../../src/services/energy_service/sms.service');
 const auditService = require('../../../src/services/energy_service/audit.service');
 const otpService = require('../../../src/services/energy_service/otp.service');
 
-test('returns OTP only for development mailbox or allowlisted demo accounts', async () => {
+test('returns OTP in development and only for allowlisted production demo accounts', async () => {
   const originalEnv = {
     nodeEnv: env.nodeEnv,
     devMailbox: env.devMailbox,
@@ -46,12 +46,12 @@ test('returns OTP only for development mailbox or allowlisted demo accounts', as
     assert.match(otpLogs[0], /^\[DEV OTP\] purpose=login code=\d{6}$/);
 
     env.devMailbox = false;
-    const mailboxDisabled = await otpService.sendOtp({
+    const developmentWithoutMailbox = await otpService.sendOtp({
       identifier: 'dev@example.test',
       channel: 'sms',
       purpose: 'login',
     });
-    assert.equal(mailboxDisabled.devOtp, undefined);
+    assert.match(developmentWithoutMailbox.devOtp, /^\d{6}$/);
 
     env.nodeEnv = 'test';
     env.devMailbox = true;

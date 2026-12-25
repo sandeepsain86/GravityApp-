@@ -110,10 +110,11 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
     console.info(`[DEV OTP] purpose=${normalizedPurpose} code=${otp}`);
   }
 
+  const devOtpEnabled = env.nodeEnv === 'development' || demoOtpAllowed;
   return {
     expiresIn: env.otpTtlSeconds,
     cooldownSeconds: env.otpResendCooldownSeconds,
-    ...(devMailboxEnabled || demoOtpAllowed ? { devOtp: otp } : {}),
+    ...(devOtpEnabled ? { devOtp: otp } : {}),
   };
 }
 
