@@ -93,6 +93,20 @@ jest.mock('../../../components/RequestSuccessPopup', () => ({
 }));
 
 jest.mock('../../../components/EmptyState', () => ({ EmptyState: () => null }));
+jest.mock('../../../components/Glyph', () => ({ Glyph: () => null }));
+jest.mock('../../../components/PartnerSearchPulse', () => ({
+  PartnerSearchPulse: () => {
+    const ReactModule = require('react');
+    const { Text: TextComponent } = require('react-native');
+    return ReactModule.createElement(TextComponent, null, 'Searching for a specialist');
+  },
+}));
+jest.mock('../../../components/PartnerAcceptedPopup', () => ({
+  PartnerAcceptedPopup: () => null,
+}));
+jest.mock('../../../components/PaymentMethodSheet', () => ({
+  PaymentMethodSheet: () => null,
+}));
 jest.mock('../../../components/Facts', () => ({ Facts: () => null }));
 jest.mock('../../../components/ui/StatusBadge', () => ({ StatusBadge: () => null }));
 jest.mock('../../../components/tracking/ServicePartnerMap', () => ({
@@ -159,12 +173,12 @@ describe('ServiceDoneScreen post-submit state', () => {
   it('opens the celebration popup after the request is created and closes on OK', async () => {
     const tree = renderScreen();
     expect(tree.root.findAllByType(Text).some((node) =>
-      node.props.children === 'Request created!')).toBe(true);
+      node.props.children === 'Sent for acceptance')).toBe(true);
     await act(async () => {
       tree.root.findByProps({ accessibilityLabel: 'OK' }).props.onPress();
     });
     expect(tree.root.findAllByType(Text).some((node) =>
-      node.props.children === 'Request created!')).toBe(false);
+      node.props.children === 'Sent for acceptance')).toBe(false);
     act(() => tree.unmount());
   });
 

@@ -8,6 +8,7 @@ import { RegistrationFlowScreen } from '../RegistrationFlowScreen';
 import { RegistrationProvider } from '../../../providers/RegistrationProvider';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { DOCUMENTS_BY_ROLE } from '../../../utils/profileCompletion';
 
 jest.mock('../../../providers/UserPreferencesProvider', () => ({
   useUserPreferences: () => ({ colors: { background: '#ffffff' } }),
@@ -29,11 +30,15 @@ const mockSavePersonalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>
 const mockSaveProfessionalDetails = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockGetDocumentChecklist = jest.fn(() => Promise.resolve({ data: [] as Array<{ type: string; uploaded?: boolean }> }));
+const mockLookupPincode = jest.fn<(pincode: string) => Promise<{ data: { locations: Array<{ name: string; district: string; state: string; pincode: string }> } }>>();
+const mockGetRegistration = jest.fn<() => Promise<{ data: Record<string, unknown> }>>();
 const mockLogout = jest.fn<() => Promise<void>>();
 
 jest.mock('../../../services/api', () => ({
   apiService: {
     getDocumentChecklist: () => mockGetDocumentChecklist(),
+    lookupPincode: (pincode: string) => mockLookupPincode(pincode),
+    getRegistration: () => mockGetRegistration(),
     savePersonalDetails: (...args: unknown[]) => mockSavePersonalDetails(...args),
     saveProfessionalDetails: (...args: unknown[]) => mockSaveProfessionalDetails(...args),
     saveBankDetails: () => Promise.resolve({}),
@@ -51,7 +56,7 @@ const HomeFallbackScreen = ({ navigation }: { navigation: { navigate: (route: 'P
 );
 
 describe('RegistrationFlowScreen', () => {
-  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false) => render(
+  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false, startAtServiceArea = false) => render(
     <UserPreferencesProvider>
       <RegistrationProvider>
         <NavigationContainer>
@@ -59,7 +64,14 @@ describe('RegistrationFlowScreen', () => {
             <Stack.Screen
               name="PersonalInfo"
               component={RegistrationFlowScreen}
-              initialParams={{ registrationId: 'reg-1', mobile: '9876543210', email: 'partner@example.com', partnerRole }}
+              initialParams={{
+                registrationId: 'reg-1',
+                mobile: '9876543210',
+                email: 'partner@example.com',
+                partnerRole,
+                initialSection: startAtServiceArea ? 'serviceArea' : undefined,
+                resumeFromProfile: startAtServiceArea,
+              }}
             />
             <Stack.Screen name="Home" component={HomeFallbackScreen} />
           </Stack.Navigator>
@@ -71,7 +83,7 @@ describe('RegistrationFlowScreen', () => {
   it('shows registration sections with stepper matching example.html', async () => {
     const screen = renderFlow();
 
-    expect(screen.getByText('Full Name')).toBeTruthy();
+    expect(screen.getByText('Full Name (letters only)')).toBeTruthy();
     expect(screen.getAllByText(/Professional/).length).toBeGreaterThan(0);
     expect(screen.getByText('Personal 1')).toBeTruthy();
     expect(screen.queryByText('Professional 2')).toBeNull();
@@ -79,8 +91,9 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.queryByText('Review 5')).toBeNull();
     expect(screen.getByText(/Step \d+ of 5/)).toBeTruthy();
     expect(screen.getByText('Current Address')).toBeTruthy();
-    expect(screen.getByText('Emergency Contact Name')).toBeTruthy();
-    expect(screen.getByText('Alternative Number (required · different from registered number)')).toBeTruthy();
+    expect(screen.getByText('Emergency Contact Details')).toBeTruthy();
+    expect(screen.getByText('Contact Name (not a number · letters only)')).toBeTruthy();
+    expect(screen.getByText('Alternative Contact Number (different from your registered number)')).toBeTruthy();
     expect(screen.getByText('Add profile photo')).toBeTruthy();
     expect(screen.getByText('Tell us about yourself')).toBeTruthy();
   });
@@ -123,13 +136,13 @@ describe('RegistrationFlowScreen', () => {
   it('rejects an invalid emergency contact before saving personal details', async () => {
     mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name'), 'Test Partner');
+    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '987654321');
+    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Alternative Contact Number (different from your registered number)'), '987654321');
     fireEvent.press(screen.getByText('Save personal details'));
 
     await waitFor(() => expect(screen.getByText('Enter a valid 10-digit Indian alternative (emergency contact) mobile number.')).toBeTruthy());
@@ -139,13 +152,13 @@ describe('RegistrationFlowScreen', () => {
   it('rejects an invalid date of birth before saving personal details', async () => {
     mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name'), 'Test Partner');
+    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '31/02/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '9876543201');
+    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Alternative Contact Number (different from your registered number)'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
 
     await waitFor(() => expect(screen.getByText('Enter a valid date of birth in DD/MM/YYYY format.')).toBeTruthy());
@@ -156,13 +169,13 @@ describe('RegistrationFlowScreen', () => {
     mockSavePersonalDetails.mockResolvedValue({});
     mockSaveProfessionalDetails.mockResolvedValue({});
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name'), 'Test Partner');
+    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('Emergency Contact Name'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Number (required · different from registered number)'), '9876543201');
+    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Alternative Contact Number (different from your registered number)'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
     await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
     expect(screen.queryByText('Documents 3')).toBeNull();
@@ -171,7 +184,11 @@ describe('RegistrationFlowScreen', () => {
 
     fireEvent.press(screen.getByLabelText('Electrician'));
     fireEvent.press(screen.getByLabelText('PLC / SCADA'));
+    fireEvent.press(screen.getByLabelText('VFD / Drives'));
+    fireEvent.press(screen.getByLabelText('Panel / MCC'));
+    expect(await screen.findByText('You can select up to 3 categories.')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('1 – 3 years'));
+    fireEvent.changeText(screen.getByLabelText('Business Name (optional)'), 'Jaipur Power Works');
     fireEvent.press(screen.getByLabelText('ITI — Electrician Trade'));
     expect(screen.getByText('Years of Experience')).toBeTruthy();
     expect(screen.getByText('Highest Qualification')).toBeTruthy();
@@ -180,6 +197,83 @@ describe('RegistrationFlowScreen', () => {
     await waitFor(() => expect(screen.getByText('Documents 3')).toBeTruthy());
     expect(screen.queryByText('Review 5')).toBeNull();
     expect(mockSaveProfessionalDetails).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfessionalDetails).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        categories: ['Electrician', 'PLC / SCADA', 'VFD / Drives'],
+        businessName: 'Jaipur Power Works',
+      })
+    );
     expect(mockSaveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ currentStep: 3 }));
+    expect(screen.getByLabelText('Bank Name (optional)')).toBeTruthy();
+    const accountHolderInput = screen.getByLabelText('Account Holder Name (same as profile name)');
+    expect(accountHolderInput.props.value).toBe('Test Partner');
+    expect(accountHolderInput.props.editable).toBe(false);
+  });
+
+  it('marks full and contact names containing digits as invalid', async () => {
+    mockSavePersonalDetails.mockClear();
+    const screen = renderFlow('service_partner');
+    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+
+    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Partner 123');
+    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Contact 456');
+
+    expect(screen.getByText('Use letters only for your full name.')).toBeTruthy();
+    expect(screen.getByText('Use letters only for the contact name.')).toBeTruthy();
+    fireEvent.press(screen.getByText('Save personal details'));
+    expect(mockSavePersonalDetails).not.toHaveBeenCalled();
+  });
+
+  it('requires the emergency contact name to differ from the partner name', async () => {
+    const screen = renderFlow('service_partner');
+    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+
+    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Asha Partner');
+    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), '  asha   partner ');
+
+    expect(screen.getByText('Contact name must be different from your profile name.')).toBeTruthy();
+    fireEvent.press(screen.getByText('Save personal details'));
+    expect(mockSavePersonalDetails).not.toHaveBeenCalled();
+  });
+
+  it('looks up PIN-code locations and lets the partner select one as a service area', async () => {
+    mockGetRegistration.mockResolvedValueOnce({
+      data: {
+        personalDetails: {
+          fullName: 'Test Partner',
+          dateOfBirth: '01/01/1990',
+          address: 'Jaipur',
+          emergencyContactName: 'Emergency Contact',
+          emergencyContact: '9876543201',
+        },
+        professionalDetails: {
+          partnerType: 'service_partner',
+          experience: '1 – 3 years',
+          qualification: 'ITI — Electrician Trade',
+          categories: ['Electrician'],
+        },
+        bankDetails: {
+          accountNumber: '1234567890',
+          ifscCode: 'HDFC0001234',
+        },
+      },
+    });
+    mockGetDocumentChecklist.mockResolvedValueOnce({
+      data: DOCUMENTS_BY_ROLE.service_partner.map((document) => ({ type: document.id, uploaded: true })),
+    });
+    mockLookupPincode.mockResolvedValueOnce({
+      data: {
+        locations: [{ name: 'Devi Nagar', district: 'Jaipur', state: 'Rajasthan', pincode: '302012' }],
+      },
+    });
+    const screen = renderFlow('service_partner', false, true);
+
+    await screen.findByLabelText('Search by Pincode or Area Name');
+    fireEvent.changeText(screen.getByLabelText('Search by Pincode or Area Name'), '302012');
+    expect(await screen.findByText('Locations for PIN code 302012')).toBeTruthy();
+    expect(mockLookupPincode).toHaveBeenCalledWith('302012');
+    fireEvent.press(screen.getByLabelText('Devi Nagar, Jaipur'));
+    expect(screen.getByLabelText('Devi Nagar, Jaipur').props.accessibilityState.checked).toBe(true);
   });
 });

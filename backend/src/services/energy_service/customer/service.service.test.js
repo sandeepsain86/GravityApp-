@@ -39,7 +39,7 @@ test('Emergency marketplace job preserves the issue, response window, and billab
       requestTitle: 'Emergency: PLC Fault',
       requestDetails: 'PLC stopped at the north panel.',
       priorityLevel: 'urgent',
-      priorityOffer: 180,
+      priorityOffer: 150,
       requestedWithinHours: 2,
     },
   });
@@ -47,7 +47,7 @@ test('Emergency marketplace job preserves the issue, response window, and billab
   assert.equal(record.title, 'Emergency: PLC Fault');
   assert.equal(record.category, 'Emergency Service');
   assert.equal(record.urgency, 'urgent');
-  assert.equal(record.prioritySurcharge, 180);
+  assert.equal(record.prioritySurcharge, 150);
   assert.equal(record.serviceCharge, 1399);
   assert.equal(record.scheduledAt, null);
   assert.match(record.description, /PLC stopped at the north panel/);
@@ -62,13 +62,20 @@ test('server pricing maps electrician task choices and ignores client-supplied f
   ];
   assert.equal(standardTaskCharge(choices), 399);
   assert.equal(standardTaskCharge([{ option: { name: 'MCB / DB work' } }]), 599);
+  assert.equal(standardTaskCharge([
+    { option: { name: 'Motor / Machine Wiring', summary: 'Motor not starting, burnt wiring' } },
+    { option: { name: 'Wire cut' } },
+  ], 'electrician'), 899);
+  assert.equal(standardTaskCharge([
+    { option: { name: 'VFD Panel / Control Panel', summary: 'Panel wiring, control circuit fault' } },
+  ], 'panel_mcc'), 1499);
   assert.equal(assertClientServiceCharge(399, 399), undefined);
   assert.throws(() => assertClientServiceCharge(1, 399), {
     code: 'SERVICE_CHARGE_CHANGED',
   });
-  assert.equal(priorityOfferAmount('urgent', 180), 180);
+  assert.equal(priorityOfferAmount('urgent', 150), 150);
   assert.equal(priorityOfferAmount('critical', undefined), 200);
-  assert.throws(() => priorityOfferAmount('urgent', 181), {
+  assert.throws(() => priorityOfferAmount('urgent', 180), {
     code: 'VALIDATION_ERROR',
   });
 

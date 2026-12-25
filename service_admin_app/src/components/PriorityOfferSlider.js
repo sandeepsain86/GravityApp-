@@ -1,84 +1,55 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { priorityOfferAmounts } from '../flows/priorityOffer';
+import { minimumPriorityOffer } from '../flows/priorityOffer';
 
 export function PriorityOfferSlider({
   priority,
   value,
-  onChange,
-  helperText = 'This amount is recorded with your service request.',
+  helperText = 'This fixed extra charge is included in the final service estimate and bill.',
 }) {
   const { colors, radius, type } = useTheme();
-  const amounts = priorityOfferAmounts(priority);
+  const amount = Number.isInteger(value) ? value : minimumPriorityOffer(priority);
 
-  if (!amounts.length) return null;
+  if (!priority || priority === 'standard' || amount <= 0) return null;
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.primaryLight,
+          borderColor: colors.primary,
+          borderRadius: radius.md,
+        },
+      ]}
+      accessibilityRole="text"
+      accessibilityLabel={`Priority extra charge ₹${amount}`}
+    >
       <View style={styles.heading}>
         <Text style={type.heading}>Extra charge</Text>
-        <Text style={[type.heading, { color: colors.primary }]}>₹{value}</Text>
+        <Text style={[type.heading, { color: colors.primary }]}>₹{amount}</Text>
       </View>
       <Text style={type.small}>
-        Choose the extra charge for priority service.
+        {priority === 'critical'
+          ? 'Critical priority has a fixed extra charge of ₹200.'
+          : 'Urgent priority has a fixed extra charge of ₹150.'}
       </Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator
-        nestedScrollEnabled
-        accessibilityLabel="Scroll to choose a priority offer amount"
-        contentContainerStyle={styles.amounts}
-      >
-        {amounts.map((amount) => {
-          const selected = amount === value;
-          return (
-            <Pressable
-              key={amount}
-              accessibilityRole="radio"
-              accessibilityLabel={`Priority offer ₹${amount}`}
-              accessibilityState={{ selected }}
-              onPress={() => onChange(amount)}
-              style={[
-                styles.amount,
-                {
-                  borderColor: selected ? colors.primary : colors.border,
-                  backgroundColor: selected ? colors.primaryLight : colors.surface,
-                  borderRadius: radius.pill,
-                },
-              ]}
-            >
-              <Text style={[type.small, { color: selected ? colors.primary : colors.text }]}>
-                ₹{amount}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
       <Text style={type.muted}>{helperText}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 8,
+  card: {
+    gap: 6,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-  },
-  amounts: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  amount: {
-    minWidth: 68,
-    minHeight: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    paddingHorizontal: 12,
   },
 });

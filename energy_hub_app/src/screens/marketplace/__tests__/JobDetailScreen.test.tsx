@@ -128,6 +128,7 @@ describe('JobDetailScreen', () => {
       </UserPreferencesProvider>
     );
 
+    expect(screen.queryByText('Multi-day schedule & payments')).toBeNull();
     fireEvent.press(await screen.findByText('Report a job dispute'));
     fireEvent.changeText(screen.getByPlaceholderText('Describe the issue and relevant details'), 'The completed work did not fix the reported fault.');
     fireEvent.press(screen.getByText('Submit dispute'));

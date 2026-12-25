@@ -55,6 +55,18 @@ jest.mock('../../../components/ui/StatusBadge', () => ({
     return ReactModule.createElement(TextComponent, null, label);
   },
 }));
+jest.mock('../../../components/PaymentMethodSheet', () => ({
+  PaymentMethodSheet: ({ visible, onContinue }) => {
+    if (!visible) return null;
+    const ReactModule = require('react');
+    const { Pressable: PressableComponent, Text: TextComponent } = require('react-native');
+    return ReactModule.createElement(
+      PressableComponent,
+      { accessibilityLabel: 'Continue payment', onPress: () => onContinue('upi') },
+      ReactModule.createElement(TextComponent, null, 'Continue'),
+    );
+  },
+}));
 jest.mock('../../../components/Button', () => ({
   Button: ({ title, onPress, loading }) => {
     const ReactModule = require('react');
@@ -178,6 +190,10 @@ describe('JobDetailScreen Quick Service estimate decision', () => {
     expect(screenText(tree)).toContain('Simulate payment success');
     await act(async () => {
       tree.root.findByProps({ accessibilityLabel: 'Simulate payment success' }).props.onPress();
+    });
+    expect(customerApi.completeDemoServicePayment).not.toHaveBeenCalled();
+    await act(async () => {
+      tree.root.findByProps({ accessibilityLabel: 'Continue payment' }).props.onPress();
       await Promise.resolve();
     });
 

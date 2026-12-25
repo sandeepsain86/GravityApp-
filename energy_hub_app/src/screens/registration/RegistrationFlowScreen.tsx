@@ -28,7 +28,7 @@ import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import { apiService } from '../../services/api';
 import { readFileAsBase64 } from '../../services/fileStorage';
 import { launchImageLibraryAsync } from '../../services/imagePicker';
-import { PersonalDetails, ProfessionalDetails, UserRole } from '../../types';
+import { PersonalDetails, PincodeLocation, ProfessionalDetails, UserRole } from '../../types';
 import { normalizeDateOfBirth, normalizeDateOfBirthInput } from '../../utils/dateOfBirth';
 import { DOCUMENTS_BY_ROLE } from '../../utils/profileCompletion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -53,6 +53,16 @@ const PARTNER_TYPES: Array<{ value: UserRole; label: string }> = [
 ];
 
 const EXPERIENCE_OPTIONS = ['Less than 1 year', '1 – 3 years', '3 – 5 years', '5 – 10 years', '10+ years'];
+const MAX_SELECTED_CATEGORIES = 3;
+const isNameCharactersValid = (value: string) => /^[\p{L}\p{M}\s.'’-]*$/u.test(value);
+const normalizedName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+const getContactNameError = (contactName: string, profileName: string) => {
+  if (!contactName.trim()) return 'Emergency contact name is required.';
+  if (!isNameCharactersValid(contactName.trim())) return 'Use letters only for the contact name.';
+  if (normalizedName(contactName) === normalizedName(profileName)) return 'Contact name must be different from your profile name.';
+  if (contactName.trim().length < 2) return 'Enter a valid emergency contact name.';
+  return undefined;
+};
 const QUALIFICATION_OPTIONS = [
   'ITI — Electrician Trade',
   'Diploma — Electrical/Electronics',
@@ -209,18 +219,25 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   );
   const [experience, setExperience] = useState(draft?.professionalDetails?.experience || '');
   const [qualification, setQualification] = useState(draft?.professionalDetails?.qualification || '');
+  const [businessName, setBusinessName] = useState(draft?.professionalDetails?.businessName || '');
   const [categories, setCategories] = useState<string[]>(draft?.professionalDetails?.categories || []);
   const [documents, setDocuments] = useState<RegistrationDocument[]>([]);
   const [bankDetails, setBankDetails] = useState({
     accountNumber: draft?.bankDetails?.accountNumber || '',
     ifscCode: draft?.bankDetails?.ifscCode || '',
-    accountHolderName: draft?.bankDetails?.accountHolderName || '',
+    accountHolderName: draft?.personalDetails?.fullName || '',
     bankName: draft?.bankDetails?.bankName || '',
   });
   const [serviceAreas, setServiceAreas] = useState<string[]>(
     draft?.serviceArea ? draft.serviceArea.split(', ').filter(Boolean) : []
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [pincodeLookup, setPincodeLookup] = useState<{
+    pincode: string;
+    locations: PincodeLocation[];
+    loading: boolean;
+    error: string;
+  } | null>(null);
   const [travelRadiusKm, setTravelRadiusKm] = useState(draft?.travelRadiusKm ?? 15);
   const filteredAreas = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -229,6 +246,44 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       const pincode = AREA_PINCODES[area] || '';
       return area.toLowerCase().includes(q) || pincode.includes(q);
     });
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const pincode = searchQuery.trim();
+    if (!/^\d{6}$/.test(pincode)) {
+      setPincodeLookup(null);
+      return;
+    }
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      setPincodeLookup({ pincode, locations: [], loading: true, error: '' });
+      try {
+        const response = await apiService.lookupPincode(pincode);
+        if (!active) return;
+        const locations = Array.isArray(response.data?.locations) ? response.data.locations : [];
+        setPincodeLookup({
+          pincode,
+          locations,
+          loading: false,
+          error: locations.length ? '' : 'No location was found for this PIN code.',
+        });
+      } catch (lookupError: any) {
+        if (active) {
+          setPincodeLookup({
+            pincode,
+            locations: [],
+            loading: false,
+            error: lookupError.response?.data?.message || 'Could not look up this PIN code.',
+          });
+        }
+      }
+    }, 350);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [searchQuery]);
   const [consent, setConsent] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -264,11 +319,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         setPartnerType(application.partnerRole || partnerRole || 'service_partner');
         setExperience(savedProfessional.experience || '');
         setQualification(savedProfessional.qualification || '');
+        setBusinessName(savedProfessional.businessName || '');
         setCategories(Array.isArray(savedProfessional.categories) ? savedProfessional.categories : application.categories || []);
         setBankDetails({
           accountNumber: savedBank.accountNumber || '',
           ifscCode: savedBank.ifscCode || '',
-          accountHolderName: savedBank.accountHolderName || '',
+          accountHolderName: savedPersonal.fullName || '',
           bankName: savedBank.bankName || '',
         });
         setServiceAreas(typeof application.serviceAreas === 'string'
@@ -351,14 +407,15 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   const validatePersonalFields = (): Record<string, string> => {
     const errors: Record<string, string> = {};
     if (!personal.fullName.trim()) errors.fullName = 'Full name is required.';
+    else if (!isNameCharactersValid(personal.fullName.trim())) errors.fullName = 'Use letters only for your full name.';
     else if (personal.fullName.trim().length < 2) errors.fullName = 'Enter a valid full name.';
     const dateOfBirth = normalizeDateOfBirth(personal.dateOfBirth);
     if (!personal.dateOfBirth.trim()) errors.dateOfBirth = 'Date of birth is required.';
     else if (!dateOfBirth) errors.dateOfBirth = 'Enter a valid date of birth in DD/MM/YYYY format.';
     if (!personal.address.trim()) errors.address = 'Current address is required.';
     else if (personal.address.trim().length < 5) errors.address = 'Enter a complete current address.';
-    if (!personal.emergencyContactName?.trim()) errors.emergencyContactName = 'Emergency contact name is required.';
-    else if (personal.emergencyContactName.trim().length < 2) errors.emergencyContactName = 'Enter a valid emergency contact name.';
+    const contactNameError = getContactNameError(personal.emergencyContactName || '', personal.fullName);
+    if (contactNameError) errors.emergencyContactName = contactNameError;
     if (!personal.emergencyContact.trim()) {
       errors.emergencyContact = 'Alternative number is required. It cannot be left empty.';
     } else if (!isValidIndianMobile(normalizeIndianMobileInput(personal.emergencyContact))) {
@@ -375,6 +432,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     else if (!EXPERIENCE_OPTIONS.includes(experience)) errors.experience = 'Choose your years of experience.';
     if (!partnerType) return errors;
     if (!QUALIFICATION_OPTIONS.includes(qualification)) errors.qualification = 'Choose your highest qualification.';
+    if (categories.length > MAX_SELECTED_CATEGORIES) errors.categories = `Choose no more than ${MAX_SELECTED_CATEGORIES} categories.`;
     if (!categories.some((category) => CATEGORIES_BY_ROLE[partnerType].options.includes(category))) {
       errors.categories = 'Choose at least one category for your partner role.';
     }
@@ -488,6 +546,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       partnerType,
       experience,
       qualification,
+      businessName: businessName.trim(),
       categories: categories.filter((category) => CATEGORIES_BY_ROLE[partnerType as UserRole].options.includes(category)),
     };
     await apiService.saveProfessionalDetails(registrationId, savedProfessional);
@@ -566,14 +625,18 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       setError('Please complete the highlighted documents and payout details.');
       return false;
     }
-    await apiService.saveBankDetails(registrationId, bankDetails);
+    const savedBankDetails = {
+      ...bankDetails,
+      accountHolderName: personal.fullName.trim(),
+    };
+    await apiService.saveBankDetails(registrationId, savedBankDetails);
     await saveDraft({
       registrationId,
       mobile,
       email,
       partnerRole: partnerType || partnerRole,
       currentStep: SECTION_STEP.documents + 1,
-      bankDetails,
+      bankDetails: savedBankDetails,
       documents,
     });
     return true;
@@ -728,9 +791,14 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         partnerType,
         experience,
         qualification,
+        businessName: businessName.trim(),
         categories: categories.filter((category) => CATEGORIES_BY_ROLE[partnerType as UserRole].options.includes(category)),
       });
-      await apiService.saveBankDetails(registrationId, bankDetails);
+      const savedBankDetails = {
+        ...bankDetails,
+        accountHolderName: personal.fullName.trim(),
+      };
+      await apiService.saveBankDetails(registrationId, savedBankDetails);
       if (needsServiceArea) {
         await apiService.saveServiceArea(registrationId, serviceAreas, travelRadiusKm);
       }
@@ -740,8 +808,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         email,
         currentStep: 5,
         personalDetails: { ...personal, dateOfBirth, emergencyContact: normalizeIndianMobileInput(personal.emergencyContact) },
-        professionalDetails: { partnerType, experience, qualification, categories },
-        bankDetails,
+        professionalDetails: { partnerType, experience, qualification, businessName: businessName.trim(), categories },
+        bankDetails: savedBankDetails,
         documents,
         serviceArea: serviceAreas.join(', '),
         travelRadiusKm,
@@ -763,9 +831,16 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   };
 
   const toggleCategory = (category: string) => {
-    setCategories((current) => current.includes(category)
-      ? current.filter((value) => value !== category)
-      : [...current, category]);
+    if (categories.includes(category)) {
+      setCategories(categories.filter((value) => value !== category));
+      setFieldError('categories');
+      return;
+    }
+    if (categories.length >= MAX_SELECTED_CATEGORIES) {
+      setFieldError('categories', `You can select up to ${MAX_SELECTED_CATEGORIES} categories.`);
+      return;
+    }
+    setCategories([...categories, category]);
     setFieldError('categories');
   };
 
@@ -792,12 +867,16 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             <Text style={[styles.photoLabel, { color: colors.primary }]}>{personal.profilePhoto ? 'Change profile photo' : 'Add profile photo'}</Text>
           </TouchableOpacity>
           <AppTextInput
-            label="Full Name"
+            label="Full Name (letters only)"
             value={personal.fullName}
             error={fieldErrors.fullName}
             onChangeText={(value) => {
               setPersonal({ ...personal, fullName: value });
-              setFieldError('fullName');
+              setBankDetails((current) => ({ ...current, accountHolderName: value }));
+              setFieldError('fullName', isNameCharactersValid(value) ? undefined : 'Use letters only for your full name.');
+              if (personal.emergencyContactName?.trim()) {
+                setFieldError('emergencyContactName', getContactNameError(personal.emergencyContactName, value));
+              }
             }}
             inputRef={(ref) => { fieldRefs.current.fullName = ref; }}
             onLayout={(event) => { fieldPositions.current.fullName = event.nativeEvent.layout.y; }}
@@ -827,20 +906,20 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             inputRef={(ref) => { fieldRefs.current.address = ref; }}
             onLayout={(event) => { fieldPositions.current.address = event.nativeEvent.layout.y; }}
           />
-          <Text style={styles.fieldLabel}>Alternative number (emergency contact)</Text>
+          <Text style={styles.fieldLabel}>Emergency Contact Details</Text>
           <AppTextInput
-            label="Emergency Contact Name"
+            label="Contact Name (not a number · letters only)"
             value={personal.emergencyContactName || ''}
             error={fieldErrors.emergencyContactName}
             onChangeText={(value) => {
               setPersonal({ ...personal, emergencyContactName: value });
-              setFieldError('emergencyContactName');
+              setFieldError('emergencyContactName', value.trim() ? getContactNameError(value, personal.fullName) : undefined);
             }}
             inputRef={(ref) => { fieldRefs.current.emergencyContactName = ref; }}
             onLayout={(event) => { fieldPositions.current.emergencyContactName = event.nativeEvent.layout.y; }}
           />
           <PhoneNumberInput
-            label="Alternative Number (required · different from registered number)"
+            label="Alternative Contact Number (different from your registered number)"
             value={personal.emergencyContact}
             error={fieldErrors.emergencyContact}
             onChangeText={(value) => {
@@ -870,7 +949,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           {partnerType ? (
             <>
               <Text style={styles.fieldLabel}>{CATEGORIES_BY_ROLE[partnerType].title}</Text>
-              <Text style={styles.helper}>Select all categories that describe your work.</Text>
+              <Text style={styles.helper}>Select up to 3 categories that describe your work.</Text>
               <View style={styles.roleGrid}>
                 {CATEGORIES_BY_ROLE[partnerType].options.map((category) => (
                   <SelectionCard
@@ -901,6 +980,13 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             ))}
           </View>
           {fieldErrors.experience ? <Text style={[styles.helper, { color: theme.colors.error }]}>{fieldErrors.experience}</Text> : null}
+          <AppTextInput
+            label="Business Name (optional)"
+            value={businessName}
+            onChangeText={setBusinessName}
+            placeholder="Enter your business name"
+            autoCapitalize="words"
+          />
           <Text style={styles.fieldLabel}>Highest Qualification</Text>
           <View style={styles.roleGrid}>
             {QUALIFICATION_OPTIONS.map((option) => (
@@ -982,6 +1068,13 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           )}
           <Text style={styles.fieldLabel}>Bank and payout details</Text>
           <AppTextInput
+            label="Bank Name (optional)"
+            value={bankDetails.bankName}
+            onChangeText={(value) => setBankDetails((current) => ({ ...current, bankName: value }))}
+            placeholder="Enter bank name"
+            autoCapitalize="words"
+          />
+          <AppTextInput
             label="Account Number"
             value={bankDetails.accountNumber}
             error={fieldErrors.accountNumber}
@@ -1006,16 +1099,15 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             onLayout={(event) => { fieldPositions.current.ifscCode = event.nativeEvent.layout.y; }}
           />
           <AppTextInput
-            label={partnerType === 'service_partner' ? 'Account Holder Name' : 'Business Name'}
-            value={bankDetails.accountHolderName}
+            label="Account Holder Name (same as profile name)"
+            value={personal.fullName}
             error={fieldErrors.accountHolderName}
-            onChangeText={(value) => {
-              setBankDetails({ ...bankDetails, accountHolderName: value });
-              setFieldError('accountHolderName');
-            }}
+            onChangeText={() => undefined}
+            editable={false}
             inputRef={(ref) => { fieldRefs.current.accountHolderName = ref; }}
             onLayout={(event) => { fieldPositions.current.accountHolderName = event.nativeEvent.layout.y; }}
           />
+          <Text style={styles.helper}>This name is filled from your profile and cannot be changed here.</Text>
           <View style={styles.infoBox}>
             <Text style={styles.infoIcon}>📄</Text>
             <Text style={styles.infoText}>All documents must be clear and valid.</Text>
@@ -1038,6 +1130,33 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             placeholder="e.g. 302022 or Sitapura"
             onLayout={(event) => { fieldPositions.current.serviceAreas = event.nativeEvent.layout.y; }}
           />
+          {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.loading ? (
+            <Text style={styles.helper}>Finding areas for {pincodeLookup.pincode}…</Text>
+          ) : null}
+          {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.error ? (
+            <Text style={[styles.helper, { color: theme.colors.error }]}>{pincodeLookup.error}</Text>
+          ) : null}
+          {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.locations.length ? (
+            <>
+              <Text style={styles.fieldLabel}>Locations for PIN code {pincodeLookup.pincode}</Text>
+              <View style={styles.roleGrid}>
+                {pincodeLookup.locations.map((location, index) => {
+                  const areaName = location.district ? `${location.name}, ${location.district}` : location.name;
+                  return (
+                    <SelectionCard
+                      key={`${location.pincode}-${areaName}-${index}`}
+                      title={areaName}
+                      value={areaName}
+                      selected={serviceAreas.includes(areaName)}
+                      onPress={() => setServiceAreas((current) => current.includes(areaName)
+                        ? current.filter((area) => area !== areaName)
+                        : [...current, areaName])}
+                    />
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
           <Text style={styles.helper}>Search results ({filteredAreas.length})</Text>
           <View style={styles.roleGrid}>
             {filteredAreas.map((area) => (
@@ -1078,9 +1197,15 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         <ReviewRow label="Mobile" value={mobile} />
         <ReviewRow label="Email" value={email || 'Not provided'} />
         <ReviewRow label="Partner role" value={partnerType ? theme.roleLabels[partnerType] : 'Not selected'} />
+        <ReviewRow label="Business name" value={businessName.trim() || 'Not provided'} />
         <ReviewRow label="Experience" value={experience} />
         <ReviewRow label="Qualification" value={qualification} />
         <ReviewRow label="Categories" value={categories.join(', ')} />
+        <ReviewRow label="Bank name" value={bankDetails.bankName.trim() || 'Not provided'} />
+        <ReviewRow
+          label="Account number"
+          value={bankDetails.accountNumber ? `•••• ${bankDetails.accountNumber.slice(-4)}` : 'Not provided'}
+        />
         <ReviewRow
           label="Required documents"
           value={`${documents.filter((document) => document.required && document.status === 'uploaded').length} of ${roleDocuments.filter((document) => document.required).length} uploaded`}

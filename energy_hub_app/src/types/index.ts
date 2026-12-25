@@ -78,6 +78,7 @@ export interface ProfessionalDetails {
   qualification: string;
   partnerType: UserRole;
   categories: string[];
+  businessName?: string;
 }
 
 export interface BankDetails {
@@ -85,6 +86,13 @@ export interface BankDetails {
   ifscCode: string;
   accountHolderName: string;
   bankName: string;
+}
+
+export interface PincodeLocation {
+  name: string;
+  district: string;
+  state: string;
+  pincode: string;
 }
 
 export interface DocumentInfo {

@@ -154,6 +154,7 @@ test('platform directory paginates globally across both registration sources', a
   ];
   let providerCandidateLimit;
   let customerCandidateLimit;
+  let customerQuery;
   const providerDb = {
     async query(sql, values = []) {
       if (sql.includes('COUNT(*)::int AS count')) return [{ count: providerUsers.length }];
@@ -172,6 +173,7 @@ test('platform directory paginates globally across both registration sources', a
     async query(sql, values = []) {
       if (sql.includes('COUNT(*)::int AS count')) return { rows: [{ count: customerUsers.length }] };
       if (sql.includes('WITH filtered_users AS')) {
+        customerQuery = sql;
         customerCandidateLimit = values[values.length - 2];
         return { rows: customerUsers.slice(0, customerCandidateLimit) };
       }
@@ -192,6 +194,10 @@ test('platform directory paginates globally across both registration sources', a
   assert.equal(result.pageCount, 3);
   assert.equal(providerCandidateLimit, 4);
   assert.equal(customerCandidateLimit, 4);
+  assert.match(customerQuery, /FROM filtered_users u\s+LEFT JOIN/);
+  assert.match(customerQuery, /u\.role AS role/);
+  assert.match(customerQuery, /u\.company_name, u\.company_city, u\.company_approval_status/);
+  assert.doesNotMatch(customerQuery, /FROM filtered_users u[\s\S]*?\b(?:role|co)\./);
 });
 
 test('platform directory applies service-admin text filtering in the database', async () => {

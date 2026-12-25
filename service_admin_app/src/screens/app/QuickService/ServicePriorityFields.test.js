@@ -41,7 +41,7 @@ function PriorityHarness() {
       preferredTime={preferredTime}
       onPriorityChange={(value) => {
         setPriorityLevel(value);
-        setPriorityOffer(value === 'standard' ? 0 : value === 'critical' ? 200 : 120);
+        setPriorityOffer(value === 'standard' ? 0 : value === 'critical' ? 200 : 150);
         setRequestedWithinHours(value === 'urgent' ? 2 : null);
       }}
       onPriorityOfferChange={setPriorityOffer}
@@ -73,14 +73,14 @@ describe('ServicePriorityFields', () => {
     expect(labels()).not.toContain('Within 2h');
 
     press('Critical');
-    expect(labels()).toContain('Extra charge');
-    expect(tree.root.find((node) => node.props.accessibilityLabel === 'Priority offer ₹200')).toBeTruthy();
+    expect(labels()).not.toContain('Extra charge');
     expect(labels()).not.toContain('Preferred date');
+    expect(() => tree.root.find((node) => node.props.accessibilityLabel === 'Priority extra charge ₹200')).toThrow();
 
     press('Urgent');
     expect(tree.root.find((node) => node.props.accessibilityLabel === 'Within 2 hours')).toBeTruthy();
     expect(tree.root.find((node) => node.props.accessibilityLabel === 'Within 5 hours')).toBeTruthy();
-    expect(tree.root.find((node) => node.props.accessibilityLabel === 'Priority offer ₹120')).toBeTruthy();
+    expect(() => tree.root.find((node) => node.props.accessibilityLabel === 'Priority extra charge ₹150')).toThrow();
     expect(labels()).not.toContain('Preferred date');
 
     press('Standard');

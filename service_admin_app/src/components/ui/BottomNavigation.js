@@ -6,10 +6,6 @@ import { Glyph } from '../Glyph';
 export function BottomNavigation({ items, active, onChange }) {
   const { colors, radius } = useTheme();
   const centerId = 'QuickServices';
-  // One animated value per tab drives BOTH the bubble and the icon beneath it:
-  // the bubble floats up and the icon tints through it, so switching tabs feels
-  // like a water bubble rising in one slot and sinking in the other (soft
-  // bouncy springs, no instant jumps).
   const bubbles = useRef(
     items.reduce((map, item) => {
       map[item.id] = new Animated.Value(item.id === active ? 1 : 0);

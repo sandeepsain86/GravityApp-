@@ -143,6 +143,11 @@ export class ApiService {
     return response.data;
   }
 
+  async lookupPincode(pincode: string) {
+    const response = await this.client.get(`/registration/pincode/${encodeURIComponent(pincode)}`);
+    return response.data;
+  }
+
   async requestEmailVerification(registrationId: string, email: string) {
     const response = await this.client.post('/registration/email-verification/request', {
       registrationId,

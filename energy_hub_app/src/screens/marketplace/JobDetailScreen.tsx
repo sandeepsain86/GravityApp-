@@ -6,7 +6,6 @@ import { registerThemeStyles, theme } from '../../components/theme';
 import { apiService } from '../../services/api';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import { FieldWorkflowScreen } from './FieldWorkflowScreen';
-import { JobSchedulePanel } from './JobSchedulePanel';
 import { canAcceptJob } from './jobFeed';
 
 interface Job {
@@ -258,9 +257,6 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
         <View style={styles.privacyCard}>
           <Text style={styles.privacyText}>Use in-app messages for this job. Personal phone numbers are not shared.</Text>
         </View>
-        {!isOpen && job.jobType === 'service' ? (
-          <JobSchedulePanel jobId={jobId} enabled />
-        ) : null}
         {isOpen && job.jobType === 'service' ? (
           <View style={styles.waitingCard}>
             <Text style={styles.waitingTitle}>Open service request</Text>

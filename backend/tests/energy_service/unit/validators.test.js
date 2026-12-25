@@ -281,9 +281,9 @@ test('validates emergency priority offers and the matching scheduling rules', ()
   assert.equal(critical.success, true);
   assert.equal(createSignalSchema.safeParse(request({
     priorityLevel: 'critical',
-    priorityOffer: 700,
+    priorityOffer: 150,
     etaMinutes: 30,
-  })).success, true);
+  })).success, false);
 
   const urgent = createSignalSchema.safeParse(request({
     priorityLevel: 'urgent',
@@ -294,10 +294,10 @@ test('validates emergency priority offers and the matching scheduling rules', ()
   assert.equal(urgent.success, true);
   assert.equal(createSignalSchema.safeParse(request({
     priorityLevel: 'urgent',
-    priorityOffer: 700,
+    priorityOffer: 200,
     requestedWithinHours: 2,
     etaMinutes: 120,
-  })).success, true);
+  })).success, false);
 
   const standard = createSignalSchema.safeParse(request({
     priorityLevel: 'standard',
@@ -332,7 +332,7 @@ test('validates emergency priority offers and the matching scheduling rules', ()
       title: 'Expert call',
       detail: 'Need advice.',
       priorityLevel: 'urgent',
-      priorityOffer: 120,
+      priorityOffer: 150,
       requestedWithinHours: 2,
     },
     query: {},
@@ -358,18 +358,18 @@ test('validates service booking priority, extra charges and scheduling rules', (
   })).success, true);
   assert.equal(createServiceRequestSchema.safeParse(request({
     priorityLevel: 'critical',
-    priorityOffer: 700,
-  })).success, true);
+    priorityOffer: 150,
+  })).success, false);
   assert.equal(createServiceRequestSchema.safeParse(request({
     priorityLevel: 'urgent',
-    priorityOffer: 120,
+    priorityOffer: 150,
     requestedWithinHours: 2,
   })).success, true);
   assert.equal(createServiceRequestSchema.safeParse(request({
     priorityLevel: 'urgent',
-    priorityOffer: 700,
+    priorityOffer: 120,
     requestedWithinHours: 5,
-  })).success, true);
+  })).success, false);
   assert.equal(createServiceRequestSchema.safeParse(request({
     priorityLevel: 'standard',
     priorityOffer: 0,
@@ -390,7 +390,7 @@ test('validates service booking priority, extra charges and scheduling rules', (
   })).success, false);
   assert.equal(createServiceRequestSchema.safeParse(request({
     priorityLevel: 'urgent',
-    priorityOffer: 120,
+    priorityOffer: 150,
     preferredDate: '2026-12-20',
     requestedWithinHours: 2,
   })).success, false);

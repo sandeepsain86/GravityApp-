@@ -3,7 +3,7 @@ import {
   isValidPriorityOffer,
   minimumPriorityOffer,
 } from './priorityOffer';
-import { formatCharge, standardTaskCharge } from './standardTaskCharges';
+import { standardTaskCharge } from './standardTaskCharges';
 
 const KNOWN_FIELDS = new Set(['text', 'textarea', 'select', 'multiselect', 'number']);
 
@@ -265,29 +265,14 @@ export function reviewRows(draft, site) {
   if (priorityLevel === 'standard' && draft.preferredTime) {
     rows.push({ label: 'Preferred time', value: draft.preferredTime });
   }
-  const priorityOffer = priorityLevel
-    ? isValidPriorityOffer(priorityLevel, draft.priorityOffer)
-      ? draft.priorityOffer
-      : minimumPriorityOffer(priorityLevel)
-    : 0;
   rows.push({
     label: 'Service priority',
     value: priorityLevel
       ? priorityLevel.charAt(0).toUpperCase() + priorityLevel.slice(1)
       : 'Not selected',
   });
-  if (priorityLevel && priorityLevel !== 'standard') {
-    rows.push({ label: 'Priority extra charge', value: `₹${priorityOffer}` });
-  }
   if (priorityLevel === 'urgent') {
     rows.push({ label: 'Requested within', value: `${draft.requestedWithinHours || 2} hours` });
-  }
-  const standard = standardTaskCharge(draft);
-  if (standard) {
-    rows.push({
-      label: 'Standard charge for this task',
-      value: `${formatCharge(standard.charge)} · ${standard.label}`,
-    });
   }
   return rows;
 }

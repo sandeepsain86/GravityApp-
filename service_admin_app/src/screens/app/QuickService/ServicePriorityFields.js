@@ -1,6 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DatePickerField } from '../../../components/DatePickerField';
-import { PriorityOfferSlider } from '../../../components/PriorityOfferSlider';
 import { useTheme } from '../../../theme/ThemeContext';
 import { SERVICE_TIME_SLOTS } from '../../../flows/serviceFlow';
 
@@ -60,7 +59,7 @@ export function ServicePriorityFields({
       </View>
 
       {!priorityLevel ? (
-        <Text style={type.small}>Choose one to set the right timing and extra charge.</Text>
+        <Text style={type.small}>Choose one to set the right timing for this visit.</Text>
       ) : null}
 
       {priorityLevel === 'urgent' ? (
@@ -131,15 +130,6 @@ export function ServicePriorityFields({
             })}
           </View>
         </View>
-      ) : null}
-
-      {priorityLevel !== 'standard' ? (
-        <PriorityOfferSlider
-          priority={priorityLevel}
-          value={priorityOffer}
-          onChange={onPriorityOfferChange}
-          helperText="This charge is included in the final service estimate and bill."
-        />
       ) : null}
     </View>
   );

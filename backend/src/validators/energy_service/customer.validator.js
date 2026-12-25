@@ -374,7 +374,7 @@ const createServiceRequestSchema = requestSchema(z.object({
   requestTitle: z.string().trim().min(2).max(160).optional(),
   requestDetails: z.string().trim().min(2).max(2000).optional(),
   priorityLevel: z.enum(['critical', 'urgent', 'standard']).default('standard'),
-  priorityOffer: z.number().int().min(0).max(700).optional(),
+  priorityOffer: z.number().int().min(0).max(200).optional(),
   standardTaskCharge: z.number().int().min(0).max(100000).optional(),
   requestedWithinHours: z.union([z.literal(2), z.literal(5)]).optional(),
   preferredDate: isoDate.optional(),
@@ -391,11 +391,11 @@ const createServiceRequestSchema = requestSchema(z.object({
 }).strict().superRefine((body, ctx) => {
   const offer = body.priorityOffer;
   if (body.priorityLevel === 'critical') {
-    if (offer === undefined || offer < 200 || (offer !== 700 && (offer - 200) % 30 !== 0)) {
+    if (offer !== 200) {
       ctx.addIssue({
         code: 'custom',
         path: ['priorityOffer'],
-        message: 'Critical extra charges must start at 200 and increase by 30 up to 700.',
+        message: 'Critical extra charge is fixed at 200.',
       });
     }
     if (body.requestedWithinHours !== undefined || body.preferredDate || body.preferredTime) {
@@ -406,11 +406,11 @@ const createServiceRequestSchema = requestSchema(z.object({
       });
     }
   } else if (body.priorityLevel === 'urgent') {
-    if (offer === undefined || offer < 120 || (offer !== 700 && (offer - 120) % 30 !== 0)) {
+    if (offer !== 150) {
       ctx.addIssue({
         code: 'custom',
         path: ['priorityOffer'],
-        message: 'Urgent extra charges must start at 120 and increase by 30 up to 700.',
+        message: 'Urgent extra charge is fixed at 150.',
       });
     }
     if (body.requestedWithinHours === undefined) {

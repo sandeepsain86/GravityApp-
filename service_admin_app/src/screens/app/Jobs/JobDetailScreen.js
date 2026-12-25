@@ -9,6 +9,7 @@ import { Screen } from '../../../components/Screen';
 import { SkeletonStack } from '../../../components/Skeleton';
 import { Card } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { PaymentMethodSheet } from '../../../components/PaymentMethodSheet';
 import { useTheme } from '../../../theme/ThemeContext';
 import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
 import { getErrorMessage } from '../../../utils/errors';
@@ -48,6 +49,7 @@ export function JobDetailScreen() {
   const [quoteWorking, setQuoteWorking] = useState(false);
   const [payment, setPayment] = useState(null);
   const [paymentWorking, setPaymentWorking] = useState(false);
+  const [paymentSheetVisible, setPaymentSheetVisible] = useState(false);
   const [signoffOtp, setSignoffOtp] = useState('');
 
   const load = useCallback(async () => {
@@ -137,6 +139,7 @@ export function JobDetailScreen() {
       setError(getErrorMessage(err));
     } finally {
       setPaymentWorking(false);
+      setPaymentSheetVisible(false);
     }
   }
 
@@ -308,7 +311,7 @@ export function JobDetailScreen() {
                   <Button
                     title={DEMO_MODE_ENABLED ? 'Simulate payment success' : `Pay now · ${formatMoney(payment.amount)}`}
                     loading={paymentWorking}
-                    onPress={payNow}
+                    onPress={() => setPaymentSheetVisible(true)}
                   />
                 ) : null}
               </Card>
@@ -337,6 +340,15 @@ export function JobDetailScreen() {
           ) : null}
         </>
       ) : null}
+      <PaymentMethodSheet
+        visible={paymentSheetVisible}
+        amountLabel={payment ? formatMoney(payment.amount) : ''}
+        loading={paymentWorking}
+        onClose={() => {
+          if (!paymentWorking) setPaymentSheetVisible(false);
+        }}
+        onContinue={payNow}
+      />
     </Screen>
   );
 }

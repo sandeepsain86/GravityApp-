@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { categorySignature, categorySkills, readSpecializationState } from '../specializationProfile';
 import { apiService } from '../../../services/api';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
@@ -111,13 +111,52 @@ describe('specialization profile screens', () => {
       </UserPreferencesProvider>,
     );
 
-    await screen.findByText('Service Areas');
+    await screen.findByLabelText('Profile photo');
     const profileImage = screen.UNSAFE_root.findAll(
       (instance) => instance.props.accessibilityLabel === 'Profile photo',
     )[0];
     expect(profileImage).toBeDefined();
     expect(profileImage.props.source.uri).toBe(registrationPhoto);
     jest.useRealTimers();
+  });
+
+  it('allows the partner to edit and save business and bank names', async () => {
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: {
+        role: 'service_partner',
+        fullName: 'Profile Partner',
+        businessName: 'Old Electrical Works',
+        bankDetails: {
+          accountHolderName: 'Profile Partner',
+          accountNumberMasked: '•••• 1234',
+          bankName: 'Old Bank',
+          ifscCode: 'ABCD0123456',
+        },
+        specializations: {},
+      },
+    });
+    const updateProfile = jest.spyOn(apiService, 'updatePartnerProfile')
+      .mockResolvedValueOnce({ data: { businessName: 'New Electrical Works' } })
+      .mockResolvedValueOnce({ data: { bankDetails: { bankName: 'New Bank' } } });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText('Profile Partner');
+    fireEvent.press(screen.getByLabelText('Business details'));
+    fireEvent.press(screen.getByText('Edit business name'));
+    fireEvent.changeText(screen.getByLabelText('Business name'), 'New Electrical Works');
+    fireEvent.press(screen.getByText('Save business name'));
+    await waitFor(() => expect(updateProfile).toHaveBeenNthCalledWith(1, { businessName: 'New Electrical Works' }));
+
+    fireEvent.press(screen.getByLabelText('Bank and payout details'));
+    fireEvent.press(screen.getByText('Edit bank name'));
+    fireEvent.changeText(screen.getByLabelText('Bank name'), 'New Bank');
+    fireEvent.press(screen.getByText('Save bank name'));
+    await waitFor(() => expect(updateProfile).toHaveBeenNthCalledWith(2, { bankName: 'New Bank' }));
   });
 
   it('builds complete stable specialization signatures and category payloads', () => {
@@ -220,6 +259,11 @@ describe('specialization profile screens', () => {
     const update = jest.spyOn(apiService, 'updatePartnerProfile').mockResolvedValueOnce({
       data: { serviceAreas: [{ name: 'Jaipur', pincode: '302001' }] },
     });
+    jest.spyOn(apiService, 'lookupPincode').mockResolvedValueOnce({
+      data: {
+        locations: [{ name: 'Jaipur', district: 'Jaipur', state: 'Rajasthan', pincode: '302001' }],
+      },
+    });
 
     const screen = render(
       <UserPreferencesProvider>
@@ -230,8 +274,12 @@ describe('specialization profile screens', () => {
     const serviceAreaTitle = await screen.findByText('Service Areas');
     fireEvent.press(serviceAreaTitle);
     fireEvent.press(screen.getByText('+ Add PIN-code area'));
-    fireEvent.changeText(screen.getAllByLabelText('Area / City')[0], 'Jaipur');
     fireEvent.changeText(screen.getAllByLabelText('6-digit PIN code')[0], '302001');
+    await act(async () => {
+      jest.advanceTimersByTime(350);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getAllByLabelText('Area / City')[0].props.value).toBe('Jaipur'));
     fireEvent.press(screen.getByText('Save service areas'));
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({

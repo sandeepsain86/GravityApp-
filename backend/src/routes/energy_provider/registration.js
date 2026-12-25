@@ -16,9 +16,11 @@ const {
   submitRegistration,
   getStatus,
   getRegistration,
+  lookupPincode,
 } = require('../../controllers/energy_provider/registrationController');
 
 router.post('/start', startRegistration);
+router.get('/pincode/:pincode', authenticate, lookupPincode);
 router.use('/:id', authenticate, requireRegistrationOwner);
 router.put('/:id/personal-details', savePersonalDetails);
 router.put('/:id/professional-details', saveProfessionalDetails);

@@ -90,16 +90,16 @@ describe('quick-service form configuration', () => {
     const critical = buildServiceRequest({
       ...base,
       priorityLevel: 'critical',
-      priorityOffer: 700,
+      priorityOffer: 200,
     });
-    expect(critical).toMatchObject({ priorityLevel: 'critical', priorityOffer: 700 });
+    expect(critical).toMatchObject({ priorityLevel: 'critical', priorityOffer: 200 });
     expect(critical).not.toHaveProperty('preferredDate');
     expect(critical).not.toHaveProperty('preferredTime');
     expect(critical).not.toHaveProperty('requestedWithinHours');
     expect(reviewRows({
       ...base,
       priorityLevel: 'critical',
-      priorityOffer: 700,
+      priorityOffer: 200,
     }, { siteName: 'Plant 1'     })).not.toEqual(expect.arrayContaining([
       { label: 'Preferred date', value: '2026-11-15' },
       { label: 'Preferred time', value: '09:00' },
@@ -108,11 +108,11 @@ describe('quick-service form configuration', () => {
     expect(buildServiceRequest({
       ...base,
       priorityLevel: 'urgent',
-      priorityOffer: 120,
+      priorityOffer: 150,
       requestedWithinHours: 5,
     })).toMatchObject({
       priorityLevel: 'urgent',
-      priorityOffer: 120,
+      priorityOffer: 150,
       requestedWithinHours: 5,
     });
 
@@ -143,7 +143,7 @@ describe('quick-service form configuration', () => {
       categoryId: 'category-1',
       siteId: 'site-1',
       priorityLevel: 'urgent',
-      priorityOffer: 120,
+      priorityOffer: 150,
       requestedWithinHours: 3,
       trail: [],
       steps: [],

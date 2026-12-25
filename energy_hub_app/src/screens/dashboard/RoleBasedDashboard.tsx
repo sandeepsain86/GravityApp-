@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, RefreshControl, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -11,6 +11,7 @@ import { ProfileAvatarButton } from '../../components/AppHeader';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { captureJobLocation, watchPartnerAvailabilityLocation } from '../../services/jobLocation';
+import { saveManualAvailabilityPreference, shouldAutoEnableAvailability } from './availabilityPreference';
 import { AvailabilityPopup } from './AvailabilityPopup';
 
 interface RoleBasedDashboardProps {
@@ -33,6 +34,8 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [switchingRole, setSwitchingRole] = useState('');
   const [recommendedJobs, setRecommendedJobs] = useState<any[]>([]);
   const [availabilityPopupCount, setAvailabilityPopupCount] = useState<number | null>(null);
+  const [pendingAvailabilityPreference, setPendingAvailabilityPreference] = useState<boolean | null>(null);
+  const availabilityInitializationRef = useRef<string | null>(null);
 
   const loadDashboard = async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -215,6 +218,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     }
     setWorking(true);
     setAvailabilityError('');
+    let statusUpdated = false;
     try {
       let location: Awaited<ReturnType<typeof captureJobLocation>> | null = null;
       if (!isOnline && role === 'service_partner') {
@@ -232,10 +236,16 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         }
       }
       const response = await apiService.setOnlineStatus(!isOnline);
+      statusUpdated = true;
       setDashboard((current: any) => ({
         ...current,
         profile: { ...current?.profile, ...response.data },
       }));
+      const availabilityIdentity = user?.id || user?.mobile;
+      if (availabilityIdentity) {
+        await saveManualAvailabilityPreference(availabilityIdentity, !isOnline);
+        setPendingAvailabilityPreference(null);
+      }
       if (!isOnline && location?.status === 'granted') {
         try {
           await apiService.updatePartnerMatchingLocation(location.location);
@@ -254,13 +264,60 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         }
       }
     } catch (statusError: any) {
-      setAvailabilityError(statusError.response?.data?.message || 'Could not update availability.');
+      if (statusUpdated) {
+        setPendingAvailabilityPreference(!isOnline);
+        setAvailabilityError('Availability changed, but your choice could not be saved for next time.');
+      } else {
+        setAvailabilityError(statusError.response?.data?.message || 'Could not update availability.');
+      }
     } finally {
       setWorking(false);
     }
   };
 
+  useEffect(() => {
+    const availabilityIdentity = user?.id || user?.mobile;
+    if (
+      !dashboard?.profile
+      || !availabilityIdentity
+      || role !== 'service_partner'
+      || profile.isBusy
+      || (previewRole && previewRole !== user?.role)
+    ) return;
+
+    const initializationKey = `${role}:${availabilityIdentity}`;
+    if (availabilityInitializationRef.current === initializationKey) return;
+    availabilityInitializationRef.current = initializationKey;
+
+    const initializeAvailability = async () => {
+      try {
+        if (await shouldAutoEnableAvailability(availabilityIdentity, !!dashboard.profile.isOnline)) {
+          await toggleAvailability();
+        }
+      } catch {
+        setAvailabilityError('Could not check your saved availability choice. Use the status button to try again.');
+      }
+    };
+
+    void initializeAvailability();
+  }, [dashboard?.profile, profile.isBusy, previewRole, role, user?.id, user?.mobile, user?.role]);
+
   const retryAvailability = async () => {
+    const availabilityIdentity = user?.id || user?.mobile;
+    if (pendingAvailabilityPreference !== null && availabilityIdentity) {
+      setWorking(true);
+      setAvailabilityError('');
+      try {
+        await saveManualAvailabilityPreference(availabilityIdentity, pendingAvailabilityPreference);
+        setPendingAvailabilityPreference(null);
+      } catch {
+        setAvailabilityError('Could not save your availability choice for next time. Please try again.');
+      } finally {
+        setWorking(false);
+      }
+      return;
+    }
+
     if (!isOnline) {
       await toggleAvailability();
       return;

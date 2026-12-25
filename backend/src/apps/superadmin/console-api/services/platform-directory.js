@@ -1144,8 +1144,8 @@ function createPlatformDirectory(connections = { providerDb, servicePool }) {
                LEFT JOIN public.sites site ON site.id = request.site_id
               ORDER BY customer.user_id, request.created_at DESC
            )
-           SELECT u.id, u.name AS full_name, u.email, u.phone, role.name AS role, u.status, u.created_at,
-                  co.company_name, co.city AS company_city, co.approval_status AS company_approval_status,
+           SELECT u.id, u.name AS full_name, u.email, u.phone, u.role AS role, u.status, u.created_at,
+                  u.company_name, u.company_city, u.company_approval_status,
                   COALESCE(totals.total_services, 0) AS total_services,
                   COALESCE(totals.completed_services, 0) AS completed_services,
                   latest.request_number AS latest_service_id,

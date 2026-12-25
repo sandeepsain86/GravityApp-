@@ -56,6 +56,51 @@ const RegistrationService = {
   REQUIRED_DOCUMENTS,
   VALID_ROLES,
 
+  async lookupPincode(value) {
+    const pincode = String(value || '').trim();
+    if (!/^\d{6}$/.test(pincode)) {
+      throw ApiError.badRequest('Enter a valid 6-digit PIN code');
+    }
+
+    let response;
+    try {
+      response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (error) {
+      throw ApiError.serviceUnavailable('PIN-code lookup is temporarily unavailable');
+    }
+    if (!response.ok) {
+      throw ApiError.serviceUnavailable('PIN-code lookup is temporarily unavailable');
+    }
+
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw ApiError.serviceUnavailable('PIN-code lookup returned an invalid response');
+    }
+
+    if (!Array.isArray(payload) || !payload[0] || payload[0].Status !== 'Success') {
+      throw ApiError.notFound('No location was found for this PIN code');
+    }
+
+    const locations = (Array.isArray(payload[0].PostOffice) ? payload[0].PostOffice : [])
+      .filter((office) => office && typeof office.Name === 'string' && office.Name.trim())
+      .map((office) => ({
+        name: office.Name.trim(),
+        district: typeof office.District === 'string' ? office.District.trim() : '',
+        state: typeof office.State === 'string' ? office.State.trim() : '',
+        pincode,
+      }));
+    if (!locations.length) {
+      throw ApiError.notFound('No location was found for this PIN code');
+    }
+
+    return { pincode, locations };
+  },
+
   /** Start (or resume) a registration for a mobile number. */
   async start({ mobile, email, role }) {
     if (!isValidMobile(mobile)) throw ApiError.badRequest('Please enter a valid 10 digit mobile number');
@@ -226,6 +271,13 @@ const RegistrationService = {
     ) {
       throw ApiError.badRequest('One or more categories are invalid for the selected partner type');
     }
+    if (details.businessName !== undefined && typeof details.businessName !== 'string') {
+      throw ApiError.badRequest('Business name must be text');
+    }
+    const businessName = String(details.businessName || '').trim();
+    if (businessName.length > 120) {
+      throw ApiError.badRequest('Business name must be 120 characters or fewer');
+    }
 
     if (application.partner_role && application.partner_role !== role) {
       throw ApiError.badRequest('The selected partner type must match this role-specific registration');
@@ -234,7 +286,7 @@ const RegistrationService = {
       throw ApiError.conflict('Submitted role registrations cannot be changed; start a separate role application');
     }
     const updated = await RegistrationModel.updateById(id, {
-      professional_details: details,
+      professional_details: { ...details, businessName },
       role,
       categories: details.categories,
       current_step: Math.max(application.current_step, 2),
@@ -247,7 +299,7 @@ const RegistrationService = {
           role,
           years_experience: details.experience,
           qualification: details.qualification,
-          business_name: details.businessName || '',
+          business_name: businessName,
         });
       }
     }
@@ -266,6 +318,13 @@ const RegistrationService = {
     if (!details.accountNumber || !details.ifscCode) {
       throw ApiError.badRequest('Account number and IFSC code are required');
     }
+    if (details.bankName !== undefined && typeof details.bankName !== 'string') {
+      throw ApiError.badRequest('Bank name must be text');
+    }
+    const bankName = String(details.bankName || '').trim();
+    if (bankName.length > 100) {
+      throw ApiError.badRequest('Bank name must be 100 characters or fewer');
+    }
     if (!/^\d{9,18}$/.test(String(details.accountNumber).trim())) {
       throw ApiError.badRequest('Account number must contain 9 to 18 digits');
     }
@@ -277,7 +336,7 @@ const RegistrationService = {
     }
 
     const updated = await RegistrationModel.updateById(id, {
-      bank_details: details,
+      bank_details: { ...details, bankName },
       current_step: Math.max(application.current_step, 3),
     });
 
@@ -286,7 +345,7 @@ const RegistrationService = {
         bank_account_holder: details.accountHolderName,
         bank_account_number: details.accountNumber,
         bank_ifsc: String(details.ifscCode).toUpperCase(),
-        bank_name: details.bankName || '',
+        bank_name: bankName,
       });
     }
 
@@ -651,7 +710,7 @@ const RegistrationService = {
   },
 
   async updateProfile(user, updates) {
-    const editableKeys = ['fullName', 'dateOfBirth', 'address', 'emergencyContact', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
+    const editableKeys = ['fullName', 'businessName', 'bankName', 'dateOfBirth', 'address', 'emergencyContact', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
     if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw ApiError.badRequest('Profile updates are required');
     if (Object.keys(updates).some((key) => !editableKeys.includes(key))) throw ApiError.badRequest('Mobile, role and protected fields cannot be changed here');
     const dbUpdates = {};
@@ -659,6 +718,19 @@ const RegistrationService = {
       const fullName = String(updates.fullName).trim();
       if (fullName.length < 2) throw ApiError.badRequest('Enter a valid full name');
       dbUpdates.full_name = fullName;
+      dbUpdates.bank_account_holder = fullName;
+    }
+    if (updates.businessName !== undefined) {
+      if (typeof updates.businessName !== 'string') throw ApiError.badRequest('Business name must be text');
+      const businessName = String(updates.businessName).trim();
+      if (businessName.length > 120) throw ApiError.badRequest('Business name must be 120 characters or fewer');
+      dbUpdates.business_name = businessName;
+    }
+    if (updates.bankName !== undefined) {
+      if (typeof updates.bankName !== 'string') throw ApiError.badRequest('Bank name must be text');
+      const bankName = String(updates.bankName).trim();
+      if (bankName.length > 100) throw ApiError.badRequest('Bank name must be 100 characters or fewer');
+      dbUpdates.bank_name = bankName;
     }
     if (updates.dateOfBirth !== undefined) {
       const dateOfBirth = normalizeDateOfBirth(updates.dateOfBirth);
@@ -708,6 +780,16 @@ const RegistrationService = {
       const registrationApi = RegistrationModel.toApi(registration);
       const personalDetails = { ...(registrationApi?.personalDetails || {}) };
       const professionalDetails = { ...(registrationApi?.professionalDetails || {}) };
+      const bankDetails = { ...(registrationApi?.bankDetails || {}) };
+      if (updates.businessName !== undefined) {
+        professionalDetails.businessName = dbUpdates.business_name;
+      }
+      if (updates.bankName !== undefined) {
+        bankDetails.bankName = dbUpdates.bank_name;
+      }
+      if (updates.fullName !== undefined) {
+        bankDetails.accountHolderName = dbUpdates.bank_account_holder;
+      }
       if (updates.qualificationDetails !== undefined) {
         professionalDetails.qualificationDetails = dbUpdates.qualification_details;
       }
@@ -722,6 +804,12 @@ const RegistrationService = {
       if (updates.qualificationDetails !== undefined) {
         registrationUpdates.professional_details = professionalDetails;
       }
+      if (updates.businessName !== undefined) {
+        registrationUpdates.professional_details = professionalDetails;
+      }
+      if (updates.bankName !== undefined || updates.fullName !== undefined) {
+        registrationUpdates.bank_details = bankDetails;
+      }
       if (serviceAreaDetails) {
         registrationUpdates.service_area_details = serviceAreaDetails;
         registrationUpdates.service_areas = dbUpdates.service_areas;
@@ -731,11 +819,20 @@ const RegistrationService = {
     return {
       id: updated.id,
       fullName: updated.full_name,
+      businessName: updated.business_name,
       dateOfBirth: updated.date_of_birth,
       address: updated.address,
       emergencyContact: updated.emergency_contact_phone,
       profilePhoto: updated.profile_photo || '',
       qualificationDetails: updated.qualification_details,
+      bankDetails: {
+        accountHolderName: updated.bank_account_holder || '',
+        accountNumberMasked: updated.bank_account_number
+          ? `•••• ${String(updated.bank_account_number).slice(-4)}`
+          : '',
+        bankName: updated.bank_name || '',
+        ifscCode: updated.bank_ifsc || '',
+      },
       specializationDetails: updated.specialization_details || {},
       serviceAreas: updated.service_area_details || [],
     };

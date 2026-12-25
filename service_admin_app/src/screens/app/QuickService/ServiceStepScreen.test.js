@@ -54,6 +54,7 @@ jest.mock('../../../theme/ThemeContext', () => ({
       primary: 'blue',
       primaryDark: 'darkblue',
       primaryLight: 'lightblue',
+      surface: 'white',
       text: 'black',
     },
     radius: { card: 8, chip: 8, md: 8 },
@@ -73,8 +74,55 @@ function screenText(tree) {
     .join(' ');
 }
 
-describe('ServiceStepScreen fixed charge visibility', () => {
-  it('does not show the fixed charge card after moving to the next step', async () => {
+const workTypeSteps = [
+  {
+    id: 'work-type',
+    code: 'work_type',
+    kind: 'choice',
+    title: 'Step 1 — Work type',
+    options: [
+      { id: 'wire-fix', name: 'Wire fix' },
+      { id: 'other', name: 'Other' },
+    ],
+  },
+  {
+    id: 'details',
+    code: 'details_electrician_wiring',
+    kind: 'form',
+    title: 'Step 2 — Details',
+    fields: [{ id: 'notes', key: 'notes', label: 'Notes', type: 'textarea', required: false }],
+  },
+  {
+    id: 'follow-up',
+    code: 'follow_up',
+    kind: 'choice',
+    title: 'Step 3 — Follow up',
+    options: [{ id: 'next', name: 'Next option' }],
+  },
+];
+
+const completedTrail = [
+  {
+    type: 'choice',
+    stepId: 'work-type',
+    optionId: 'wire-fix',
+    optionName: 'Wire fix',
+  },
+  {
+    type: 'form',
+    stepId: 'details',
+    stepTitle: 'Step 2 — Details',
+  },
+  {
+    type: 'choice',
+    stepId: 'follow-up',
+    optionId: 'next',
+    optionName: 'Next option',
+  },
+];
+
+describe('ServiceStepScreen charge visibility', () => {
+  it('does not show the service charge after a work type is selected', async () => {
     mockDraft = {
       categoryId: 'electrician',
       categoryName: 'Electrical',
@@ -87,22 +135,7 @@ describe('ServiceStepScreen fixed charge visibility', () => {
         optionName: 'Wire fix',
       }],
       answers: {},
-      steps: [
-        {
-          id: 'work-type',
-          code: 'work_type',
-          kind: 'choice',
-          title: 'Step 1 — Work type',
-          options: [{ id: 'wire-fix', name: 'Wire fix' }],
-        },
-        {
-          id: 'details',
-          code: 'details',
-          kind: 'choice',
-          title: 'Step 2 — Details',
-          options: [{ id: 'detail', name: 'Detail' }],
-        },
-      ],
+      steps: workTypeSteps,
     };
 
     let tree;
@@ -110,7 +143,127 @@ describe('ServiceStepScreen fixed charge visibility', () => {
       tree = renderer.create(<ServiceStepScreen />);
     });
 
-    expect(screenText(tree)).not.toContain('FIXED SERVICE CHARGE');
+    expect(screenText(tree)).not.toContain('SERVICE CHARGE');
+    act(() => tree.unmount());
+  });
+
+  it('does not show the service charge on later form steps', async () => {
+    mockDraft = {
+      categoryId: 'electrician',
+      categoryName: 'Electrical',
+      categoryCode: 'electrician',
+      priorityLevel: 'standard',
+      trail: [
+        {
+          type: 'choice',
+          stepId: 'work-type',
+          optionId: 'wire-fix',
+          optionName: 'Wire fix',
+        },
+        {
+          type: 'form',
+          stepId: 'details',
+          stepTitle: 'Step 2 — Details',
+        },
+      ],
+      answers: {},
+      steps: workTypeSteps,
+    };
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<ServiceStepScreen />);
+    });
+
+    expect(screenText(tree)).not.toContain('SERVICE CHARGE');
+    act(() => tree.unmount());
+  });
+
+  it('shows the combined service charge at the bottom of the site step', async () => {
+    mockDraft = {
+      categoryId: 'electrician',
+      categoryName: 'Electrical',
+      categoryCode: 'electrician',
+      priorityLevel: 'standard',
+      trail: completedTrail,
+      answers: {},
+      steps: workTypeSteps,
+    };
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<ServiceStepScreen />);
+    });
+
+    const text = screenText(tree);
+    expect(text).toContain('WHICH SITE?');
+    expect(text).toContain('SERVICE CHARGE');
+    expect(text).toContain('₹499');
+    expect(text).not.toContain('Priority extra charge');
+    expect(text).not.toContain('₹200');
+    expect(text).not.toContain('₹150');
+    act(() => tree.unmount());
+  });
+
+  it('updates the site-step total when priority changes', async () => {
+    mockDraft = {
+      categoryId: 'electrician',
+      categoryName: 'Electrical',
+      categoryCode: 'electrician',
+      priorityLevel: 'critical',
+      priorityOffer: 200,
+      trail: completedTrail,
+      answers: {},
+      steps: workTypeSteps,
+    };
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<ServiceStepScreen />);
+    });
+
+    const text = screenText(tree);
+    expect(text).toContain('SERVICE CHARGE');
+    expect(text).toContain('₹699');
+    expect(text).not.toContain('Priority extra charge');
+    act(() => tree.unmount());
+  });
+
+  it('does not show a charge card when the work type is Other', async () => {
+    mockDraft = {
+      categoryId: 'electrician',
+      categoryName: 'Electrical',
+      categoryCode: 'electrician',
+      priorityLevel: 'standard',
+      trail: [
+        {
+          type: 'choice',
+          stepId: 'work-type',
+          optionId: 'other',
+          optionName: 'Other',
+        },
+        {
+          type: 'form',
+          stepId: 'details',
+          stepTitle: 'Step 2 — Details',
+        },
+        {
+          type: 'choice',
+          stepId: 'follow-up',
+          optionId: 'next',
+          optionName: 'Next option',
+        },
+      ],
+      answers: {},
+      steps: workTypeSteps,
+    };
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<ServiceStepScreen />);
+    });
+
+    expect(screenText(tree)).not.toContain('SERVICE CHARGE');
     act(() => tree.unmount());
   });
 });

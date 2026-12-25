@@ -34,12 +34,6 @@ jest.mock('../../../components/DatePickerField', () => ({
   },
 }));
 jest.mock('../../../components/Glyph', () => ({ Glyph: () => null }));
-jest.mock('../../../components/PriorityOfferSlider', () => ({
-  PriorityOfferSlider: ({ priority }) => {
-    const { Text: NativeText } = require('react-native');
-    return <NativeText>{`Charge options for ${priority}`}</NativeText>;
-  },
-}));
 jest.mock('../../../components/Screen', () => ({
   Screen: ({ children }) => {
     const { View } = require('react-native');
@@ -127,23 +121,21 @@ describe('EmergencyScreen priority flow', () => {
     expect(labels()).toContain('Critical');
     expect(labels()).toContain('Urgent');
     expect(labels()).toContain('Standard');
-    expect(labels()).not.toContain('Charge options for critical');
     expect(labels()).not.toContain('Preferred date');
 
     press('Critical');
-    expect(labels()).toContain('Charge options for critical');
     expect(labels()).not.toContain('Preferred date');
+    expect(labels()).not.toContain('Extra charge');
 
     press('Urgent');
     expect(tree.root.find((node) => node.props.accessibilityLabel === 'Within 2 hours')).toBeTruthy();
     expect(tree.root.find((node) => node.props.accessibilityLabel === 'Within 5 hours')).toBeTruthy();
-    expect(labels()).toContain('Charge options for urgent');
     expect(labels()).not.toContain('Preferred date');
+    expect(labels()).not.toContain('Extra charge');
 
     press('Standard');
     expect(labels()).toContain('Preferred date');
     expect(tree.root.find((node) => node.props.accessibilityLabel === 'Preferred time')).toBeTruthy();
-    expect(labels()).not.toContain('Charge options for urgent');
     expect(() => tree.root.find((node) => node.props.accessibilityLabel === 'Within 2 hours')).toThrow();
     act(() => tree.unmount());
   });

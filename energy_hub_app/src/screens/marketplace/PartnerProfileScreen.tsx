@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -21,9 +21,10 @@ import { AppButton } from '../../components/AppButton';
 import { goBackOrHome } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
 import { isValidIndianMobile, normalizeIndianMobileInput, PhoneNumberInput } from '../../components/PhoneNumberInput';
+import { SelectionCard } from '../../components/SelectionCard';
 import { apiService } from '../../services/api';
 import { launchImageLibraryAsync } from '../../services/imagePicker';
-import { UserRole } from '../../types';
+import { PincodeLocation, UserRole } from '../../types';
 import { registerThemeStyles, theme } from '../../components/theme';
 import { categorySkills, readSpecializationState, SpecializationCategoryMap } from './specializationProfile';
 import { normalizeDateOfBirth, normalizeDateOfBirthInput } from '../../utils/dateOfBirth';
@@ -117,6 +118,19 @@ interface ProfileData extends ProfileCompletionData {
   id?: string | number;
 }
 
+interface EditableServiceArea {
+  clientId: string;
+  name: string;
+  pincode: string;
+}
+
+interface ServiceAreaLookup {
+  pincode: string;
+  locations: PincodeLocation[];
+  loading: boolean;
+  error: string;
+}
+
 const isRecord = (value: unknown): boolean =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -129,6 +143,8 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const [profileError, setProfileError] = useState('');
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [editingPersonal, setEditingPersonal] = useState(false);
+  const [editingBusiness, setEditingBusiness] = useState(false);
+  const [editingBank, setEditingBank] = useState(false);
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [celebrationVisible, setCelebrationVisible] = useState(false);
   const scrollRef = React.useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -141,7 +157,18 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     emergencyContact: '',
     qualificationDetails: '',
   });
-  const [userServiceAreaDetails, setUserServiceAreaDetails] = useState<Array<{ name: string; pincode: string }>>([]);
+  const [businessNameDraft, setBusinessNameDraft] = useState('');
+  const [bankNameDraft, setBankNameDraft] = useState('');
+  const [userServiceAreaDetails, setUserServiceAreaDetails] = useState<EditableServiceArea[]>([]);
+  const [serviceAreaLookups, setServiceAreaLookups] = useState<Record<string, ServiceAreaLookup>>({});
+  const serviceAreaIdCounter = React.useRef(0);
+  const createEditableServiceAreas = (areas: Array<{ name?: string; pincode?: string }>): EditableServiceArea[] => (
+    areas.map((area) => ({
+      clientId: `service-area-${++serviceAreaIdCounter.current}`,
+      name: area.name || '',
+      pincode: String(area.pincode || ''),
+    }))
+  );
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   useFocusEffect(useCallback(() => {
@@ -186,11 +213,13 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             ? 'Some profile details could not be displayed because the server returned invalid data.'
             : '');
           if (typeof safeProfile.profilePhoto === 'string' && safeProfile.profilePhoto) {
-            void setAvatarUri(safeProfile.profilePhoto).catch(() => {
-              if (active) setProfileError('Profile loaded, but the profile photo could not be saved on this device.');
-            });
+            void Promise.resolve()
+              .then(() => setAvatarUri(safeProfile.profilePhoto))
+              .catch(() => {
+                if (active) setProfileError('Profile loaded, but the profile photo could not be saved on this device.');
+              });
           }
-          setUserServiceAreaDetails(safeProfile.serviceAreaDetails);
+          setUserServiceAreaDetails(createEditableServiceAreas(safeProfile.serviceAreaDetails));
           setPersonalDraft({
             fullName: safeProfile.fullName || '',
             dateOfBirth: safeProfile.dateOfBirth || '',
@@ -198,6 +227,8 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             emergencyContact: safeProfile.emergencyContact || '',
             qualificationDetails: safeProfile.qualificationDetails || safeProfile.qualification || '',
           });
+          setBusinessNameDraft(safeProfile.businessName || '');
+          setBankNameDraft(safeProfile.bankDetails?.bankName || '');
         }
       })
       .catch((loadError: any) => {
@@ -220,6 +251,57 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       });
     return () => { active = false; };
   }, [setAvatarUri, user]));
+
+  useEffect(() => {
+    let active = true;
+    const timers = userServiceAreaDetails
+      .filter((area) => !area.name.trim() && /^\d{6}$/.test(area.pincode))
+      .map((area) => setTimeout(async () => {
+        setServiceAreaLookups((current) => ({
+          ...current,
+          [area.clientId]: { pincode: area.pincode, locations: [], loading: true, error: '' },
+        }));
+        try {
+          const response = await apiService.lookupPincode(area.pincode);
+          if (!active) return;
+          const locations = Array.isArray(response.data?.locations) ? response.data.locations : [];
+          setServiceAreaLookups((current) => ({
+            ...current,
+            [area.clientId]: {
+              pincode: area.pincode,
+              locations,
+              loading: false,
+              error: locations.length ? '' : 'No location was found for this PIN code.',
+            },
+          }));
+          const firstLocation = locations[0];
+          if (firstLocation) {
+            setUserServiceAreaDetails((current) => current.map((item) => (
+              item.clientId === area.clientId && item.pincode === area.pincode && !item.name.trim()
+                ? { ...item, name: firstLocation.name }
+                : item
+            )));
+          }
+        } catch (lookupError: any) {
+          if (active) {
+            setServiceAreaLookups((current) => ({
+              ...current,
+              [area.clientId]: {
+                pincode: area.pincode,
+                locations: [],
+                loading: false,
+                error: lookupError.response?.data?.message || 'Could not look up this PIN code.',
+              },
+            }));
+          }
+        }
+      }, 350));
+
+    return () => {
+      active = false;
+      timers.forEach(clearTimeout);
+    };
+  }, [userServiceAreaDetails]);
 
   const specializationStateForCompletion = readSpecializationState(profile?.specializations, profile?.specializationDetails);
   const hasSpecialization = Object.values(specializationStateForCompletion.categories)
@@ -308,23 +390,27 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   // Keep legacy role records intact in API data, but show only Service Partner in this app UI.
   const availableRoleAccounts = (Array.isArray(profile?.roleAccounts) ? profile.roleAccounts : [])
     .filter((account) => isRecord(account) && account.role === 'service_partner');
-  const profileDirty = JSON.stringify(userServiceAreaDetails) !== JSON.stringify(profile?.serviceAreaDetails || []);
+  const savedServiceAreaDetails = userServiceAreaDetails.map(({ clientId, ...area }) => area);
+  const profileDirty = JSON.stringify(savedServiceAreaDetails) !== JSON.stringify(profile?.serviceAreaDetails || []);
   const saveServiceAreas = async () => {
     setSaving(true);
     setProfileError('');
     try {
-      const saved = await apiService.updatePartnerProfile({ serviceAreaDetails: userServiceAreaDetails });
+      const saved = await apiService.updatePartnerProfile({ serviceAreaDetails: savedServiceAreaDetails });
       const savedData = saved?.data || {};
+      const persistedAreas = savedData.serviceAreas?.length ? savedData.serviceAreas : savedServiceAreaDetails;
       setProfile((current) => ({
         ...(current || {}),
         ...savedData,
-        serviceAreaDetails: savedData.serviceAreas?.length ? savedData.serviceAreas : userServiceAreaDetails,
+        serviceAreaDetails: persistedAreas,
       }));
-      setUserServiceAreaDetails(savedData.serviceAreas?.length ? savedData.serviceAreas : userServiceAreaDetails);
+      setUserServiceAreaDetails(createEditableServiceAreas(persistedAreas));
       try {
         const refreshed = await apiService.getProfile();
         setProfile(refreshed.data || {});
-        setUserServiceAreaDetails(refreshed.data?.serviceAreaDetails || userServiceAreaDetails);
+        if (Array.isArray(refreshed.data?.serviceAreaDetails)) {
+          setUserServiceAreaDetails(createEditableServiceAreas(refreshed.data.serviceAreaDetails));
+        }
       } catch (_refreshError) {
         // The write already succeeded; keep the locally applied saved value.
       }
@@ -334,9 +420,34 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       setSaving(false);
     }
   };
-  const addServiceArea = () => setUserServiceAreaDetails((current) => [...current, { name: '', pincode: '' }]);
-  const updateServiceArea = (index: number, field: 'name' | 'pincode', value: string) => setUserServiceAreaDetails((current) => current.map((area, itemIndex) => itemIndex === index ? { ...area, [field]: field === 'pincode' ? value.replace(/\D/g, '').slice(0, 6) : value } : area));
-  const removeServiceArea = (index: number) => setUserServiceAreaDetails((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  const addServiceArea = () => {
+    const clientId = `service-area-${++serviceAreaIdCounter.current}`;
+    setUserServiceAreaDetails((current) => [...current, { clientId, name: '', pincode: '' }]);
+  };
+  const updateServiceArea = (clientId: string, field: 'name' | 'pincode', value: string) => {
+    setUserServiceAreaDetails((current) => current.map((area) => {
+      if (area.clientId !== clientId) return area;
+      if (field === 'pincode') {
+        return { ...area, pincode: value.replace(/\D/g, '').slice(0, 6), name: '' };
+      }
+      return { ...area, name: value };
+    }));
+    if (field === 'pincode') {
+      setServiceAreaLookups((current) => {
+        const next = { ...current };
+        delete next[clientId];
+        return next;
+      });
+    }
+  };
+  const removeServiceArea = (clientId: string) => {
+    setUserServiceAreaDetails((current) => current.filter((area) => area.clientId !== clientId));
+    setServiceAreaLookups((current) => {
+      const next = { ...current };
+      delete next[clientId];
+      return next;
+    });
+  };
   const beginPersonalEdit = () => {
     setOpenCard('personal');
     setEditingPersonal(true);
@@ -384,6 +495,58 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       }
     } catch (saveError: any) {
       setProfileError(saveError.response?.data?.message || 'Could not save personal details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveBusinessDetails = async () => {
+    const businessName = businessNameDraft.trim();
+    if (businessName.length > 120) {
+      setProfileError('Business name must be 120 characters or fewer.');
+      return;
+    }
+    setSaving(true);
+    setProfileError('');
+    try {
+      const saved = await apiService.updatePartnerProfile({ businessName });
+      const savedData = saved?.data || {};
+      setProfile((current) => ({
+        ...(current || {}),
+        ...savedData,
+        businessName: savedData.businessName ?? businessName,
+      }));
+      setBusinessNameDraft(savedData.businessName ?? businessName);
+      setEditingBusiness(false);
+    } catch (saveError: any) {
+      setProfileError(saveError.response?.data?.message || 'Could not save the business name.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveBankDetails = async () => {
+    const bankName = bankNameDraft.trim();
+    if (bankName.length > 100) {
+      setProfileError('Bank name must be 100 characters or fewer.');
+      return;
+    }
+    setSaving(true);
+    setProfileError('');
+    try {
+      const saved = await apiService.updatePartnerProfile({ bankName });
+      const savedData = saved?.data || {};
+      setProfile((current) => ({
+        ...(current || {}),
+        ...savedData,
+        bankDetails: {
+          ...(current?.bankDetails || {}),
+          ...(savedData.bankDetails || {}),
+          bankName: savedData.bankDetails?.bankName ?? bankName,
+        },
+      }));
+      setBankNameDraft(savedData.bankDetails?.bankName ?? bankName);
+      setEditingBank(false);
+    } catch (saveError: any) {
+      setProfileError(saveError.response?.data?.message || 'Could not save the bank name.');
     } finally {
       setSaving(false);
     }
@@ -626,11 +789,36 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           </TouchableOpacity>
           {openCard === 'areas' ? (
             <View style={styles.cardBody}>
-              {userServiceAreaDetails.map((area, idx) => (
-                <View key={`pin-area-${idx}`} style={styles.areaEditRow}>
-                  <AppTextInput label="Area / City" value={area.name} onChangeText={(value) => updateServiceArea(idx, 'name', value)} />
-                  <AppTextInput label="6-digit PIN code" value={area.pincode} onChangeText={(value) => updateServiceArea(idx, 'pincode', value)} keyboardType="numeric" maxLength={6} />
-                  <TouchableOpacity onPress={() => removeServiceArea(idx)}><Text style={styles.removeArea}>Remove area</Text></TouchableOpacity>
+              {userServiceAreaDetails.map((area) => (
+                <View key={area.clientId} style={styles.areaEditRow}>
+                  <AppTextInput label="Area / City" value={area.name} onChangeText={(value) => updateServiceArea(area.clientId, 'name', value)} />
+                  <AppTextInput label="6-digit PIN code" value={area.pincode} onChangeText={(value) => updateServiceArea(area.clientId, 'pincode', value)} keyboardType="numeric" maxLength={6} />
+                  {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].loading ? (
+                    <Text style={{ color: UI.text3, fontSize: 11 }}>Finding areas for {area.pincode}…</Text>
+                  ) : null}
+                  {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].error ? (
+                    <Text style={styles.profileError}>{serviceAreaLookups[area.clientId].error}</Text>
+                  ) : null}
+                  {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].locations.length > 1 ? (
+                    <>
+                      <Text style={{ color: UI.text3, fontSize: 11 }}>Choose the matching post office:</Text>
+                      <View style={styles.pinLocationOptions}>
+                        {serviceAreaLookups[area.clientId].locations.map((location, locationIndex) => {
+                          const locationLabel = [location.name, location.district, location.state].filter(Boolean).join(' · ');
+                          return (
+                            <SelectionCard
+                              key={`${area.clientId}-${location.pincode}-${locationLabel}-${locationIndex}`}
+                              title={locationLabel}
+                              value={location.name}
+                              selected={area.name === location.name}
+                              onPress={() => updateServiceArea(area.clientId, 'name', location.name)}
+                            />
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : null}
+                  <TouchableOpacity onPress={() => removeServiceArea(area.clientId)}><Text style={styles.removeArea}>Remove area</Text></TouchableOpacity>
                 </View>
               ))}
               {!userServiceAreaDetails.length && serviceAreas.map((area, idx) => <Text key={`${area}-${idx}`} style={[styles.emptyCopy, { color: UI.text2 }]}>{area}</Text>)}
@@ -761,58 +949,74 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         </View>
 
         {/* ══ BUSINESS & SERVICE — collapsed card ══ */}
-        <TouchableOpacity
+        <View
           onLayout={(event) => { sectionOffsets.current.business = event.nativeEvent.layout.y; }}
-          activeOpacity={0.85}
-          accessibilityLabel="Business details"
-          onPress={() => toggleCard('business')}
           style={[styles.card, { borderColor: UI.bd }]}
         >
-          <View style={styles.cardHead}>
+          <TouchableOpacity activeOpacity={0.85} accessibilityLabel="Business details" onPress={() => toggleCard('business')} style={styles.cardHead}>
             <View style={[styles.cardIcon, { backgroundColor: UI.purpleLight }]}><Ionicons name="business-outline" size={16} color={UI.purple} /></View>
             <View style={styles.flexOne}>
               <Text style={[styles.cardTitle, { color: UI.text }]}>Business & Service</Text>
               <Text style={[styles.cardSub, { color: UI.text3 }]}>{displayValue(profile?.businessName)}</Text>
             </View>
             <Ionicons name={openCard === 'business' ? 'chevron-up' : 'chevron-forward'} size={16} color={UI.text3} />
-          </View>
+          </TouchableOpacity>
           {openCard === 'business' ? (
             <View style={styles.cardBody}>
-              <DetailRow icon="business-outline" label="Business name" value={displayValue(profile?.businessName)} />
+              {editingBusiness ? (
+                <>
+                  <AppTextInput label="Business name" value={businessNameDraft} onChangeText={setBusinessNameDraft} maxLength={120} />
+                  <AppButton title="Save business name" onPress={saveBusinessDetails} loading={saving} />
+                  <AppButton title="Cancel" onPress={() => { setBusinessNameDraft(profile?.businessName || ''); setEditingBusiness(false); }} variant="outline" />
+                </>
+              ) : (
+                <>
+                  <DetailRow icon="business-outline" label="Business name" value={displayValue(profile?.businessName)} />
+                  <AppButton title="Edit business name" onPress={() => { setProfileError(''); setBusinessNameDraft(profile?.businessName || ''); setEditingBusiness(true); }} variant="outline" />
+                </>
+              )}
               <DetailRow icon="school-outline" label="Qualification" value={displayValue(profile?.qualification)} />
               <DetailRow icon="briefcase-outline" label="Experience" value={experience ? `${experience} years` : 'Not provided'} />
               <DetailRow icon="ribbon-outline" label="Partner status" value={statusLabel} />
               <DetailRow icon="time-outline" label="Partner since" value={profile?.partnerSince ? new Date(profile.partnerSince).toLocaleDateString('en-IN') : 'Not provided'} last />
             </View>
           ) : null}
-        </TouchableOpacity>
+        </View>
 
         {/* ══ BANKING & PAYOUT — collapsed card (example.html menu item) ══ */}
-        <TouchableOpacity
+        <View
           onLayout={(event) => { sectionOffsets.current.bank = event.nativeEvent.layout.y; }}
-          activeOpacity={0.85}
-          accessibilityLabel="Bank and payout details"
-          onPress={() => toggleCard('bank')}
           style={[styles.card, { borderColor: UI.bd }]}
         >
-          <View style={styles.cardHead}>
+          <TouchableOpacity activeOpacity={0.85} accessibilityLabel="Bank and payout details" onPress={() => toggleCard('bank')} style={styles.cardHead}>
             <View style={[styles.cardIcon, { backgroundColor: UI.amberLight }]}><Ionicons name="server-outline" size={16} color={UI.amberText2} /></View>
             <View style={styles.flexOne}>
               <Text style={[styles.cardTitle, { color: UI.text }]}>Bank & Payout Details</Text>
               <Text style={[styles.cardSub, { color: UI.text3 }]}>{bank.accountNumberMasked ? `${bank.bankName || 'Bank'} · ${bank.accountNumberMasked}` : 'Not added'}</Text>
             </View>
             <Ionicons name={openCard === 'bank' ? 'chevron-up' : 'chevron-forward'} size={16} color={UI.text3} />
-          </View>
+          </TouchableOpacity>
           {openCard === 'bank' ? (
             <View style={styles.cardBody}>
               <DetailRow icon="person-outline" label="Account holder" value={displayValue(bank.accountHolderName)} />
               <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
-              <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
+              {editingBank ? (
+                <>
+                  <AppTextInput label="Bank name" value={bankNameDraft} onChangeText={setBankNameDraft} maxLength={100} />
+                  <AppButton title="Save bank name" onPress={saveBankDetails} loading={saving} />
+                  <AppButton title="Cancel" onPress={() => { setBankNameDraft(bank.bankName || ''); setEditingBank(false); }} variant="outline" />
+                </>
+              ) : (
+                <>
+                  <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
+                  <AppButton title="Edit bank name" onPress={() => { setProfileError(''); setBankNameDraft(bank.bankName || ''); setEditingBank(true); }} variant="outline" />
+                </>
+              )}
               <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
               <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number is masked for your security.</Text>
             </View>
           ) : null}
-        </TouchableOpacity>
+        </View>
 
         {/* ══ DOCUMENTS & CERTIFICATIONS — collapsed card ══ */}
         <TouchableOpacity
@@ -1206,6 +1410,7 @@ const build_styles = () => StyleSheet.create({
   profileError: { fontSize: 11.5, fontWeight: '600', color: UI.red, marginHorizontal: 18, marginTop: 10 },
 
   areaEditRow: { gap: 8, marginBottom: 12 },
+  pinLocationOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   removeArea: { fontSize: 12, fontWeight: '700', color: UI.red, alignSelf: 'flex-end', paddingVertical: 4 },
   addAreaButton: { alignSelf: 'flex-start', borderWidth: 1.5, borderColor: UI.blue, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginTop: 4 },
   addAreaText: { fontSize: 12.5, fontWeight: '700', color: UI.blueText },

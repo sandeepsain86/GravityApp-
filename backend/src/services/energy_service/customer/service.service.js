@@ -71,7 +71,7 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }
   const title = String(body.requestTitle || generatedTitle).slice(0, 160);
   const priorityLevel = body.priorityLevel || 'standard';
   const priorityOffer = priorityOfferAmount(priorityLevel, body.priorityOffer);
-  const fixedServiceCharge = standardTaskCharge(resolved.choices);
+  const fixedServiceCharge = standardTaskCharge(resolved.choices, flow.category && flow.category.code);
   const description = [
     flow.category.summary,
     body.requestDetails ? `Request details: ${body.requestDetails}` : '',
@@ -409,7 +409,7 @@ async function createRequest(user, body, req) {
   const resolved = resolveSubmission(flow.steps, body.selections);
   const priorityLevel = body.priorityLevel || 'standard';
   const priorityOffer = priorityOfferAmount(priorityLevel, body.priorityOffer);
-  const fixedServiceCharge = standardTaskCharge(resolved.choices);
+  const fixedServiceCharge = standardTaskCharge(resolved.choices, flow.category && flow.category.code);
   assertClientServiceCharge(body.standardTaskCharge, fixedServiceCharge);
   const pricedBody = {
     ...body,

@@ -40,7 +40,7 @@ const createSignalSchema = requestSchema(z.object({
   scopeCosts: scopeCosts.optional(),
   etaMinutes: z.number().int().min(1).max(300).optional(),
   priorityLevel: z.enum(['critical', 'urgent', 'standard']).optional(),
-  priorityOffer: z.number().int().min(0).max(700).optional(),
+  priorityOffer: z.number().int().min(0).max(200).optional(),
   requestedWithinHours: z.union([z.literal(2), z.literal(5)]).optional(),
   preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   preferredTime: z.string().trim().min(1).max(24).optional(),
@@ -70,15 +70,15 @@ const createSignalSchema = requestSchema(z.object({
     if (body.priorityOffer === undefined) {
       ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Choose a priority offer amount.' });
     } else if (body.priorityLevel === 'critical') {
-      if (body.priorityOffer < 200 || (body.priorityOffer !== 700 && (body.priorityOffer - 200) % 30 !== 0)) {
-        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Critical offers must start at 200 and increase by 30 up to 700.' });
+      if (body.priorityOffer !== 200) {
+        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Critical extra charge is fixed at 200.' });
       }
       if (body.requestedWithinHours !== undefined || body.preferredDate || body.preferredTime) {
         ctx.addIssue({ code: 'custom', path: ['priorityLevel'], message: 'Critical requests cannot include scheduling details.' });
       }
     } else if (body.priorityLevel === 'urgent') {
-      if (body.priorityOffer < 120 || (body.priorityOffer !== 700 && (body.priorityOffer - 120) % 30 !== 0)) {
-        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Urgent offers must start at 120 and increase by 30 up to 700.' });
+      if (body.priorityOffer !== 150) {
+        ctx.addIssue({ code: 'custom', path: ['priorityOffer'], message: 'Urgent extra charge is fixed at 150.' });
       }
       if (body.requestedWithinHours === undefined) {
         ctx.addIssue({ code: 'custom', path: ['requestedWithinHours'], message: 'Choose a 2-hour or 5-hour response window.' });

@@ -9,6 +9,7 @@ interface AppTextInputProps {
   onChangeText: (text: string) => void;
   placeholder?: string;
   error?: string;
+  editable?: boolean;
   secureTextEntry?: boolean;
   keyboardType?: TextInputProps['keyboardType'];
   autoCapitalize?: TextInputProps['autoCapitalize'];
@@ -28,6 +29,7 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
   onChangeText,
   placeholder,
   error,
+  editable = true,
   secureTextEntry = false,
   keyboardType,
   autoCapitalize = 'sentences',
@@ -89,6 +91,7 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
         ]}
         value={value}
         onChangeText={onChangeText}
+        editable={editable}
         placeholder={placeholder}
         placeholderTextColor={theme.colors.textTertiary}
         secureTextEntry={secureTextEntry}

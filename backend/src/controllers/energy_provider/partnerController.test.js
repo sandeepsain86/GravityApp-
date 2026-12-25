@@ -9,7 +9,7 @@ const { readPartnerSummary } = require('../../models/partner-rating-summary');
 const RegistrationService = require('../../services/energy_provider/registrationService');
 const { getProfile } = require('./partnerController');
 
-async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}) {
+async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}, bankDetails = {}) {
   const application = {
     id: 12,
     user_id: user.id,
@@ -17,6 +17,7 @@ async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft
     status: applicationStatus,
     personal_details: JSON.stringify(personalDetails),
     professional_details: JSON.stringify(professionalDetails),
+    bank_details: JSON.stringify(bankDetails),
     specializations: '{}',
   };
   let responseBody;
@@ -102,6 +103,31 @@ test('partner profile falls back to saved registration personal details', async 
   assert.equal(profile.qualificationDetails, 'Electrical engineering');
 });
 
+test('partner profile falls back to registration business and bank details', async (t) => {
+  const profile = await fetchProfile(t, {
+    id: 10,
+    mobile: '9988776655',
+    business_name: '',
+    bank_account_holder: '',
+    bank_account_number: '',
+    bank_name: '',
+    bank_ifsc: '',
+  }, {}, 'under_review', {
+    businessName: 'Saved Electrical Works',
+  }, {
+    accountHolderName: 'Saved Partner',
+    accountNumber: '12345678901234',
+    bankName: 'Example Bank',
+    ifscCode: 'ABCD0123456',
+  });
+
+  assert.equal(profile.businessName, 'Saved Electrical Works');
+  assert.equal(profile.bankDetails.accountHolderName, 'Saved Partner');
+  assert.equal(profile.bankDetails.accountNumberMasked, '•••• 1234');
+  assert.equal(profile.bankDetails.bankName, 'Example Bank');
+  assert.equal(profile.bankDetails.ifscCode, 'ABCD0123456');
+});
+
 test('partner profile update preserves parsed registration details', async (t) => {
   let registrationUpdates;
   t.mock.method(UserModel, 'updateById', async () => ({
@@ -153,4 +179,57 @@ test('partner profile update preserves parsed registration details', async (t) =
     qualification: 'Diploma',
     qualificationDetails: 'Updated qualification',
   });
+});
+
+test('partner profile updates business and bank names in both profile and registration records', async (t) => {
+  let userUpdates;
+  let registrationUpdates;
+  t.mock.method(UserModel, 'updateById', async (_id, updates) => {
+    userUpdates = updates;
+    return {
+      id: 11,
+      full_name: 'Partner Account',
+      business_name: 'Updated Electrical Works',
+      bank_account_holder: 'Partner Account',
+      bank_account_number: '12345678901234',
+      bank_name: 'Updated Bank',
+      bank_ifsc: 'ABCD0123456',
+    };
+  });
+  t.mock.method(RegistrationModel, 'findByMobile', async () => [{
+    id: 14,
+    partner_role: 'service_partner',
+    account_group_id: 11,
+    status: 'approved',
+    personal_details: JSON.stringify({ fullName: 'Partner Account' }),
+    professional_details: JSON.stringify({ qualification: 'Diploma' }),
+    bank_details: JSON.stringify({ accountNumber: '12345678901234', ifscCode: 'ABCD0123456' }),
+  }]);
+  t.mock.method(RegistrationModel, 'updateById', async (_id, updates) => {
+    registrationUpdates = updates;
+  });
+
+  const result = await RegistrationService.updateProfile({
+    id: 11,
+    mobile: '9876543210',
+    role: 'service_partner',
+    account_group_id: 11,
+  }, {
+    businessName: 'Updated Electrical Works',
+    bankName: 'Updated Bank',
+  });
+
+  assert.equal(userUpdates.business_name, 'Updated Electrical Works');
+  assert.equal(userUpdates.bank_name, 'Updated Bank');
+  assert.deepEqual(registrationUpdates.professional_details, {
+    qualification: 'Diploma',
+    businessName: 'Updated Electrical Works',
+  });
+  assert.deepEqual(registrationUpdates.bank_details, {
+    accountNumber: '12345678901234',
+    ifscCode: 'ABCD0123456',
+    bankName: 'Updated Bank',
+  });
+  assert.equal(result.businessName, 'Updated Electrical Works');
+  assert.equal(result.bankDetails.accountNumberMasked, '•••• 1234');
 });

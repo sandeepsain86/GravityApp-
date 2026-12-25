@@ -37,6 +37,7 @@ import {
   isValidPriorityOffer,
   minimumPriorityOffer,
 } from '../../../flows/priorityOffer';
+import { formatCharge, standardTaskCharge } from '../../../flows/standardTaskCharges';
 
 function categoryPresentation(draft) {
   return {
@@ -97,6 +98,12 @@ export function ServiceStepScreen() {
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
+  const taskCharge = standardTaskCharge(draft);
+  const firstChoice = trail.find((item) => item.type === 'choice');
+  const otherWorkType = /^other$/i.test(String((firstChoice && firstChoice.optionName) || '').trim());
+  const priorityExtra = priorityLevel && priorityLevel !== 'standard' ? priorityOffer : 0;
+  const bookingTotal = (taskCharge ? taskCharge.charge : 0) + priorityExtra;
+  const showChargeCard = Boolean(finished && taskCharge && firstChoice && !otherWorkType);
   const progress = finished ? phaseProgress(trail, 'site') : stepProgress(trail, current.title);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const sectionY = useRef({});
@@ -665,6 +672,29 @@ export function ServiceStepScreen() {
             </View>
           ) : null}
           {errors.siteId ? <Text style={[type.small, { color: colors.danger }]}>{errors.siteId}</Text> : null}
+          {showChargeCard ? (
+            <View style={[styles.feeTotalCard, {
+              backgroundColor: colors.primary,
+              borderColor: colors.primaryDark,
+              borderRadius: radius.card,
+            }]}
+            >
+              <View style={[styles.feeIcon, { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: radius.md }]}>
+                <Glyph name="cover" color={colors.onAccent} size={22} />
+              </View>
+              <View style={styles.feeCopy}>
+                <Text style={[type.label, { color: colors.onAccent, opacity: 0.9 }]}>
+                  SERVICE CHARGE · {taskCharge.label}
+                </Text>
+                <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
+                  {formatCharge(bookingTotal)}
+                </Text>
+                <Text style={[type.small, { color: colors.onAccent, opacity: 0.86 }]}>
+                  This amount is for the selected service. It updates when you change priority.
+                </Text>
+              </View>
+            </View>
+          ) : null}
         </View>
       ) : null}
     </FlowScreen>
@@ -692,6 +722,30 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 10,
+  },
+  feeAmount: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  feeTotalCard: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+  },
+  feeIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feeCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   choiceGrid: {
     flexDirection: 'row',

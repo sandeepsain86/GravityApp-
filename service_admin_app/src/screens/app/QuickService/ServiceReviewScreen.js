@@ -68,8 +68,6 @@ export function ServiceReviewScreen() {
   const { sites, reload: reloadSites } = useCompanySites();
   const { phase, submit } = useSubmit();
   const [formError, setFormError] = useState('');
-  const [successVisible, setSuccessVisible] = useState(false);
-  const [pendingDone, setPendingDone] = useState(null);
   const [editing, setEditing] = useState(null);
   const [local, setLocal] = useState({});
   const [errors, setErrors] = useState({});
@@ -333,29 +331,17 @@ export function ServiceReviewScreen() {
         ))}
       </View>
 
-      {standard || priorityExtra > 0 ? (
+      {standard ? (
         <View style={[styles.chargeCard, {
           backgroundColor: colors.primary,
           borderRadius: radius.card,
         }]}
         >
           <Text style={[type.label, styles.chargeEyebrow]}>YOUR BOOKING CHARGES</Text>
-          {standard ? (
-            <View style={styles.chargeRow}>
-              <Text style={[type.body, styles.chargeLabel]}>{standard.label} (fixed)</Text>
-              <Text style={[type.body, styles.chargeValue]}>{formatCharge(standard.charge)}</Text>
-            </View>
-          ) : null}
-          {priorityExtra > 0 ? (
-            <View style={styles.chargeRow}>
-              <Text style={[type.body, styles.chargeLabel]}>Priority extra charge · {priorityLevel}</Text>
-              <Text style={[type.body, styles.chargeValue]}>₹{priorityExtra.toLocaleString('en-IN')}</Text>
-            </View>
-          ) : null}
-          <View style={[styles.chargeRow, styles.chargeTotalRow]}>
-            <Text style={[type.heading, styles.chargeLabel]}>Estimated service total</Text>
-            <Text style={[type.heading, styles.chargeValue, styles.chargeTotal]}>
-              ₹{((standard ? standard.charge : 0) + priorityExtra).toLocaleString('en-IN')}
+          <View style={styles.chargeRow}>
+            <Text style={[type.body, styles.chargeLabel]}>{standard.label}</Text>
+            <Text style={[type.body, styles.chargeValue]}>
+              {formatCharge((standard.charge || 0) + priorityExtra)}
             </Text>
           </View>
           <Text style={[type.small, styles.chargeNote]}>
@@ -374,8 +360,8 @@ export function ServiceReviewScreen() {
       </BottomSheet>
       <RequestSuccessPopup
         visible={Boolean(createdRequest)}
-        title="Request created!"
-        message="Your service request has been confirmed. Eligible Energy Hub specialists are being matched now."
+        title="Sent for acceptance"
+        message="Your request has been sent to eligible Energy Hub specialists. You will be notified when a partner accepts it."
         reference={createdRequest && createdRequest.serviceRequest && createdRequest.serviceRequest.requestNumber
           ? `Request ID · ${createdRequest.serviceRequest.requestNumber}`
           : undefined}

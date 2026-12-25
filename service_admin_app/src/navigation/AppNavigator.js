@@ -118,5 +118,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 10,
     paddingTop: 2,
+    overflow: 'visible',
   },
 });

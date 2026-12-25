@@ -102,7 +102,7 @@ const getRegistration = asyncHandler(async (req, res) =>
 );
 
 const lookupPincode = asyncHandler(async (req, res) =>
-  ok(res, 'PIN-code lookup fetched', RegistrationService.lookupPincode(String(req.params.pincode || '')))
+  ok(res, 'PIN-code lookup fetched', await RegistrationService.lookupPincode(String(req.params.pincode || '')))
 );
 
 /** PUT /api/v1/registration/:id/specializations */

@@ -201,7 +201,7 @@ describe('project consultation selection', () => {
         serviceType: 'component_repair',
         priority: 'urgent',
         repairUrgency: 'urgent',
-        priorityOffer: 180,
+        priorityOffer: 150,
         requestedWithinHours: 5,
         preferredDate: '2026-10-20',
         preferredTime: '9:00 AM',
@@ -211,7 +211,7 @@ describe('project consultation selection', () => {
       });
 
       expect(urgent.additionalRequirements).toContain('Urgency: Urgent');
-      expect(urgent.additionalRequirements).toContain('Priority extra charge: INR 180');
+      expect(urgent.additionalRequirements).toContain('Priority extra charge: INR 150');
       expect(urgent.additionalRequirements).toContain('Requested within: 5 hours');
       expect(urgent.additionalRequirements).not.toContain('Preferred date');
       expect(urgent.additionalRequirements).not.toContain('Preferred time');

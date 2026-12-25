@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { customerApi } from '../../../api/resources';
 import { Button } from '../../../components/Button';
@@ -10,6 +10,9 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ServicePartnerMap } from '../../../components/tracking/ServicePartnerMap';
 import { JobMessagesPanel } from '../../../components/tracking/JobMessagesPanel';
 import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
+import { PartnerAcceptedPopup } from '../../../components/PartnerAcceptedPopup';
+import { PartnerSearchPulse } from '../../../components/PartnerSearchPulse';
+import { PaymentMethodSheet } from '../../../components/PaymentMethodSheet';
 import { CompletionRatingPopup } from '../../../components/CompletionRatingPopup';
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
@@ -55,7 +58,9 @@ export function ServiceDoneScreen() {
   const [estimateModalVisible, setEstimateModalVisible] = useState(false);
   const [quoteWorking, setQuoteWorking] = useState(false);
   const [paymentWorking, setPaymentWorking] = useState(false);
+  const [paymentSheet, setPaymentSheet] = useState('');
   const [createPopupVisible, setCreatePopupVisible] = useState(false);
+  const [acceptedPopupVisible, setAcceptedPopupVisible] = useState(false);
   const [ratingInfo, setRatingInfo] = useState(null);
   const [selectedRating, setSelectedRating] = useState(0);
   const [ratingFeedback, setRatingFeedback] = useState('');
@@ -114,10 +119,7 @@ export function ServiceDoneScreen() {
       if (data && data.serviceRequest && data.serviceRequest.requestNumber) {
         const nextRequest = data.serviceRequest;
         if (previousStatus.current === 'searching' && nextRequest.status === 'assigned') {
-          Alert.alert(
-            'Specialist accepted your request',
-            `${nextRequest.assignedEngineerName || 'An Energy Hub specialist'} accepted request ${nextRequest.requestNumber}.`,
-          );
+          setAcceptedPopupVisible(true);
         }
         previousStatus.current = nextRequest.status;
         setRequest(nextRequest);
@@ -141,13 +143,12 @@ export function ServiceDoneScreen() {
           setTravelPayment(null);
           setSignoffOtp('');
         }
-        refreshMap();
         setError('');
       }
     } catch (err) {
       setError(getErrorMessage(err));
     }
-  }, [ok, refreshMap, requestId]);
+  }, [ok, requestId]);
 
   useEffect(() => {
     if (!ok || successAlreadyShown) return undefined;
@@ -168,7 +169,7 @@ export function ServiceDoneScreen() {
     const active = ['searching', 'assigned', 'scheduled', 'in_progress'].includes(requestStatus);
     if (!ok || !requestId || !active) return undefined;
     refreshMap();
-    const timer = setInterval(refreshMap, 5000);
+    const timer = setInterval(refreshMap, 8000);
     return () => clearInterval(timer);
   }, [ok, refreshMap, requestId, requestStatus]));
 
@@ -197,6 +198,7 @@ export function ServiceDoneScreen() {
       setError(getErrorMessage(err));
     } finally {
       setPaymentWorking(false);
+      setPaymentSheet('');
     }
   }
 
@@ -212,6 +214,7 @@ export function ServiceDoneScreen() {
       setError(getErrorMessage(err));
     } finally {
       setPaymentWorking(false);
+      setPaymentSheet('');
     }
   }
 
@@ -317,14 +320,14 @@ export function ServiceDoneScreen() {
                   ? 'Simulate payment success'
                   : `Pay ₹${Number(payment.amount || 0).toLocaleString('en-IN')} online`}
               loading={paymentWorking}
-              onPress={payOnline}
+              onPress={() => setPaymentSheet('service')}
             />
           ) : null}
           {travelFeeDue && DEMO_MODE_ENABLED ? (
             <Button
               title={paymentWorking ? 'Completing demo visit payment…' : `Simulate visit-fee payment · ₹${Number(request.tripFeeAmount || 0).toLocaleString('en-IN')}`}
               loading={paymentWorking}
-              onPress={payVisitFee}
+              onPress={() => setPaymentSheet('visit')}
             />
           ) : null}
           <Button title="Back to dashboard" onPress={dashboard} />
@@ -332,50 +335,27 @@ export function ServiceDoneScreen() {
       )}
     >
       <Text style={type.display} accessibilityRole="header">Request submitted</Text>
-      <Text style={type.muted}>
-        {request.statusLabel || request.status}
-        {request.status === 'searching' ? ' The first eligible Energy Hub partner to accept will be assigned.' : ''}
-        {request.status === 'cancelled' && request.tripFeeStatus !== 'paid' ? ' No payment was collected in the app.' : ''}
-        {request.status === 'cancelled' && request.tripFeeStatus === 'paid' ? ' The visit/travel fee was simulated as paid; no real money was charged.' : ''}
-      </Text>
+      <StatusBadge label={request.statusLabel || request.status} status={request.status} />
+      {request.status === 'searching' ? (
+        <PartnerSearchPulse nearbyCount={mapData?.nearbyCount || 0} />
+      ) : (
+        <Text style={type.muted}>
+          {request.status === 'cancelled' && request.tripFeeStatus !== 'paid'
+            ? 'No payment was collected in the app.'
+            : request.status === 'cancelled' && request.tripFeeStatus === 'paid'
+              ? 'The visit/travel fee was simulated as paid; no real money was charged.'
+              : (request.statusLabel || request.status)}
+        </Text>
+      )}
       {request.assignedEngineerName ? (
         <Text style={[type.muted, { fontWeight: '700' }]}>
           Accepted by {request.assignedEngineerName}
         </Text>
       ) : null}
-      {confirmation.offerDispatchStatus === 'marketplace_open' ? (
-        <Text style={type.muted}>This request is live for eligible specialists. The first one to accept gets assigned; there is no turn timer.</Text>
-      ) : null}
-      <StatusBadge label={request.statusLabel || request.status} status={request.status} />
-      <Facts rows={[
-        {
-          label: 'Service priority',
-          value: (request.priorityLevel || 'standard').charAt(0).toUpperCase()
-            + (request.priorityLevel || 'standard').slice(1),
-        },
-        {
-          label: 'Priority extra charge',
-          value: `₹${Number(request.priorityOffer || 0).toLocaleString('en-IN')}`,
-        },
-        ...(Number(request.serviceCharge || 0) > 0 ? [{
-          label: 'Fixed service charge',
-          value: formatMoney(request.serviceCharge),
-        }] : []),
-        {
-          label: 'Requested timing',
-          value: request.priorityLevel === 'critical'
-            ? 'No date or time required'
-            : request.priorityLevel === 'urgent'
-              ? `Within ${request.requestedWithinHours || 2} hours`
-              : [request.preferredDate, request.preferredTime].filter(Boolean).join(' · ') || 'No date or time selected',
-        },
-      ]} />
-      {['searching', 'assigned', 'scheduled', 'in_progress'].includes(request.status) ? (
+      {['assigned', 'scheduled', 'in_progress'].includes(request.status) ? (
         <View style={{ gap: 8 }}>
           <Text style={[type.display, { fontSize: 18 }]}>
-            {request.marketplacePartnerAssigned
-              ? 'Assigned specialist live location'
-              : `Nearby Energy Hub specialists · ${mapData?.nearbyCount || 0}`}
+            Assigned specialist live location
           </Text>
           <ServicePartnerMap
             site={mapData?.site || { latitude: request.siteLatitude, longitude: request.siteLongitude }}
@@ -656,20 +636,26 @@ export function ServiceDoneScreen() {
         </View>
       ) : null}
       <Facts
-        rows={[
-          { label: 'Request number', value: request.requestNumber },
-          { label: 'Status', value: request.statusLabel || request.status },
-          { label: 'Service', value: service },
-          { label: 'Site', value: request.siteName },
-          { label: 'Address', value: address },
-          { label: 'Site type', value: request.siteType },
-          { label: 'Company', value: request.companyName },
-          { label: 'Specialist', value: request.assignedEngineerName },
-          { label: 'Submitted', value: whenLabel(request.submittedAt) },
-          { label: 'Next step', value: !actionRoute ? request.nextActionLabel : '' },
-        ]}
+        rows={request.status === 'searching'
+          ? [
+            { label: 'Request number', value: request.requestNumber },
+            { label: 'Service', value: service },
+            { label: 'Site', value: request.siteName },
+          ]
+          : [
+            { label: 'Request number', value: request.requestNumber },
+            { label: 'Status', value: request.statusLabel || request.status },
+            { label: 'Service', value: service },
+            { label: 'Site', value: request.siteName },
+            { label: 'Address', value: address },
+            { label: 'Site type', value: request.siteType },
+            { label: 'Company', value: request.companyName },
+            { label: 'Specialist', value: request.assignedEngineerName },
+            { label: 'Submitted', value: whenLabel(request.submittedAt) },
+            { label: 'Next step', value: !actionRoute ? request.nextActionLabel : '' },
+          ]}
       />
-      {(request.answers || []).length ? (
+      {request.status !== 'searching' && (request.answers || []).length ? (
         <Facts
           rows={request.answers.map((answer) => ({
             label: answer.label,
@@ -679,10 +665,32 @@ export function ServiceDoneScreen() {
       ) : null}
       <RequestSuccessPopup
         visible={createPopupVisible}
-        title="Request created!"
-        message="Your service request has been confirmed. Eligible Energy Hub specialists are being matched now."
+        title="Sent for acceptance"
+        message="Your request has been sent to eligible Energy Hub specialists. You will be notified when a partner accepts it."
         reference={request && request.requestNumber ? `Request ID · ${request.requestNumber}` : undefined}
         onOk={() => setCreatePopupVisible(false)}
+      />
+      <PartnerAcceptedPopup
+        visible={acceptedPopupVisible}
+        partnerName={request.assignedEngineerName}
+        requestNumber={request.requestNumber}
+        onOk={() => setAcceptedPopupVisible(false)}
+      />
+      <PaymentMethodSheet
+        visible={Boolean(paymentSheet)}
+        amountLabel={paymentSheet === 'visit'
+          ? `₹${Number(request.tripFeeAmount || 0).toLocaleString('en-IN')}`
+          : payment
+            ? `₹${Number(payment.amount || 0).toLocaleString('en-IN')}`
+            : ''}
+        loading={paymentWorking}
+        onClose={() => {
+          if (!paymentWorking) setPaymentSheet('');
+        }}
+        onContinue={() => {
+          if (paymentSheet === 'visit') payVisitFee();
+          else payOnline();
+        }}
       />
       {request.status === 'completed' && ratingInfo && ratingInfo.eligible && ratingInfo.assigned !== false ? (
         <CompletionRatingPopup
