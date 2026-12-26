@@ -23,11 +23,13 @@ import { AppTextInput } from '../../components/AppTextInput';
 import { isValidIndianMobile, normalizeIndianMobileInput, PhoneNumberInput } from '../../components/PhoneNumberInput';
 import { SelectionCard } from '../../components/SelectionCard';
 import { apiService } from '../../services/api';
-import { launchImageLibraryAsync } from '../../services/imagePicker';
+import { launchCameraAsync } from '../../services/imagePicker';
+import { readFileAsBase64 } from '../../services/fileStorage';
 import { PincodeLocation, UserRole } from '../../types';
 import { registerThemeStyles, theme } from '../../components/theme';
 import { categorySkills, readSpecializationState, SpecializationCategoryMap } from './specializationProfile';
 import { normalizeDateOfBirth, normalizeDateOfBirthInput } from '../../utils/dateOfBirth';
+import { getContactNameError, getPersonNameError, sanitizeNameInput } from '../../utils/nameInput';
 import {
   calculateProfileCompletion,
   ProfileCompletionData,
@@ -102,6 +104,7 @@ interface ProfileData extends ProfileCompletionData {
   dateOfBirth?: string;
   address?: string;
   emergencyContact?: string;
+  emergencyContactName?: string;
   qualification?: string;
   qualificationDetails?: string;
   serviceArea?: string;
@@ -131,11 +134,29 @@ interface ServiceAreaLookup {
   error: string;
 }
 
+const formatPincodeLocation = (location: PincodeLocation) => (
+  [location.name, location.district, location.state].filter(Boolean).join(', ')
+);
+
+const savedAreaNames = (areas: EditableServiceArea[], exceptClientId?: string) => (
+  areas
+    .filter((area) => area.clientId !== exceptClientId && area.name.trim())
+    .map((area) => area.name.trim())
+);
+
+const locationMatchesSavedArea = (location: PincodeLocation, names: string[]) => (
+  names.some((name) => {
+    const saved = name.toLowerCase();
+    return saved === location.name.trim().toLowerCase()
+      || saved === formatPincodeLocation(location).toLowerCase();
+  })
+);
+
 const isRecord = (value: unknown): boolean =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const { user, logout, login } = useAuth();
+  const { user, logout } = useAuth();
   const { avatarUri, setAvatarUri } = useUserPreferences();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,8 +164,6 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const [profileError, setProfileError] = useState('');
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [editingPersonal, setEditingPersonal] = useState(false);
-  const [editingBusiness, setEditingBusiness] = useState(false);
-  const [editingBank, setEditingBank] = useState(false);
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [celebrationVisible, setCelebrationVisible] = useState(false);
   const scrollRef = React.useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -155,10 +174,11 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     dateOfBirth: '',
     address: '',
     emergencyContact: '',
+    emergencyContactName: '',
     qualificationDetails: '',
+    businessName: '',
+    bankName: '',
   });
-  const [businessNameDraft, setBusinessNameDraft] = useState('');
-  const [bankNameDraft, setBankNameDraft] = useState('');
   const [userServiceAreaDetails, setUserServiceAreaDetails] = useState<EditableServiceArea[]>([]);
   const [serviceAreaLookups, setServiceAreaLookups] = useState<Record<string, ServiceAreaLookup>>({});
   const serviceAreaIdCounter = React.useRef(0);
@@ -225,10 +245,11 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             dateOfBirth: safeProfile.dateOfBirth || '',
             address: safeProfile.address || '',
             emergencyContact: safeProfile.emergencyContact || '',
+            emergencyContactName: safeProfile.emergencyContactName || '',
             qualificationDetails: safeProfile.qualificationDetails || safeProfile.qualification || '',
+            businessName: safeProfile.businessName || '',
+            bankName: safeProfile.bankDetails?.bankName || '',
           });
-          setBusinessNameDraft(safeProfile.businessName || '');
-          setBankNameDraft(safeProfile.bankDetails?.bankName || '');
         }
       })
       .catch((loadError: any) => {
@@ -265,32 +286,42 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           const response = await apiService.lookupPincode(area.pincode);
           if (!active) return;
           const locations = Array.isArray(response.data?.locations) ? response.data.locations : [];
+          const otherSavedNames = savedAreaNames(userServiceAreaDetails, area.clientId);
+          const matchingLocation = locations.find((location) => locationMatchesSavedArea(location, otherSavedNames));
+          const worksInLookedUpArea = otherSavedNames.length === 0 || Boolean(matchingLocation);
           setServiceAreaLookups((current) => ({
             ...current,
             [area.clientId]: {
               pincode: area.pincode,
               locations,
               loading: false,
-              error: locations.length ? '' : 'No location was found for this PIN code.',
+              error: locations.length
+                ? (worksInLookedUpArea
+                  ? ''
+                  : `You do not work in this PIN code area. You can select: ${otherSavedNames.join(', ')}.`)
+                : 'No location was found for this PIN code.',
             },
           }));
-          const firstLocation = locations[0];
-          if (firstLocation) {
+          const selectedLocation = matchingLocation || (worksInLookedUpArea ? locations[0] : undefined);
+          if (selectedLocation) {
             setUserServiceAreaDetails((current) => current.map((item) => (
               item.clientId === area.clientId && item.pincode === area.pincode && !item.name.trim()
-                ? { ...item, name: firstLocation.name }
+                ? { ...item, name: selectedLocation.name }
                 : item
             )));
           }
         } catch (lookupError: any) {
           if (active) {
+            const otherSavedNames = savedAreaNames(userServiceAreaDetails, area.clientId);
             setServiceAreaLookups((current) => ({
               ...current,
               [area.clientId]: {
                 pincode: area.pincode,
                 locations: [],
                 loading: false,
-                error: lookupError.response?.data?.message || 'Could not look up this PIN code.',
+                error: `${lookupError.response?.data?.message || 'Could not look up this PIN code.'}${
+                  otherSavedNames.length ? ` You can select: ${otherSavedNames.join(', ')}.` : ''
+                }`,
               },
             }));
           }
@@ -362,20 +393,19 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     ? selectedCategories
     : {};
   const expertiseItems = (categories: SpecializationCategoryMap) => Object.entries(categories).flatMap(([key, value]) => {
-    const skills = categorySkills(value);
-    if (!value?.enabled && !skills.length) return [];
-    return (skills.length ? skills : [SPECIALIZATION_LABELS[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2')])
-      .map((label) => ({ id: `${key}:${label}`, label }));
+    if (!value?.enabled && !categorySkills(value).length) return [];
+    return [{ id: key, label: SPECIALIZATION_LABELS[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2') }];
   });
-  const approvedItems = expertiseItems(approvedExpertise);
+  const defaultItems = [{ id: 'electrician', label: SPECIALIZATION_LABELS.electrician }];
+  const approvedItems = expertiseItems(approvedExpertise).filter((item) => item.id !== 'electrician');
   const approvedIds = new Set(approvedItems.map((item) => item.id));
-  const pendingItems = expertiseItems(pendingExpertise).filter((item) => !approvedIds.has(item.id));
-  const savedItems = expertiseItems(savedExpertise).filter((item) => !approvedIds.has(item.id));
-  const approvedPreview = approvedItems.slice(0, 3);
-  const pendingPreview = pendingItems.slice(0, 3);
-  const savedPreview = savedItems.slice(0, 3);
-  const activeSpecializationCount = Object.values(approvedExpertise).filter((value) => value.enabled || categorySkills(value).length).length
-    || Object.values(savedExpertise).filter((value) => value.enabled || categorySkills(value).length).length;
+  const pendingItems = expertiseItems(pendingExpertise).filter((item) => item.id !== 'electrician' && !approvedIds.has(item.id));
+  const savedItems = expertiseItems(savedExpertise).filter((item) => item.id !== 'electrician' && !approvedIds.has(item.id));
+  const approvedPreview = approvedItems.slice(0, 1);
+  const pendingPreview = pendingItems.slice(0, 1);
+  const savedPreview = savedItems.slice(0, 1);
+  const activeSpecializationCount = 1 + Object.entries(Object.keys(approvedExpertise).length ? approvedExpertise : savedExpertise)
+    .filter(([key, value]) => key !== 'electrician' && (value.enabled || categorySkills(value).length)).length;
   const documents: Array<{ type?: string; fileName?: string; status?: string }> = Array.isArray(profile?.documents)
     ? profile.documents.filter(isRecord)
     : [];
@@ -387,12 +417,22 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const bank = profile?.bankDetails || {};
 
   const currentRole = (profile?.role || user?.role || 'service_partner') as UserRole;
-  // Keep legacy role records intact in API data, but show only Service Partner in this app UI.
-  const availableRoleAccounts = (Array.isArray(profile?.roleAccounts) ? profile.roleAccounts : [])
-    .filter((account) => isRecord(account) && account.role === 'service_partner');
+  const expertiseCardAccessibilityLabel = currentRole === 'supplier'
+    ? 'Manage product categories'
+    : [
+      `Your expertise. Default specialization: ${defaultItems[0].label}.`,
+      approvedItems.length
+        ? `Approved specializations: ${approvedPreview.map((item) => item.label).join(', ')}${approvedItems.length > approvedPreview.length ? ` and ${approvedItems.length - approvedPreview.length} more` : ''}.`
+        : '',
+      pendingItems.length
+        ? `${pendingItems.length} specialization${pendingItems.length === 1 ? '' : 's'} waiting for approval.`
+        : '',
+      'Tap to edit specializations and brands.',
+    ].filter(Boolean).join(' ');
   const savedServiceAreaDetails = userServiceAreaDetails.map(({ clientId, ...area }) => area);
   const profileDirty = JSON.stringify(savedServiceAreaDetails) !== JSON.stringify(profile?.serviceAreaDetails || []);
   const saveServiceAreas = async () => {
+    setOpenCard('areas');
     setSaving(true);
     setProfileError('');
     try {
@@ -405,6 +445,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         serviceAreaDetails: persistedAreas,
       }));
       setUserServiceAreaDetails(createEditableServiceAreas(persistedAreas));
+      setOpenCard('areas');
       try {
         const refreshed = await apiService.getProfile();
         setProfile(refreshed.data || {});
@@ -422,6 +463,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   };
   const addServiceArea = () => {
     const clientId = `service-area-${++serviceAreaIdCounter.current}`;
+    setOpenCard('areas');
     setUserServiceAreaDetails((current) => [...current, { clientId, name: '', pincode: '' }]);
   };
   const updateServiceArea = (clientId: string, field: 'name' | 'pincode', value: string) => {
@@ -450,12 +492,29 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   };
   const beginPersonalEdit = () => {
     setOpenCard('personal');
+    setPersonalDraft((current) => ({
+      ...current,
+      fullName: profile?.fullName || '',
+      dateOfBirth: profile?.dateOfBirth || '',
+      address: profile?.address || '',
+      emergencyContact: profile?.emergencyContact || '',
+      emergencyContactName: profile?.emergencyContactName || '',
+      qualificationDetails: profile?.qualificationDetails || profile?.qualification || '',
+      businessName: profile?.businessName || '',
+      bankName: profile?.bankDetails?.bankName || '',
+    }));
     setEditingPersonal(true);
     setProfileError('');
   };
   const savePersonal = async () => {
-    if (personalDraft.fullName.trim().length < 2) {
-      setProfileError('Enter a valid full name.');
+    const fullNameError = getPersonNameError(personalDraft.fullName, 'Enter your full name.', 'Use letters only for your full name.');
+    if (fullNameError) {
+      setProfileError(fullNameError);
+      return;
+    }
+    const contactNameError = getContactNameError(personalDraft.emergencyContactName, personalDraft.fullName);
+    if (contactNameError) {
+      setProfileError(contactNameError);
       return;
     }
     if (personalDraft.address.trim().length < 5) {
@@ -472,10 +531,26 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       setProfileError('Enter a valid 10-digit Indian emergency contact mobile number.');
       return;
     }
+    if (personalDraft.businessName.trim().length > 120) {
+      setProfileError('Business name must be 120 characters or fewer.');
+      return;
+    }
+    if (personalDraft.bankName.trim().length > 100) {
+      setProfileError('Bank name must be 100 characters or fewer.');
+      return;
+    }
     setSaving(true);
     setProfileError('');
     try {
-      const saved = await apiService.updatePartnerProfile({ ...personalDraft, dateOfBirth, emergencyContact });
+      const saved = await apiService.updatePartnerProfile({
+        ...personalDraft,
+        fullName: personalDraft.fullName.trim(),
+        emergencyContactName: personalDraft.emergencyContactName.trim(),
+        dateOfBirth,
+        emergencyContact,
+        businessName: personalDraft.businessName.trim(),
+        bankName: personalDraft.bankName.trim(),
+      });
       const savedData = saved?.data || {};
       setProfile((current) => ({
         ...(current || {}),
@@ -484,7 +559,15 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         dateOfBirth: savedData.dateOfBirth || dateOfBirth,
         address: savedData.address || personalDraft.address.trim(),
         emergencyContact: savedData.emergencyContact || emergencyContact,
+        emergencyContactName: savedData.emergencyContactName || personalDraft.emergencyContactName.trim(),
         qualificationDetails: savedData.qualificationDetails ?? personalDraft.qualificationDetails,
+        businessName: savedData.businessName ?? personalDraft.businessName.trim(),
+        bankDetails: {
+          ...(current?.bankDetails || {}),
+          ...(savedData.bankDetails || {}),
+          accountHolderName: savedData.bankDetails?.accountHolderName || savedData.fullName || personalDraft.fullName.trim(),
+          bankName: savedData.bankDetails?.bankName ?? personalDraft.bankName.trim(),
+        },
       }));
       setEditingPersonal(false);
       try {
@@ -499,72 +582,21 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       setSaving(false);
     }
   };
-  const saveBusinessDetails = async () => {
-    const businessName = businessNameDraft.trim();
-    if (businessName.length > 120) {
-      setProfileError('Business name must be 120 characters or fewer.');
-      return;
-    }
-    setSaving(true);
-    setProfileError('');
-    try {
-      const saved = await apiService.updatePartnerProfile({ businessName });
-      const savedData = saved?.data || {};
-      setProfile((current) => ({
-        ...(current || {}),
-        ...savedData,
-        businessName: savedData.businessName ?? businessName,
-      }));
-      setBusinessNameDraft(savedData.businessName ?? businessName);
-      setEditingBusiness(false);
-    } catch (saveError: any) {
-      setProfileError(saveError.response?.data?.message || 'Could not save the business name.');
-    } finally {
-      setSaving(false);
-    }
-  };
-  const saveBankDetails = async () => {
-    const bankName = bankNameDraft.trim();
-    if (bankName.length > 100) {
-      setProfileError('Bank name must be 100 characters or fewer.');
-      return;
-    }
-    setSaving(true);
-    setProfileError('');
-    try {
-      const saved = await apiService.updatePartnerProfile({ bankName });
-      const savedData = saved?.data || {};
-      setProfile((current) => ({
-        ...(current || {}),
-        ...savedData,
-        bankDetails: {
-          ...(current?.bankDetails || {}),
-          ...(savedData.bankDetails || {}),
-          bankName: savedData.bankDetails?.bankName ?? bankName,
-        },
-      }));
-      setBankNameDraft(savedData.bankDetails?.bankName ?? bankName);
-      setEditingBank(false);
-    } catch (saveError: any) {
-      setProfileError(saveError.response?.data?.message || 'Could not save the bank name.');
-    } finally {
-      setSaving(false);
-    }
-  };
   const chooseProfilePhoto = async () => {
     try {
-      const result = await launchImageLibraryAsync({ quality: 0.7, includeBase64: true });
+      const result = await launchCameraAsync({ quality: 0.7, includeBase64: true });
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
-        if (!asset.base64) {
-          throw new Error('Could not read the selected photo. Please choose the image again.');
+        const encodedPhoto = asset.base64 || (asset.uri ? await readFileAsBase64(asset.uri) : '');
+        if (!encodedPhoto) {
+          throw new Error('Could not read the camera photo. Please take the photo again.');
         }
         const mimeType = asset.mimeType?.toLowerCase() === 'image/png'
           ? 'image/png'
           : asset.mimeType?.toLowerCase() === 'image/webp'
             ? 'image/webp'
             : 'image/jpeg';
-        const profilePhoto = `data:${mimeType};base64,${asset.base64}`;
+        const profilePhoto = `data:${mimeType};base64,${encodedPhoto}`;
         const saved = await apiService.updatePartnerProfile({ profilePhoto });
         const savedProfile = saved.data || saved;
         const savedPhoto = savedProfile.profilePhoto || profilePhoto;
@@ -572,7 +604,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         await setAvatarUri(savedPhoto);
       }
     } catch (pickerError) {
-      setProfileError(pickerError instanceof Error ? pickerError.message : 'Could not select a profile photo.');
+      setProfileError(pickerError instanceof Error ? pickerError.message : 'Could not take a profile photo.');
     }
   };
   const scrollToProfileSection = (section: string) => {
@@ -602,16 +634,12 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         void chooseProfilePhoto();
         break;
       case 'personal':
-        if (!openRegistrationSection('personal')) {
-          beginPersonalEdit();
-          scrollToProfileSection('personal');
-        }
+        beginPersonalEdit();
+        scrollToProfileSection('personal');
         break;
       case 'professional':
-        if (!openRegistrationSection('professional')) {
-          setOpenCard('business');
-          scrollToProfileSection('business');
-        }
+        beginPersonalEdit();
+        scrollToProfileSection('personal');
         break;
       case 'specialization':
         navigation.navigate(currentRole === 'supplier' ? 'SupplierCatalog' : 'Specializations');
@@ -623,10 +651,8 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         }
         break;
       case 'bank':
-        if (!openRegistrationSection('documents')) {
-          setOpenCard('bank');
-          scrollToProfileSection('bank');
-        }
+        beginPersonalEdit();
+        scrollToProfileSection('personal');
         break;
       case 'documents':
         if (!openRegistrationSection('documents')) {
@@ -685,7 +711,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             <TouchableOpacity
               onLayout={(event) => { sectionOffsets.current.specialization = event.nativeEvent.layout.y; }}
               accessibilityRole="button"
-              accessibilityLabel="Choose profile photo"
+              accessibilityLabel="Take profile photo"
               onPress={chooseProfilePhoto}
               style={styles.avatarCamera}
             >
@@ -701,37 +727,6 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           </View>
         </View>
 
-        {availableRoleAccounts.length > 0 ? (
-          <View style={styles.roleAccountRow}>
-            {availableRoleAccounts.map((account: { role: string; status: string; registrationId?: number | null }) => {
-              const active = account.role === currentRole;
-              const approved = account.status === 'approved';
-              return (
-                <TouchableOpacity
-                  key={account.role}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  disabled={active || saving || !approved}
-                  onPress={async () => {
-                    setSaving(true);
-                    try {
-                      const result = await apiService.switchPartnerRole(account.role);
-                      await login(result.data.token, { ...user!, ...result.data.user, token: result.data.token, refreshToken: user?.refreshToken || '' });
-                      navigation.navigate('Home');
-                    } catch (switchError: any) {
-                      setProfileError(switchError.response?.data?.message || 'Could not switch role.');
-                    } finally { setSaving(false); }
-                  }}
-                  style={[styles.roleAccountButton, active && styles.roleAccountButtonActive, !approved && styles.roleAccountButtonDisabled]}
-                >
-                  <Text style={[styles.roleAccountText, active && styles.roleAccountTextActive, !approved && styles.roleAccountTextDisabled]}>
-                    {theme_roleLabel(account.role)}{!approved ? ` · ${account.status}` : ''}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : null}
         {profileError ? <Text style={styles.profileError}>{profileError}</Text> : null}
 
         {/* Verified / rating / status mini strip — single compact row */}
@@ -779,7 +774,14 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           onLayout={(event) => { sectionOffsets.current.areas = event.nativeEvent.layout.y; }}
           style={[styles.card, { borderColor: UI.bd }]}
         >
-          <TouchableOpacity activeOpacity={0.85} accessibilityLabel="Service areas" onPress={() => toggleCard('areas')} style={styles.cardHead}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Service areas"
+            accessibilityState={{ expanded: openCard === 'areas' }}
+            onPress={() => toggleCard('areas')}
+            style={styles.cardHead}
+          >
             <View style={[styles.cardIcon, { backgroundColor: UI.greenLight }]}><Ionicons name="map-outline" size={16} color={UI.greenText} /></View>
             <View style={styles.flexOne}>
               <Text style={[styles.cardTitle, { color: UI.text }]}>Service Areas</Text>
@@ -797,14 +799,20 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                     <Text style={{ color: UI.text3, fontSize: 11 }}>Finding areas for {area.pincode}…</Text>
                   ) : null}
                   {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].error ? (
-                    <Text style={styles.profileError}>{serviceAreaLookups[area.clientId].error}</Text>
+                    <Text style={styles.profileError}>
+                      {serviceAreaLookups[area.clientId].error}
+                      {!serviceAreaLookups[area.clientId].locations.length && savedAreaNames(userServiceAreaDetails, area.clientId).length
+                        && !serviceAreaLookups[area.clientId].error.includes('You can select:')
+                        ? ` You can select: ${savedAreaNames(userServiceAreaDetails, area.clientId).join(', ')}.`
+                        : ''}
+                    </Text>
                   ) : null}
-                  {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].locations.length > 1 ? (
+                  {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].locations.length ? (
                     <>
-                      <Text style={{ color: UI.text3, fontSize: 11 }}>Choose the matching post office:</Text>
+                      <Text style={{ color: UI.text3, fontSize: 11 }}>Select the area name for this PIN code:</Text>
                       <View style={styles.pinLocationOptions}>
                         {serviceAreaLookups[area.clientId].locations.map((location, locationIndex) => {
-                          const locationLabel = [location.name, location.district, location.state].filter(Boolean).join(' · ');
+                          const locationLabel = formatPincodeLocation(location);
                           return (
                             <SelectionCard
                               key={`${area.clientId}-${location.pincode}-${locationLabel}-${locationIndex}`}
@@ -829,20 +837,40 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           ) : null}
         </View>
 
-        {/* example.html profile summary: editing lives on one dedicated screen. */}
-        <Text style={styles.sectionTitle}>{currentRole === 'supplier' ? 'Product Categories' : 'Specialization'}</Text>
+        <Text style={styles.sectionTitle}>{currentRole === 'supplier' ? 'Product Categories' : 'Expertise'}</Text>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel={currentRole === 'supplier' ? 'Manage product categories' : 'Edit specializations and brands'}
+          accessibilityLabel={expertiseCardAccessibilityLabel}
           activeOpacity={0.85}
           onPress={() => navigation.navigate(currentRole === 'supplier' ? 'SupplierCatalog' : 'Specializations')}
-          style={[styles.specializationCard, { borderColor: UI.bd }]}
+          style={styles.specializationCard}
         >
+          <View style={styles.specializationHeader}>
+            <View style={styles.specializationIcon}><Ionicons name="flash-outline" size={18} color={UI.greenText} /></View>
+            <View style={styles.flexOne}>
+              <Text style={[styles.specializationTitle, { color: UI.text }]}>Your expertise</Text>
+              <Text style={[styles.specializationHint, { color: UI.text2 }]}>Choose skills for better job matching</Text>
+            </View>
+            <Text style={styles.specializationEdit}>Edit ›</Text>
+          </View>
+          <View style={styles.expertiseSection}>
+            <View style={styles.expertiseHeading}>
+              <Ionicons name="star" size={14} color={UI.greenText} />
+              <Text style={[styles.expertiseHeadingText, { color: UI.greenText }]}>Default specialization</Text>
+            </View>
+            <View style={styles.chipWrap}>
+              {defaultItems.map((item) => (
+                <View key={item.id} style={styles.defaultTag}>
+                  <Text style={styles.defaultTagText}>{item.label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
           {approvedItems.length ? (
-            <View style={styles.expertiseSection}>
+            <View style={[styles.expertiseSection, styles.expertiseDivider]}>
               <View style={styles.expertiseHeading}>
-                <Ionicons name="checkmark-circle" size={15} color={UI.greenText} />
-                <Text style={[styles.expertiseHeadingText, { color: UI.greenText }]}>Approved · active for matching</Text>
+                <Ionicons name="checkmark-circle" size={15} color={UI.amberText2} />
+                <Text style={[styles.expertiseHeadingText, { color: UI.amberText2 }]}>Approved specializations</Text>
               </View>
               <View style={styles.chipWrap}>
                 {approvedPreview.map((item) => (
@@ -851,13 +879,13 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                   </View>
                 ))}
                 {approvedItems.length > approvedPreview.length ? (
-                  <View style={styles.approvedTag}><Text style={styles.approvedTagText}>+{approvedItems.length - approvedPreview.length} more</Text></View>
+                  <View style={styles.moreTag}><Text style={styles.moreTagText}>+{approvedItems.length - approvedPreview.length} more</Text></View>
                 ) : null}
               </View>
             </View>
           ) : null}
           {pendingItems.length ? (
-            <View style={[styles.expertiseSection, approvedItems.length ? styles.pendingSection : null]}>
+            <View style={[styles.expertiseSection, styles.expertiseDivider]}>
               <View style={styles.expertiseHeading}>
                 <Ionicons name="time-outline" size={15} color={UI.amberText2} />
                 <Text style={[styles.expertiseHeadingText, { color: UI.amberText2 }]}>Waiting for approval</Text>
@@ -869,26 +897,32 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                   </View>
                 ))}
                 {pendingItems.length > pendingPreview.length ? (
-                  <View style={styles.pendingTag}><Text style={styles.pendingTagText}>+{pendingItems.length - pendingPreview.length} more</Text></View>
+                  <View style={styles.moreTag}><Text style={styles.moreTagText}>+{pendingItems.length - pendingPreview.length} more</Text></View>
                 ) : null}
               </View>
             </View>
           ) : null}
           {savedItems.length ? (
-            <View style={styles.chipWrap}>
-              {savedPreview.map((item) => (
-                <View key={item.id} style={styles.approvedTag}>
-                  <Text style={styles.approvedTagText}>{item.label}</Text>
-                </View>
-              ))}
-              {savedItems.length > savedPreview.length ? (
-                <View style={styles.approvedTag}><Text style={styles.approvedTagText}>+{savedItems.length - savedPreview.length} more</Text></View>
-              ) : null}
+            <View style={[styles.expertiseSection, styles.expertiseDivider]}>
+              <View style={styles.expertiseHeading}>
+                <Ionicons name="add-circle-outline" size={15} color={UI.blueText} />
+                <Text style={[styles.expertiseHeadingText, { color: UI.blueText }]}>Other selected specializations</Text>
+              </View>
+              <View style={styles.chipWrap}>
+                {savedPreview.map((item) => (
+                  <View key={item.id} style={styles.selectedTag}>
+                    <Text style={styles.selectedTagText}>{item.label}</Text>
+                  </View>
+                ))}
+                {savedItems.length > savedPreview.length ? (
+                  <View style={styles.moreTag}><Text style={styles.moreTagText}>+{savedItems.length - savedPreview.length} more</Text></View>
+                ) : null}
+              </View>
             </View>
           ) : null}
           {!approvedItems.length && !pendingItems.length && !savedItems.length ? (
             <View style={styles.chipWrap}>
-              <Text style={[styles.emptyCopy, { color: UI.text3 }]}>No specializations selected</Text>
+              <Text style={[styles.emptyCopy, { color: UI.text3 }]}>No additional specializations selected yet.</Text>
             </View>
           ) : null}
           <View style={styles.specializationFooter}>
@@ -896,14 +930,13 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
               {currentRole === 'supplier'
                 ? `${activeSpecializationCount} product ${activeSpecializationCount === 1 ? 'category' : 'categories'} active`
                 : approvedItems.length
-                  ? `${activeSpecializationCount} approved ${activeSpecializationCount === 1 ? 'category' : 'categories'} · ${approvedItems.length} active ${approvedItems.length === 1 ? 'skill' : 'skills'}${pendingItems.length ? ` · ${pendingItems.length} pending` : ''}`
+                  ? `${activeSpecializationCount} active ${activeSpecializationCount === 1 ? 'specialization' : 'specializations'} · ${approvedItems.length} approved${pendingItems.length ? ` · ${pendingItems.length} pending` : ''}`
                   : pendingItems.length
                     ? `${pendingItems.length} ${pendingItems.length === 1 ? 'selection is' : 'selections are'} under review`
                     : savedItems.length
-                      ? `${savedItems.length} selected ${savedItems.length === 1 ? 'skill' : 'skills'}`
+                      ? `${activeSpecializationCount} selected specializations`
                       : 'Choose expertise to improve job matching'}
             </Text>
-            <Text style={styles.specializationEdit}>Edit ›</Text>
           </View>
         </TouchableOpacity>
 
@@ -924,24 +957,37 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             <View style={styles.cardBody}>
               {editingPersonal ? (
                 <>
-                  <AppTextInput label="Full name" value={personalDraft.fullName} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, fullName: value }))} />
+                  <AppTextInput label="Full name" value={personalDraft.fullName} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, fullName: sanitizeNameInput(value) }))} autoCapitalize="words" />
+                  <Text style={[styles.privacyNote, { color: UI.text3 }]}>This name is also used as the bank account holder name.</Text>
                   <AppTextInput label="Date of birth (YYYY-MM-DD)" value={personalDraft.dateOfBirth} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, dateOfBirth: normalizeDateOfBirthInput(value) }))} maxLength={10} />
                   <AppTextInput label="Address" value={personalDraft.address} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, address: value }))} multiline />
+                  <AppTextInput
+                    label="Emergency contact name"
+                    value={personalDraft.emergencyContactName}
+                    onChangeText={(value) => setPersonalDraft((current) => ({ ...current, emergencyContactName: sanitizeNameInput(value) }))}
+                    placeholder="Person's name, not a phone number"
+                    autoCapitalize="words"
+                  />
                   <PhoneNumberInput
-                    label="Emergency contact"
+                    label="Emergency contact number"
                     value={personalDraft.emergencyContact}
                     onChangeText={(value) => setPersonalDraft((current) => ({ ...current, emergencyContact: normalizeIndianMobileInput(value) }))}
                   />
                   <AppTextInput label="Qualification details" value={personalDraft.qualificationDetails} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, qualificationDetails: value }))} />
+                  <AppTextInput label="Business name" value={personalDraft.businessName} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, businessName: value }))} maxLength={120} />
+                  <AppTextInput label="Bank name" value={personalDraft.bankName} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, bankName: value }))} maxLength={100} />
                   <AppButton title="Save personal details" onPress={savePersonal} loading={saving} />
                 </>
               ) : (
                 <>
+                  <DetailRow icon="person-outline" label="Full name" value={displayValue(profile?.fullName)} />
                   <DetailRow icon="call-outline" label="Mobile" value={displayValue(profile?.mobile || user?.mobile)} />
                   <DetailRow icon="mail-outline" label="Email" value={displayValue(profile?.email || user?.email)} />
                   <DetailRow icon="calendar-outline" label="Date of birth" value={displayValue(profile?.dateOfBirth)} />
                   <DetailRow icon="location-outline" label="Address" value={displayValue(profile?.address)} />
-                  <DetailRow icon="alert-circle-outline" label="Emergency contact" value={displayValue(profile?.emergencyContact)} last />
+                  <DetailRow icon="people-outline" label="Emergency contact name" value={displayValue(profile?.emergencyContactName)} />
+                  <DetailRow icon="alert-circle-outline" label="Emergency contact number" value={displayValue(profile?.emergencyContact)} last />
+                  <AppButton title="Edit personal details" onPress={beginPersonalEdit} variant="outline" />
                 </>
               )}
             </View>
@@ -963,18 +1009,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           </TouchableOpacity>
           {openCard === 'business' ? (
             <View style={styles.cardBody}>
-              {editingBusiness ? (
-                <>
-                  <AppTextInput label="Business name" value={businessNameDraft} onChangeText={setBusinessNameDraft} maxLength={120} />
-                  <AppButton title="Save business name" onPress={saveBusinessDetails} loading={saving} />
-                  <AppButton title="Cancel" onPress={() => { setBusinessNameDraft(profile?.businessName || ''); setEditingBusiness(false); }} variant="outline" />
-                </>
-              ) : (
-                <>
-                  <DetailRow icon="business-outline" label="Business name" value={displayValue(profile?.businessName)} />
-                  <AppButton title="Edit business name" onPress={() => { setProfileError(''); setBusinessNameDraft(profile?.businessName || ''); setEditingBusiness(true); }} variant="outline" />
-                </>
-              )}
+                <DetailRow icon="business-outline" label="Business name" value={displayValue(profile?.businessName)} />
               <DetailRow icon="school-outline" label="Qualification" value={displayValue(profile?.qualification)} />
               <DetailRow icon="briefcase-outline" label="Experience" value={experience ? `${experience} years` : 'Not provided'} />
               <DetailRow icon="ribbon-outline" label="Partner status" value={statusLabel} />
@@ -998,20 +1033,9 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           </TouchableOpacity>
           {openCard === 'bank' ? (
             <View style={styles.cardBody}>
-              <DetailRow icon="person-outline" label="Account holder" value={displayValue(bank.accountHolderName)} />
+              <DetailRow icon="person-outline" label="Account holder (same as profile name)" value={displayValue(bank.accountHolderName || profile?.fullName)} />
               <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
-              {editingBank ? (
-                <>
-                  <AppTextInput label="Bank name" value={bankNameDraft} onChangeText={setBankNameDraft} maxLength={100} />
-                  <AppButton title="Save bank name" onPress={saveBankDetails} loading={saving} />
-                  <AppButton title="Cancel" onPress={() => { setBankNameDraft(bank.bankName || ''); setEditingBank(false); }} variant="outline" />
-                </>
-              ) : (
-                <>
-                  <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
-                  <AppButton title="Edit bank name" onPress={() => { setProfileError(''); setBankNameDraft(bank.bankName || ''); setEditingBank(true); }} variant="outline" />
-                </>
-              )}
+              <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
               <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
               <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number is masked for your security.</Text>
             </View>
@@ -1076,7 +1100,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             emoji="✏️"
             bg={UI.amberLight}
             label="Edit personal details"
-            sub="Update personal and qualification information"
+            sub="Update personal, business and bank names"
             onPress={beginPersonalEdit}
           />
           <MenuRow
@@ -1376,18 +1400,28 @@ const build_styles = () => StyleSheet.create({
 
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   expertiseSection: { gap: 8 },
-  pendingSection: { borderTopWidth: 1, borderTopColor: UI.bd, marginTop: 12, paddingTop: 12 },
+  expertiseDivider: { borderTopWidth: 1, borderTopColor: UI.bd, marginTop: 12, paddingTop: 12 },
   expertiseHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   expertiseHeadingText: { fontSize: 11.5, fontWeight: '800' },
-  approvedTag: { backgroundColor: UI.greenLight, borderColor: UI.green, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  approvedTagText: { fontSize: 12, fontWeight: '700', color: UI.greenText },
+  defaultTag: { backgroundColor: UI.greenLight, borderColor: UI.green, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  defaultTagText: { fontSize: 12, fontWeight: '700', color: UI.greenText },
+  approvedTag: { backgroundColor: UI.amberLight, borderColor: UI.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  approvedTagText: { fontSize: 12, fontWeight: '700', color: UI.amberText2 },
   pendingTag: { backgroundColor: UI.amberLight, borderColor: UI.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   pendingTagText: { fontSize: 12, fontWeight: '700', color: UI.amberText2 },
+  selectedTag: { backgroundColor: UI.blueLight, borderColor: UI.blueBorder, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  selectedTagText: { fontSize: 12, fontWeight: '700', color: UI.blueText },
+  moreTag: { backgroundColor: UI.bg, borderColor: UI.bd2, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7 },
+  moreTagText: { fontSize: 11, fontWeight: '700', color: UI.text2 },
   sectionTitle: { marginHorizontal: 18, marginTop: 18, marginBottom: 8, color: UI.text2, fontSize: 11, fontWeight: '800', letterSpacing: 0.55, textTransform: 'uppercase' },
-  specializationCard: { backgroundColor: UI.surface, borderWidth: 1, borderRadius: 12, padding: 14, marginHorizontal: 18, marginBottom: 2 },
+  specializationCard: { backgroundColor: UI.surface, borderWidth: 1.5, borderColor: UI.green, borderRadius: 14, padding: 14, marginHorizontal: 18, marginBottom: 2, gap: 12 },
+  specializationHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  specializationIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: UI.greenLight },
+  specializationTitle: { fontSize: 14, fontWeight: '800' },
+  specializationHint: { fontSize: 11, marginTop: 2 },
+  specializationEdit: { color: UI.greenText, fontSize: 13, fontWeight: '800' },
   specializationFooter: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   specializationCaption: { flex: 1, fontSize: 12, lineHeight: 17 },
-  specializationEdit: { color: UI.red, fontSize: 13, fontWeight: '700' },
 
   docRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: 1 },
   docName: { fontSize: 13, fontWeight: '700' },
@@ -1399,14 +1433,6 @@ const build_styles = () => StyleSheet.create({
   detailValue: { fontSize: 13, fontWeight: '600', lineHeight: 18 },
   emptyCopy: { fontSize: 13, paddingVertical: 6 },
 
-  /* role account switcher under the hero */
-  roleAccountRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, marginTop: 12 },
-  roleAccountButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: UI.bd2, backgroundColor: UI.surface },
-  roleAccountButtonActive: { backgroundColor: UI.blueLight, borderColor: UI.blue, borderWidth: 1.5 },
-  roleAccountButtonDisabled: { opacity: 0.55 },
-  roleAccountText: { fontSize: 11.5, fontWeight: '700', color: UI.text2 },
-  roleAccountTextActive: { color: UI.blueText },
-  roleAccountTextDisabled: { color: UI.text3 },
   profileError: { fontSize: 11.5, fontWeight: '600', color: UI.red, marginHorizontal: 18, marginTop: 10 },
 
   areaEditRow: { gap: 8, marginBottom: 12 },

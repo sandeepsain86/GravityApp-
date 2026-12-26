@@ -60,6 +60,7 @@ describe('specialization profile screens', () => {
         registrationStatus: 'under_review',
         fullName: 'Real Partner',
         mobile: '7689860247',
+        emergencyContactName: 'Ravi Contact',
         specializations: {},
       },
     });
@@ -73,6 +74,8 @@ describe('specialization profile screens', () => {
     await screen.findByText(/under review/i);
     expect(screen.queryByText(/pending/i)).toBeNull();
     expect(screen.getByText('Real Partner')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Personal details'));
+    expect(screen.getByText('Ravi Contact')).toBeTruthy();
     jest.useRealTimers();
   });
 
@@ -120,24 +123,81 @@ describe('specialization profile screens', () => {
     jest.useRealTimers();
   });
 
-  it('allows the partner to edit and save business and bank names', async () => {
+  it('shows the default expertise and approved specializations in compact rows', async () => {
     jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
       data: {
         role: 'service_partner',
-        fullName: 'Profile Partner',
-        businessName: 'Old Electrical Works',
-        bankDetails: {
-          accountHolderName: 'Profile Partner',
-          accountNumberMasked: '•••• 1234',
-          bankName: 'Old Bank',
-          ifscCode: 'ABCD0123456',
+        fullName: 'Expert Partner',
+        specializationStatus: 'approved',
+        specializations: {
+          approvalStatus: 'approved',
+          categories: {
+            electrician: { enabled: true, skills: ['General Wiring & Repair'] },
+            plcScada: { enabled: true, skills: ['Siemens'] },
+            vfdDrives: { enabled: true, skills: ['ABB Drive'] },
+          },
+          approvedCategories: {
+            plcScada: { enabled: true, skills: ['Siemens'] },
+            vfdDrives: { enabled: true, skills: ['ABB Drive'] },
+          },
         },
-        specializations: {},
       },
     });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByLabelText(/Your expertise\. Default specialization: Electrician\./)).toBeTruthy();
+    expect(screen.getByLabelText(/Approved specializations: PLC \/ SCADA and 1 more/)).toBeTruthy();
+    expect(screen.getAllByText('Service Partner')).toHaveLength(1);
+    expect(screen.getByText('Default specialization')).toBeTruthy();
+    expect(screen.getByText('Electrician')).toBeTruthy();
+    expect(screen.getByText('Approved specializations')).toBeTruthy();
+    expect(screen.getByText('PLC / SCADA')).toBeTruthy();
+    expect(screen.getByText('+1 more')).toBeTruthy();
+  });
+
+  it('edits personal, business and bank names from the single personal-details editor', async () => {
+    const profileData = {
+      role: 'service_partner',
+      fullName: 'Profile Partner',
+      dateOfBirth: '1990-01-01',
+      address: '12 Main Road, Jaipur',
+      emergencyContact: '9876543210',
+      emergencyContactName: 'Ravi Contact',
+      businessName: 'Old Electrical Works',
+      qualificationDetails: 'Electrical diploma',
+      bankDetails: {
+        accountHolderName: 'Profile Partner',
+        accountNumberMasked: '•••• 1234',
+        bankName: 'Old Bank',
+        ifscCode: 'ABCD0123456',
+      },
+      specializations: {},
+    };
+    jest.spyOn(apiService, 'getProfile')
+      .mockResolvedValueOnce({ data: profileData })
+      .mockResolvedValueOnce({
+        data: {
+          ...profileData,
+          businessName: 'New Electrical Works',
+          bankDetails: { ...profileData.bankDetails, bankName: 'New Bank' },
+        },
+      });
     const updateProfile = jest.spyOn(apiService, 'updatePartnerProfile')
-      .mockResolvedValueOnce({ data: { businessName: 'New Electrical Works' } })
-      .mockResolvedValueOnce({ data: { bankDetails: { bankName: 'New Bank' } } });
+      .mockResolvedValueOnce({
+        data: {
+          businessName: 'New Electrical Works',
+          bankDetails: { bankName: 'New Bank' },
+        },
+      });
 
     const screen = render(
       <UserPreferencesProvider>
@@ -146,17 +206,22 @@ describe('specialization profile screens', () => {
     );
 
     await screen.findByText('Profile Partner');
-    fireEvent.press(screen.getByLabelText('Business details'));
-    fireEvent.press(screen.getByText('Edit business name'));
+    fireEvent.press(screen.getByLabelText('Personal details'));
+    fireEvent.press(screen.getAllByText('Edit personal details')[0]);
     fireEvent.changeText(screen.getByLabelText('Business name'), 'New Electrical Works');
-    fireEvent.press(screen.getByText('Save business name'));
-    await waitFor(() => expect(updateProfile).toHaveBeenNthCalledWith(1, { businessName: 'New Electrical Works' }));
-
-    fireEvent.press(screen.getByLabelText('Bank and payout details'));
-    fireEvent.press(screen.getByText('Edit bank name'));
     fireEvent.changeText(screen.getByLabelText('Bank name'), 'New Bank');
-    fireEvent.press(screen.getByText('Save bank name'));
-    await waitFor(() => expect(updateProfile).toHaveBeenNthCalledWith(2, { bankName: 'New Bank' }));
+    await act(async () => {
+      fireEvent.press(screen.getByText('Save personal details'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({
+      businessName: 'New Electrical Works',
+      bankName: 'New Bank',
+    }));
+    expect(screen.queryByText('Edit business name')).toBeNull();
+    expect(screen.queryByText('Edit bank name')).toBeNull();
   });
 
   it('builds complete stable specialization signatures and category payloads', () => {
@@ -233,7 +298,6 @@ describe('specialization profile screens', () => {
   });
 
   it('saves Jaipur service-area details without crashing or losing the profile', async () => {
-    jest.useFakeTimers();
     jest.spyOn(apiService, 'getProfile')
       .mockResolvedValueOnce({
         data: {
@@ -271,23 +335,31 @@ describe('specialization profile screens', () => {
       </UserPreferencesProvider>,
     );
 
-    const serviceAreaTitle = await screen.findByText('Service Areas');
-    fireEvent.press(serviceAreaTitle);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    fireEvent.press(screen.getByLabelText('Service areas'));
+    expect(screen.getByLabelText('Service areas').props.accessibilityState.expanded).toBe(true);
+    expect(screen.getByText('+ Add PIN-code area')).toBeTruthy();
     fireEvent.press(screen.getByText('+ Add PIN-code area'));
     fireEvent.changeText(screen.getAllByLabelText('6-digit PIN code')[0], '302001');
     await act(async () => {
-      jest.advanceTimersByTime(350);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(screen.getAllByLabelText('Area / City')[0].props.value).toBe('Jaipur');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Save service areas'));
+      await Promise.resolve();
+      await Promise.resolve();
       await Promise.resolve();
     });
-    await waitFor(() => expect(screen.getAllByLabelText('Area / City')[0].props.value).toBe('Jaipur'));
-    fireEvent.press(screen.getByText('Save service areas'));
 
-    await waitFor(() => expect(update).toHaveBeenCalledWith({
+    expect(update).toHaveBeenCalledWith({
       serviceAreaDetails: expect.arrayContaining([
         expect.objectContaining({ name: 'Jaipur', pincode: '302001' }),
       ]),
-    }));
-    expect(await screen.findByText(/PIN-code areas/)).toBeTruthy();
-    jest.useRealTimers();
+    });
+    expect(screen.getByText(/PIN-code areas/)).toBeTruthy();
   }, 15000);
 });

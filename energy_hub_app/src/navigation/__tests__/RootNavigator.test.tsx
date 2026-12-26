@@ -103,6 +103,8 @@ jest.mock('../../services/api', () => ({
     })),
     getDocumentChecklist: () => Promise.resolve({ data: [] }),
     getRegistration: () => Promise.resolve({ data: {} }),
+    setOnlineStatus: () => Promise.resolve({ data: { isOnline: true, isBusy: false } }),
+    updatePartnerMatchingLocation: () => Promise.resolve({ data: {} }),
   },
 }));
 

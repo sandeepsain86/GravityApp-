@@ -24,6 +24,16 @@ const {
 } = require('../../utils/energy_provider/constants');
 
 const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
+const MAX_SELECTED_CATEGORIES = 3;
+const PERSON_NAME_PATTERN = /^[\p{L}\p{M}\s.'’-]+$/u;
+const normalizedPersonName = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const assertPersonName = (value, label) => {
+  const name = String(value || '').trim();
+  if (name.length < 2 || !PERSON_NAME_PATTERN.test(name)) {
+    throw ApiError.badRequest(`${label} must use letters only`);
+  }
+  return name;
+};
 
 const validateProfilePhoto = (dataUrl) => {
   if (typeof dataUrl !== 'string') {
@@ -198,17 +208,18 @@ const RegistrationService = {
     }
 
     const emergencyContact = normalizeIndianMobile(details.emergencyContact || details.emergencyContactPhone);
-    const emergencyContactName = String(details.emergencyContactName || '').trim();
-    const fullName = String(details.fullName || '').trim();
     const dateOfBirth = normalizeDateOfBirth(details.dateOfBirth);
     const address = String(details.address || '').trim();
-    if (!details.fullName || !details.dateOfBirth || !details.address || !emergencyContactName) {
+    if (!details.fullName || !details.dateOfBirth || !details.address || !details.emergencyContactName) {
       throw ApiError.badRequest('Full name, date of birth, address and emergency contact name are required');
     }
-    if (fullName.length < 2) throw ApiError.badRequest('Enter a valid full name');
+    const fullName = assertPersonName(details.fullName, 'Full name');
+    const emergencyContactName = assertPersonName(details.emergencyContactName, 'Emergency contact name');
+    if (normalizedPersonName(emergencyContactName) === normalizedPersonName(fullName)) {
+      throw ApiError.badRequest('Emergency contact name must be different from your profile name');
+    }
     if (!dateOfBirth) throw ApiError.badRequest('Enter a valid date of birth in DD/MM/YYYY or YYYY-MM-DD format');
     if (address.length < 5) throw ApiError.badRequest('Enter a complete current address');
-    if (emergencyContactName.length < 2) throw ApiError.badRequest('Enter a valid emergency contact name');
     if (!emergencyContact) {
       throw ApiError.badRequest('Alternative (emergency contact) number is required. Enter a valid 10-digit Indian mobile number');
     }
@@ -263,6 +274,9 @@ const RegistrationService = {
     }
     if (!Array.isArray(details.categories) || !details.categories.length) {
       throw ApiError.badRequest('Select at least one service category');
+    }
+    if (details.categories.length > MAX_SELECTED_CATEGORIES) {
+      throw ApiError.badRequest(`Select no more than ${MAX_SELECTED_CATEGORIES} service categories`);
     }
     if (
       details.categories.some(
@@ -331,18 +345,24 @@ const RegistrationService = {
     if (!isValidIfsc(details.ifscCode)) {
       throw ApiError.badRequest('Please enter a valid IFSC code');
     }
-    if (!details.accountHolderName) {
+    const applicationApi = RegistrationModel.toApi(application);
+    const profileName = String(applicationApi?.personalDetails?.fullName || '').trim();
+    const accountHolderName = String(details.accountHolderName || profileName).trim();
+    if (!accountHolderName) {
       throw ApiError.badRequest('Account holder name is required');
+    }
+    if (profileName && normalizedPersonName(accountHolderName) !== normalizedPersonName(profileName)) {
+      throw ApiError.badRequest('Account holder name must match your profile name');
     }
 
     const updated = await RegistrationModel.updateById(id, {
-      bank_details: { ...details, bankName },
+      bank_details: { ...details, bankName, accountHolderName: profileName || accountHolderName },
       current_step: Math.max(application.current_step, 3),
     });
 
     if (application.user_id) {
       await UserModel.updateById(application.user_id, {
-        bank_account_holder: details.accountHolderName,
+        bank_account_holder: profileName || accountHolderName,
         bank_account_number: details.accountNumber,
         bank_ifsc: String(details.ifscCode).toUpperCase(),
         bank_name: bankName,
@@ -710,13 +730,18 @@ const RegistrationService = {
   },
 
   async updateProfile(user, updates) {
-    const editableKeys = ['fullName', 'businessName', 'bankName', 'dateOfBirth', 'address', 'emergencyContact', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
+    const editableKeys = ['fullName', 'businessName', 'bankName', 'dateOfBirth', 'address', 'emergencyContact', 'emergencyContactName', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
     if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw ApiError.badRequest('Profile updates are required');
     if (Object.keys(updates).some((key) => !editableKeys.includes(key))) throw ApiError.badRequest('Mobile, role and protected fields cannot be changed here');
     const dbUpdates = {};
     if (updates.fullName !== undefined) {
-      const fullName = String(updates.fullName).trim();
-      if (fullName.length < 2) throw ApiError.badRequest('Enter a valid full name');
+      const fullName = assertPersonName(updates.fullName, 'Full name');
+      const contactName = updates.emergencyContactName !== undefined
+        ? updates.emergencyContactName
+        : user.emergency_contact_name;
+      if (contactName && normalizedPersonName(fullName) === normalizedPersonName(contactName)) {
+        throw ApiError.badRequest('Emergency contact name must be different from your profile name');
+      }
       dbUpdates.full_name = fullName;
       dbUpdates.bank_account_holder = fullName;
     }
@@ -754,6 +779,14 @@ const RegistrationService = {
       if (user.mobile && dbUpdates.emergency_contact_phone === normalizeIndianMobile(user.mobile)) {
         throw ApiError.badRequest('Alternative number cannot be the same as your registered mobile number. Enter a different number');
       }
+    }
+    if (updates.emergencyContactName !== undefined) {
+      const emergencyContactName = assertPersonName(updates.emergencyContactName, 'Emergency contact name');
+      const profileName = dbUpdates.full_name || user.full_name || '';
+      if (profileName && normalizedPersonName(emergencyContactName) === normalizedPersonName(profileName)) {
+        throw ApiError.badRequest('Emergency contact name must be different from your profile name');
+      }
+      dbUpdates.emergency_contact_name = emergencyContactName;
     }
     if (updates.qualificationDetails !== undefined) dbUpdates.qualification_details = String(updates.qualificationDetails).trim();
     if (updates.specializationDetails !== undefined) {
@@ -797,8 +830,9 @@ const RegistrationService = {
       if (updates.dateOfBirth !== undefined) personalDetails.dateOfBirth = dbUpdates.date_of_birth;
       if (updates.address !== undefined) personalDetails.address = dbUpdates.address;
       if (updates.emergencyContact !== undefined) personalDetails.emergencyContact = dbUpdates.emergency_contact_phone;
+      if (updates.emergencyContactName !== undefined) personalDetails.emergencyContactName = dbUpdates.emergency_contact_name;
       if (updates.profilePhoto !== undefined) personalDetails.profilePhoto = dbUpdates.profile_photo;
-      if (['fullName', 'dateOfBirth', 'address', 'emergencyContact', 'profilePhoto'].some((key) => updates[key] !== undefined)) {
+      if (['fullName', 'dateOfBirth', 'address', 'emergencyContact', 'emergencyContactName', 'profilePhoto'].some((key) => updates[key] !== undefined)) {
         registrationUpdates.personal_details = personalDetails;
       }
       if (updates.qualificationDetails !== undefined) {
@@ -823,6 +857,7 @@ const RegistrationService = {
       dateOfBirth: updated.date_of_birth,
       address: updated.address,
       emergencyContact: updated.emergency_contact_phone,
+      emergencyContactName: updated.emergency_contact_name || '',
       profilePhoto: updated.profile_photo || '',
       qualificationDetails: updated.qualification_details,
       bankDetails: {

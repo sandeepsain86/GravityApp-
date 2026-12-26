@@ -5,9 +5,11 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const { db } = require('../../db/energy_provider/index');
+const { readPartnerSummary } = require('../../models/partner-rating-summary');
+const RegistrationService = require('../../services/energy_provider/registrationService');
 const { getProfile } = require('./partnerController');
 
-async function fetchProfile(t, user, personalDetails) {
+async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}, bankDetails = {}) {
   const previousReady = db.ready;
   const previousPool = db.pool;
   db.ready = true;
@@ -16,12 +18,7 @@ async function fetchProfile(t, user, personalDetails) {
     db.ready = previousReady;
     db.pool = previousPool;
   });
-const { db } = require('../../db/energy_provider');
-const { readPartnerSummary } = require('../../models/partner-rating-summary');
-const RegistrationService = require('../../services/energy_provider/registrationService');
-const { getProfile } = require('./partnerController');
 
-async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}, bankDetails = {}) {
   const application = {
     id: 12,
     user_id: user.id,
@@ -46,7 +43,6 @@ async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft
     }
     return [];
   });
-  t.mock.method(db, 'query', async () => [{ average_rating: 4.5, rating_count: 3 }]);
 
   await getProfile(
     { user: { id: user.id } },
@@ -58,6 +54,7 @@ async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft
 
 test('partner rating summary accepts PostgreSQL client query results', async () => {
   const summary = await readPartnerSummary(7, {
+    pool: {},
     query: async () => ({ rows: [{ average_rating: '4.5', rating_count: 3 }] }),
   });
 
@@ -73,9 +70,11 @@ test('partner profile returns mobile, date of birth, and emergency contact from 
     jobs_completed: 7,
     date_of_birth: '1990-04-15',
     emergency_contact_phone: '9123456780',
+    emergency_contact_name: 'Ravi Contact',
   }, {
     dateOfBirth: '1989-01-01',
     emergencyContact: '9000000000',
+    emergencyContactName: 'Old Contact',
   });
 
   assert.equal(profile.mobile, '9876543210');
@@ -85,6 +84,7 @@ test('partner profile returns mobile, date of birth, and emergency contact from 
   assert.equal(profile.jobsCompleted, 7);
   assert.equal(profile.dateOfBirth, '1990-04-15');
   assert.equal(profile.emergencyContact, '9123456780');
+  assert.equal(profile.emergencyContactName, 'Ravi Contact');
 });
 
 test('partner profile falls back to saved registration personal details', async (t) => {
@@ -94,6 +94,7 @@ test('partner profile falls back to saved registration personal details', async 
     status: 'pending',
     date_of_birth: null,
     emergency_contact_phone: null,
+    emergency_contact_name: null,
     full_name: '',
     address: '',
     profile_photo: '',
@@ -104,6 +105,7 @@ test('partner profile falls back to saved registration personal details', async 
     dateOfBirth: '1988-09-10',
     address: '12 Sample Road',
     emergencyContact: '9112233445',
+    emergencyContactName: 'Saved Contact',
     profilePhoto: 'data:image/png;base64,c2FtcGxl',
   }, 'under_review', {
     qualification: 'Diploma',
@@ -116,6 +118,7 @@ test('partner profile falls back to saved registration personal details', async 
   assert.equal(profile.fullName, 'Saved Partner');
   assert.equal(profile.address, '12 Sample Road');
   assert.equal(profile.emergencyContact, '9112233445');
+  assert.equal(profile.emergencyContactName, 'Saved Contact');
   assert.equal(profile.profilePhoto, 'data:image/png;base64,c2FtcGxl');
   assert.equal(profile.qualification, 'Diploma');
   assert.equal(profile.qualificationDetails, 'Electrical engineering');
@@ -154,6 +157,7 @@ test('partner profile update preserves parsed registration details', async (t) =
     date_of_birth: '1990-01-01',
     address: '12 Sample Road',
     emergency_contact_phone: '9000000001',
+    emergency_contact_name: 'Updated Contact',
     profile_photo: '',
     qualification_details: 'Updated qualification',
     specialization_details: {},

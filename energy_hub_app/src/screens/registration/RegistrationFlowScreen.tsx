@@ -28,10 +28,9 @@ import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import { apiService } from '../../services/api';
 import { readFileAsBase64 } from '../../services/fileStorage';
 import { launchCameraAsync } from '../../services/imagePicker';
-import { PersonalDetails, ProfessionalDetails, UserRole } from '../../types';
-import { launchImageLibraryAsync } from '../../services/imagePicker';
-import { PersonalDetails, PincodeLocation, ProfessionalDetails, UserRole } from '../../types';
+import { PersonalDetails, PincodeLocation, UserRole } from '../../types';
 import { normalizeDateOfBirth, normalizeDateOfBirthInput } from '../../utils/dateOfBirth';
+import { getContactNameError, isNameCharactersValid, sanitizeNameInput } from '../../utils/nameInput';
 import { DOCUMENTS_BY_ROLE } from '../../utils/profileCompletion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createDocumentIdentity, isDuplicateDocumentIdentity } from '../../utils/documentIdentity';
@@ -46,6 +45,16 @@ interface RegistrationDocument {
   identity?: string;
 }
 
+const formatPincodeLocation = (location: PincodeLocation) => (
+  [location.name, location.district, location.state].filter(Boolean).join(', ')
+);
+
+const areaMatchesLocation = (selected: string, location: PincodeLocation) => {
+  const selectedName = selected.trim().toLowerCase();
+  return selectedName === formatPincodeLocation(location).toLowerCase()
+    || selectedName === location.name.trim().toLowerCase();
+};
+
 const PARTNER_TYPES: Array<{ value: UserRole; label: string }> = [
   { value: 'service_partner', label: 'Service Partner' },
   // Hidden from new registration; keep role support and existing records in code.
@@ -56,44 +65,12 @@ const PARTNER_TYPES: Array<{ value: UserRole; label: string }> = [
 
 const EXPERIENCE_OPTIONS = ['Less than 1 year', '1 – 3 years', '3 – 5 years', '5 – 10 years', '10+ years'];
 const MAX_SELECTED_CATEGORIES = 3;
-const isNameCharactersValid = (value: string) => /^[\p{L}\p{M}\s.'’-]*$/u.test(value);
-const normalizedName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
-const getContactNameError = (contactName: string, profileName: string) => {
-  if (!contactName.trim()) return 'Emergency contact name is required.';
-  if (!isNameCharactersValid(contactName.trim())) return 'Use letters only for the contact name.';
-  if (normalizedName(contactName) === normalizedName(profileName)) return 'Contact name must be different from your profile name.';
-  if (contactName.trim().length < 2) return 'Enter a valid emergency contact name.';
-  return undefined;
-};
 const QUALIFICATION_OPTIONS = [
   'ITI — Electrician Trade',
   'Diploma — Electrical/Electronics',
   'B.Tech / B.E. — Electrical/Electronics',
   'Other Technical Certification',
 ];
-const SERVICE_AREAS = [
-  'Sitapura',
-  'Vishwakarma',
-  'Malviya Nagar',
-  'Mansarovar',
-  'Bindayaka',
-  'Jagatpura',
-  '22 Godam',
-  'Bais Godam',
-  'Other / All Jaipur',
-];
-
-const AREA_PINCODES: Record<string, string> = {
-  Sitapura: '302022',
-  Vishwakarma: '302013',
-  'Malviya Nagar': '302017',
-  Mansarovar: '302020',
-  Bindayaka: '302012',
-  Jagatpura: '302017',
-  '22 Godam': '302006',
-  'Bais Godam': '302006',
-  'Other / All Jaipur': '302001',
-};
 const TRAVEL_RADII = [
   { value: 5, label: '5 km' },
   { value: 10, label: '10 km' },
@@ -241,14 +218,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     error: string;
   } | null>(null);
   const [travelRadiusKm, setTravelRadiusKm] = useState(draft?.travelRadiusKm ?? 15);
-  const filteredAreas = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return SERVICE_AREAS;
-    return SERVICE_AREAS.filter((area) => {
-      const pincode = AREA_PINCODES[area] || '';
-      return area.toLowerCase().includes(q) || pincode.includes(q);
-    });
-  }, [searchQuery]);
 
   useEffect(() => {
     const pincode = searchQuery.trim();
@@ -873,13 +842,15 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             value={personal.fullName}
             error={fieldErrors.fullName}
             onChangeText={(value) => {
-              setPersonal({ ...personal, fullName: value });
-              setBankDetails((current) => ({ ...current, accountHolderName: value }));
-              setFieldError('fullName', isNameCharactersValid(value) ? undefined : 'Use letters only for your full name.');
+              const nextName = sanitizeNameInput(value);
+              setPersonal({ ...personal, fullName: nextName });
+              setBankDetails((current) => ({ ...current, accountHolderName: nextName }));
+              setFieldError('fullName', isNameCharactersValid(nextName) ? undefined : 'Use letters only for your full name.');
               if (personal.emergencyContactName?.trim()) {
-                setFieldError('emergencyContactName', getContactNameError(personal.emergencyContactName, value));
+                setFieldError('emergencyContactName', getContactNameError(personal.emergencyContactName, nextName));
               }
             }}
+            autoCapitalize="words"
             inputRef={(ref) => { fieldRefs.current.fullName = ref; }}
             onLayout={(event) => { fieldPositions.current.fullName = event.nativeEvent.layout.y; }}
           />
@@ -908,20 +879,24 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             inputRef={(ref) => { fieldRefs.current.address = ref; }}
             onLayout={(event) => { fieldPositions.current.address = event.nativeEvent.layout.y; }}
           />
-          <Text style={styles.fieldLabel}>Emergency Contact Details</Text>
+          <Text style={styles.fieldLabel}>Emergency contact</Text>
+          <Text style={styles.helper}>Enter a person's name and a different mobile number. The name box does not accept numbers.</Text>
           <AppTextInput
-            label="Contact Name (not a number · letters only)"
+            label="Emergency contact name"
             value={personal.emergencyContactName || ''}
             error={fieldErrors.emergencyContactName}
             onChangeText={(value) => {
-              setPersonal({ ...personal, emergencyContactName: value });
-              setFieldError('emergencyContactName', value.trim() ? getContactNameError(value, personal.fullName) : undefined);
+              const nextName = sanitizeNameInput(value);
+              setPersonal({ ...personal, emergencyContactName: nextName });
+              setFieldError('emergencyContactName', nextName.trim() ? getContactNameError(nextName, personal.fullName) : undefined);
             }}
+            placeholder="e.g. Ramesh Kumar"
+            autoCapitalize="words"
             inputRef={(ref) => { fieldRefs.current.emergencyContactName = ref; }}
             onLayout={(event) => { fieldPositions.current.emergencyContactName = event.nativeEvent.layout.y; }}
           />
           <PhoneNumberInput
-            label="Alternative Contact Number (different from your registered number)"
+            label="Emergency contact number"
             value={personal.emergencyContact}
             error={fieldErrors.emergencyContact}
             onChangeText={(value) => {
@@ -931,6 +906,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             inputRef={(ref) => { fieldRefs.current.emergencyContact = ref; }}
             onLayout={(event) => { fieldPositions.current.emergencyContact = event.nativeEvent.layout.y; }}
           />
+          <Text style={styles.helper}>Use a 10-digit number that is different from your registered mobile number.</Text>
           <View style={styles.infoBox}>
             <Text style={styles.infoIcon}>💡</Text>
             <Text style={styles.infoText}>Keep your details accurate. They will be verified during onboarding.</Text>
@@ -1124,57 +1100,73 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
-          <Text style={styles.helper}>Select every zone where you can take service requests.</Text>
+          <Text style={styles.helper}>Enter any 6-digit PIN code. Area names load automatically, then tap the area you serve.</Text>
           <AppTextInput
-            label="Search by Pincode or Area Name"
+            label="PIN code"
             value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="e.g. 302022 or Sitapura"
+            onChangeText={(value) => setSearchQuery(value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="e.g. 302022"
+            keyboardType="numeric"
+            maxLength={6}
             onLayout={(event) => { fieldPositions.current.serviceAreas = event.nativeEvent.layout.y; }}
           />
           {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.loading ? (
-            <Text style={styles.helper}>Finding areas for {pincodeLookup.pincode}…</Text>
+            <Text style={styles.helper}>Finding area names for PIN {pincodeLookup.pincode}…</Text>
           ) : null}
           {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.error ? (
-            <Text style={[styles.helper, { color: theme.colors.error }]}>{pincodeLookup.error}</Text>
+            <Text style={[styles.helper, { color: theme.colors.error }]}>
+              {pincodeLookup.error}
+              {serviceAreas.length ? ` You can select: ${serviceAreas.join(', ')}.` : ''}
+            </Text>
           ) : null}
           {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.locations.length ? (
             <>
-              <Text style={styles.fieldLabel}>Locations for PIN code {pincodeLookup.pincode}</Text>
+              {serviceAreas.length > 0 && !pincodeLookup.locations.some((location) => (
+                serviceAreas.some((area) => areaMatchesLocation(area, location))
+              )) ? (
+                <Text style={[styles.helper, { color: theme.colors.error }]}>
+                  You do not work in this PIN code area. You can select: {serviceAreas.join(', ')}.
+                </Text>
+              ) : null}
+              <Text style={styles.fieldLabel}>Select area for PIN {pincodeLookup.pincode}</Text>
               <View style={styles.roleGrid}>
                 {pincodeLookup.locations.map((location, index) => {
-                  const areaName = location.district ? `${location.name}, ${location.district}` : location.name;
+                  const areaName = formatPincodeLocation(location);
+                  const selected = serviceAreas.some((area) => areaMatchesLocation(area, location));
                   return (
                     <SelectionCard
                       key={`${location.pincode}-${areaName}-${index}`}
                       title={areaName}
                       value={areaName}
-                      selected={serviceAreas.includes(areaName)}
-                      onPress={() => setServiceAreas((current) => current.includes(areaName)
-                        ? current.filter((area) => area !== areaName)
-                        : [...current, areaName])}
+                      selected={selected}
+                      onPress={() => setServiceAreas((current) => (
+                        current.some((area) => areaMatchesLocation(area, location))
+                          ? current.filter((area) => !areaMatchesLocation(area, location))
+                          : [...current, areaName]
+                      ))}
                     />
                   );
                 })}
               </View>
             </>
+          ) : searchQuery.trim() !== '' && !/^\d{6}$/.test(searchQuery.trim()) ? (
+            <Text style={styles.helper}>Enter a 6-digit PIN code to see area names.</Text>
           ) : null}
-          <Text style={styles.helper}>Search results ({filteredAreas.length})</Text>
-          <View style={styles.roleGrid}>
-            {filteredAreas.map((area) => (
-              <SelectionCard
-                key={area}
-                title={area}
-                value={area}
-                selected={serviceAreas.includes(area)}
-                onPress={() => setServiceAreas((current) => current.includes(area)
-                  ? current.filter((item) => item !== area)
-                  : [...current, area])}
-              />
-            ))}
-          </View>
-          {filteredAreas.length === 0 && searchQuery.trim() !== '' ? (
-            <Text style={styles.helper}>No area found for this pincode or name.</Text>
+          {serviceAreas.length ? (
+            <>
+              <Text style={styles.fieldLabel}>Selected service areas</Text>
+              <View style={styles.roleGrid}>
+                {serviceAreas.map((area) => (
+                  <SelectionCard
+                    key={area}
+                    title={area}
+                    value={area}
+                    selected
+                    onPress={() => setServiceAreas((current) => current.filter((item) => item !== area))}
+                  />
+                ))}
+              </View>
+            </>
           ) : null}
           <Text style={styles.fieldLabel}>Maximum travel radius</Text>
           <View style={styles.optionGrid}>
@@ -1196,6 +1188,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
         <Text style={[styles.reviewHeading, { color: colors.text }]}>Application summary</Text>
         <ReviewRow label="Name" value={personal.fullName} />
+        <ReviewRow label="Emergency contact name" value={personal.emergencyContactName} />
+        <ReviewRow label="Emergency contact number" value={personal.emergencyContact} />
         <ReviewRow label="Mobile" value={mobile} />
         <ReviewRow label="Email" value={email || 'Not provided'} />
         <ReviewRow label="Partner role" value={partnerType ? theme.roleLabels[partnerType] : 'Not selected'} />

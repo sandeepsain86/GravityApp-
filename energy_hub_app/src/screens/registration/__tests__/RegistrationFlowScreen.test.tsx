@@ -91,13 +91,11 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.queryByText('Review 5')).toBeNull();
     expect(screen.getByText(/Step \d+ of 5/)).toBeTruthy();
     expect(screen.getByText('Current Address')).toBeTruthy();
-    expect(screen.getByText('Emergency Contact Name')).toBeTruthy();
-    expect(screen.getByText('Alternative Number (required · different from registered number)')).toBeTruthy();
     expect(screen.getByText('Take profile photo')).toBeTruthy();
-    expect(screen.getByText('Emergency Contact Details')).toBeTruthy();
-    expect(screen.getByText('Contact Name (not a number · letters only)')).toBeTruthy();
-    expect(screen.getByText('Alternative Contact Number (different from your registered number)')).toBeTruthy();
-    expect(screen.getByText('Add profile photo')).toBeTruthy();
+    expect(screen.getByText('Emergency contact')).toBeTruthy();
+    expect(screen.getByText('Emergency contact name')).toBeTruthy();
+    expect(screen.getByText('Emergency contact number')).toBeTruthy();
+    expect(screen.getByText('Enter a person\'s name and a different mobile number. The name box does not accept numbers.')).toBeTruthy();
     expect(screen.getByText('Tell us about yourself')).toBeTruthy();
   });
 
@@ -144,8 +142,8 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Contact Number (different from your registered number)'), '987654321');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact number'), '987654321');
     fireEvent.press(screen.getByText('Save personal details'));
 
     await waitFor(() => expect(screen.getByText('Enter a valid 10-digit Indian alternative (emergency contact) mobile number.')).toBeTruthy());
@@ -160,8 +158,8 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '31/02/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Contact Number (different from your registered number)'), '9876543201');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact number'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
 
     await waitFor(() => expect(screen.getByText('Enter a valid date of birth in DD/MM/YYYY format.')).toBeTruthy());
@@ -177,8 +175,8 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
-    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Emergency Contact');
-    fireEvent.changeText(screen.getByLabelText('Alternative Contact Number (different from your registered number)'), '9876543201');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact number'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
     await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
     expect(screen.queryByText('Documents 3')).toBeNull();
@@ -214,28 +212,26 @@ describe('RegistrationFlowScreen', () => {
     expect(accountHolderInput.props.editable).toBe(false);
   });
 
-  it('marks full and contact names containing digits as invalid', async () => {
-    mockSavePersonalDetails.mockClear();
+  it('strips digits from full and emergency contact names', async () => {
     const screen = renderFlow('service_partner');
     await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
 
     fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Partner 123');
-    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), 'Contact 456');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Contact 456');
 
-    expect(screen.getByText('Use letters only for your full name.')).toBeTruthy();
-    expect(screen.getByText('Use letters only for the contact name.')).toBeTruthy();
-    fireEvent.press(screen.getByText('Save personal details'));
-    expect(mockSavePersonalDetails).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Full Name (letters only)').props.value).toBe('Partner ');
+    expect(screen.getByLabelText('Emergency contact name').props.value).toBe('Contact ');
   });
 
   it('requires the emergency contact name to differ from the partner name', async () => {
+    mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
     await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
 
     fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Asha Partner');
-    fireEvent.changeText(screen.getByLabelText('Contact Name (not a number · letters only)'), '  asha   partner ');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact name'), '  asha   partner ');
 
-    expect(screen.getByText('Contact name must be different from your profile name.')).toBeTruthy();
+    expect(screen.getByText('Emergency contact name must be different from your profile name.')).toBeTruthy();
     fireEvent.press(screen.getByText('Save personal details'));
     expect(mockSavePersonalDetails).not.toHaveBeenCalled();
   });
@@ -272,11 +268,49 @@ describe('RegistrationFlowScreen', () => {
     });
     const screen = renderFlow('service_partner', false, true);
 
-    await screen.findByLabelText('Search by Pincode or Area Name');
-    fireEvent.changeText(screen.getByLabelText('Search by Pincode or Area Name'), '302012');
-    expect(await screen.findByText('Locations for PIN code 302012')).toBeTruthy();
+    await screen.findByLabelText('PIN code');
+    fireEvent.changeText(screen.getByLabelText('PIN code'), '302012');
+    expect(await screen.findByText('Select area for PIN 302012')).toBeTruthy();
     expect(mockLookupPincode).toHaveBeenCalledWith('302012');
-    fireEvent.press(screen.getByLabelText('Devi Nagar, Jaipur'));
-    expect(screen.getByLabelText('Devi Nagar, Jaipur').props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByLabelText('Devi Nagar, Jaipur, Rajasthan'));
+    expect(screen.getAllByLabelText('Devi Nagar, Jaipur, Rajasthan')[0].props.accessibilityState.checked).toBe(true);
+  });
+
+  it('warns when a looked-up PIN area is outside the already selected service areas', async () => {
+    mockGetRegistration.mockResolvedValueOnce({
+      data: {
+        personalDetails: {
+          fullName: 'Test Partner',
+          dateOfBirth: '01/01/1990',
+          address: 'Jaipur',
+          emergencyContactName: 'Emergency Contact',
+          emergencyContact: '9876543201',
+        },
+        professionalDetails: {
+          partnerType: 'service_partner',
+          experience: '1 – 3 years',
+          qualification: 'ITI — Electrician Trade',
+          categories: ['Electrician'],
+        },
+        bankDetails: {
+          accountNumber: '1234567890',
+          ifscCode: 'HDFC0001234',
+        },
+        serviceAreas: 'Mansarovar',
+      },
+    });
+    mockGetDocumentChecklist.mockResolvedValueOnce({
+      data: DOCUMENTS_BY_ROLE.service_partner.map((document) => ({ type: document.id, uploaded: true })),
+    });
+    mockLookupPincode.mockResolvedValueOnce({
+      data: {
+        locations: [{ name: 'Devi Nagar', district: 'Jaipur', state: 'Rajasthan', pincode: '302012' }],
+      },
+    });
+    const screen = renderFlow('service_partner', false, true);
+
+    await screen.findByLabelText('PIN code');
+    fireEvent.changeText(screen.getByLabelText('PIN code'), '302012');
+    expect(await screen.findByText('You do not work in this PIN code area. You can select: Mansarovar.')).toBeTruthy();
   });
 });

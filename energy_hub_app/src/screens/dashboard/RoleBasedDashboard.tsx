@@ -220,22 +220,8 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     setAvailabilityError('');
     let statusUpdated = false;
     try {
-      let location: Awaited<ReturnType<typeof captureJobLocation>> | null = null;
-      if (!isOnline && role === 'service_partner') {
-        try {
-          location = await captureJobLocation();
-        } catch {
-          setAvailabilityError('Could not access location. Check app location permission and device Location settings, then try again.');
-          return;
-        }
-        if (location.status !== 'granted') {
-          setAvailabilityError(location.status === 'denied'
-            ? 'Allow foreground location to receive nearby service jobs.'
-            : 'Location is unavailable. Turn on Location services and try again; indoor GPS may need a few moments.');
-          return;
-        }
-      }
-      const response = await apiService.setOnlineStatus(!isOnline);
+      const goingOnline = !isOnline;
+      const response = await apiService.setOnlineStatus(goingOnline);
       statusUpdated = true;
       setDashboard((current: any) => ({
         ...current,
@@ -243,14 +229,25 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       }));
       const availabilityIdentity = user?.id || user?.mobile;
       if (availabilityIdentity) {
-        await saveManualAvailabilityPreference(availabilityIdentity, !isOnline);
+        await saveManualAvailabilityPreference(availabilityIdentity, goingOnline);
         setPendingAvailabilityPreference(null);
       }
-      if (!isOnline && location?.status === 'granted') {
+      if (goingOnline && role === 'service_partner') {
         try {
-          await apiService.updatePartnerMatchingLocation(location.location);
-        } catch (_locationError) {
-          setAvailabilityError('You are online, but your matching location could not be updated.');
+          const location = await captureJobLocation();
+          if (location.status !== 'granted') {
+            setAvailabilityError(location.status === 'denied'
+              ? 'You are online. Allow foreground location to receive nearby service jobs.'
+              : 'You are online. Turn on Location services so nearby jobs can match you.');
+          } else {
+            try {
+              await apiService.updatePartnerMatchingLocation(location.location);
+            } catch (_locationError) {
+              setAvailabilityError('You are online, but your matching location could not be updated.');
+            }
+          }
+        } catch {
+          setAvailabilityError('You are online. Check app location permission and device Location settings to receive nearby jobs.');
         }
       }
       if (!isOnline && role === 'service_partner') {
@@ -526,7 +523,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
             <View style={styles.availabilityCopy}>
               <Text style={styles.availabilityTitle}>{isOnline ? 'You are online' : 'You are offline'}</Text>
               <Text style={styles.availabilitySubtitle}>
-                {profile.isBusy ? 'On a job · finish current work before changing availability' : 'Tap the status button to switch availability'}
+                {profile.isBusy ? 'On a job · finish current work before changing availability' : 'Starts online. Turn it off only when you want to stop receiving jobs.'}
               </Text>
             </View>
             <TouchableOpacity

@@ -40,8 +40,10 @@ jest.mock('../../../flows/useCompanySites', () => ({
     reload: jest.fn(),
   }),
 }));
+let mockCompany = null;
+
 jest.mock('../../../hooks/useAuth', () => ({
-  useAuth: () => ({ company: null }),
+  useAuth: () => ({ company: mockCompany }),
 }));
 jest.mock('../../../utils/pickAttachments', () => ({ pickAttachmentPhotos: jest.fn() }));
 jest.mock('../../../utils/pickServiceDocuments', () => ({ pickServiceDocuments: jest.fn() }));
@@ -122,6 +124,10 @@ const completedTrail = [
 ];
 
 describe('ServiceStepScreen charge visibility', () => {
+  beforeEach(() => {
+    mockCompany = null;
+  });
+
   it('does not show the service charge after a work type is selected', async () => {
     mockDraft = {
       categoryId: 'electrician',
@@ -143,7 +149,7 @@ describe('ServiceStepScreen charge visibility', () => {
       tree = renderer.create(<ServiceStepScreen />);
     });
 
-    expect(screenText(tree)).not.toContain('SERVICE CHARGE');
+    expect(screenText(tree)).not.toContain('Service charge');
     act(() => tree.unmount());
   });
 
@@ -175,7 +181,29 @@ describe('ServiceStepScreen charge visibility', () => {
       tree = renderer.create(<ServiceStepScreen />);
     });
 
-    expect(screenText(tree)).not.toContain('SERVICE CHARGE');
+    expect(screenText(tree)).not.toContain('Service charge');
+    act(() => tree.unmount());
+  });
+
+  it('does not show the service charge until a priority is selected', async () => {
+    mockDraft = {
+      categoryId: 'electrician',
+      categoryName: 'Electrical',
+      categoryCode: 'electrician',
+      priorityLevel: '',
+      trail: completedTrail,
+      answers: {},
+      steps: workTypeSteps,
+    };
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<ServiceStepScreen />);
+    });
+
+    const text = screenText(tree);
+    expect(text).toContain('WHICH SITE?');
+    expect(text).not.toContain('Service charge');
     act(() => tree.unmount());
   });
 
@@ -197,11 +225,41 @@ describe('ServiceStepScreen charge visibility', () => {
 
     const text = screenText(tree);
     expect(text).toContain('WHICH SITE?');
-    expect(text).toContain('SERVICE CHARGE');
+    expect(text).toContain('Service charge');
     expect(text).toContain('₹499');
+    expect(text).not.toContain('This amount is for the selected service');
     expect(text).not.toContain('Priority extra charge');
     expect(text).not.toContain('₹200');
     expect(text).not.toContain('₹150');
+    act(() => tree.unmount());
+  });
+
+  it('merges company details into the charge card after priority is selected', async () => {
+    mockCompany = {
+      companyName: 'Example Industries',
+      gstNumber: '22AAAAA0000A1Z5',
+    };
+    mockDraft = {
+      categoryId: 'electrician',
+      categoryName: 'Electrical',
+      categoryCode: 'electrician',
+      priorityLevel: 'standard',
+      trail: completedTrail,
+      answers: {},
+      steps: workTypeSteps,
+    };
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<ServiceStepScreen />);
+    });
+
+    const text = screenText(tree);
+    expect(text).toContain('₹499');
+    expect(text).toContain('Service charge');
+    expect(text).toContain('Example Industries');
+    expect(text).toContain('GSTIN: 22AAAAA0000A1Z5');
+    expect(text).not.toContain('COMPANY DETAILS');
     act(() => tree.unmount());
   });
 
@@ -223,7 +281,7 @@ describe('ServiceStepScreen charge visibility', () => {
     });
 
     const text = screenText(tree);
-    expect(text).toContain('SERVICE CHARGE');
+    expect(text).toContain('Service charge');
     expect(text).toContain('₹699');
     expect(text).not.toContain('Priority extra charge');
     act(() => tree.unmount());
@@ -263,7 +321,7 @@ describe('ServiceStepScreen charge visibility', () => {
       tree = renderer.create(<ServiceStepScreen />);
     });
 
-    expect(screenText(tree)).not.toContain('SERVICE CHARGE');
+    expect(screenText(tree)).not.toContain('Service charge');
     act(() => tree.unmount());
   });
 });

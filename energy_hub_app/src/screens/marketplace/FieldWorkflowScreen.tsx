@@ -47,9 +47,16 @@ interface FieldWorkflowScreenProps {
   navigation: any;
   embedded?: boolean;
   onJobChange?: (job: any) => void;
+  onReportDispute?: () => void;
 }
 
-export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route, navigation, embedded = false, onJobChange }) => {
+export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
+  route,
+  navigation,
+  embedded = false,
+  onJobChange,
+  onReportDispute,
+}) => {
   const { colors } = useUserPreferences();
   const { jobId } = route.params;
   const [job, setJob] = useState<any>(route.params.job || null);
@@ -647,8 +654,12 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
   const cancellationLocked = Boolean(activeCancellation)
     || job?.status === 'cancelled'
     || ['cancelled', 'cancellation_pending', 'cancellation_disputed'].includes(job?.stage);
+  const diagnosisComplete = step > 2 || ['diagnosed', 'parts_used', 'photos_done', 'completed'].includes(String(job?.stage || ''));
   const workflowContent = (
     <>
+      {embedded ? (
+        trackingNotice ? <Text style={styles.notice}>{trackingNotice}</Text> : null
+      ) : (
       <View style={styles.jobSummary}>
         <View style={styles.summaryHeading}>
           <View style={styles.summaryCopy}>
@@ -661,6 +672,8 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
         </View>
         {jobLocation ? <Text style={styles.locationText} numberOfLines={2}>{jobLocation}</Text> : null}
         {trackingNotice ? <Text style={styles.notice}>{trackingNotice}</Text> : null}
+      </View>
+      )}
         {job?.jobType === 'service' && job?.trip ? (
           <View style={styles.progressCard}>
             <Text style={styles.progressTitle}>Travel estimate · ₹{job.trip.perKmRate}/km</Text>
@@ -682,7 +695,6 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
         {isTrackingJobActive && locationTrackingAllowed === false ? (
           <AppButton title="Enable live location" onPress={enableLiveLocation} style={styles.finishButton} />
         ) : null}
-      </View>
       {isQuickServiceJob && isTrackingJobActive && !activeCancellation ? (
         <View style={styles.progressCard}>
           <Text style={styles.progressTitle}>Need help or need to stop?</Text>
@@ -827,6 +839,28 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                   </>
                 )) : null}
                 {number === 2 ? (
+                  diagnosisComplete ? (
+                    <>
+                      <Text style={styles.checkedInTitle}>Diagnosis saved</Text>
+                      {findings ? <Text style={styles.body}>{findings}</Text> : null}
+                      {issueTags.length ? (
+                        <View style={styles.tagGrid}>
+                          {issueTags.map((tag) => (
+                            <View key={tag} style={[styles.issueTag, styles.issueTagSelected]}>
+                              <Text style={[styles.issueText, styles.issueTextSelected]}>{tag}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                      {onReportDispute ? (
+                        <AppButton
+                          title="Report a job dispute"
+                          variant="outline"
+                          onPress={onReportDispute}
+                        />
+                      ) : null}
+                    </>
+                  ) : (
                   <>
                     <AppTextInput label="Findings" value={findings} onChangeText={setFindings} placeholder="What did you find? Describe the root cause of the fault." multiline styleOverride={styles.multiline} />
                     <Text style={styles.fieldLabel}>Confirmed issue tags</Text>
@@ -850,6 +884,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({ route,
                       disabled={!active}
                     />
                   </>
+                  )
                 ) : null}
                 {number === 3 ? (
                   <>

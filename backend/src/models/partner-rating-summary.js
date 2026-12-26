@@ -22,8 +22,6 @@ async function readPartnerSummary(partnerId, client) {
   }
   const result = await client.query(ratingSummarySql('WHERE partner_id = $1'), [partnerId]);
   const rows = Array.isArray(result) ? result : (result?.rows || []);
-  const result = await client.query(ratingSummarySql('WHERE partner_id = $1'), [partnerId]);
-  const rows = Array.isArray(result) ? result : result.rows;
   return { rating: Number(rows[0]?.average_rating ?? 0), rating_count: rows[0]?.rating_count ?? 0 };
 }
 

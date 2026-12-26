@@ -103,7 +103,7 @@ export function ServiceStepScreen() {
   const otherWorkType = /^other$/i.test(String((firstChoice && firstChoice.optionName) || '').trim());
   const priorityExtra = priorityLevel && priorityLevel !== 'standard' ? priorityOffer : 0;
   const bookingTotal = (taskCharge ? taskCharge.charge : 0) + priorityExtra;
-  const showChargeCard = Boolean(finished && taskCharge && firstChoice && !otherWorkType);
+  const showChargeCard = Boolean(finished && priorityLevel && taskCharge && firstChoice && !otherWorkType);
   const progress = finished ? phaseProgress(trail, 'site') : stepProgress(trail, current.title);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const sectionY = useRef({});
@@ -657,14 +657,13 @@ export function ServiceStepScreen() {
               }}
             />
           ) : null}
-          {company && (company.companyName || company.gstNumber || company.gst) ? (
+          {!showChargeCard && company && (company.companyName || company.gstNumber || company.gst) ? (
             <View style={[styles.companyCard, {
               backgroundColor: colors.surface,
               borderColor: colors.border,
               borderRadius: radius.card,
             }]}
             >
-              <Text style={type.label}>COMPANY DETAILS</Text>
               {company.companyName ? <Text style={type.body}>{company.companyName}</Text> : null}
               {company.gstNumber || company.gst ? (
                 <Text style={type.small}>{`GSTIN: ${company.gstNumber || company.gst}`}</Text>
@@ -673,26 +672,31 @@ export function ServiceStepScreen() {
           ) : null}
           {errors.siteId ? <Text style={[type.small, { color: colors.danger }]}>{errors.siteId}</Text> : null}
           {showChargeCard ? (
-            <View style={[styles.feeTotalCard, {
+            <View style={[styles.bookingCard, {
               backgroundColor: colors.primary,
-              borderColor: colors.primaryDark,
               borderRadius: radius.card,
             }]}
             >
-              <View style={[styles.feeIcon, { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: radius.md }]}>
-                <Glyph name="cover" color={colors.onAccent} size={22} />
-              </View>
-              <View style={styles.feeCopy}>
-                <Text style={[type.label, { color: colors.onAccent, opacity: 0.9 }]}>
-                  SERVICE CHARGE · {taskCharge.label}
-                </Text>
-                <Text style={[styles.feeAmount, { color: colors.onAccent }]}>
-                  {formatCharge(bookingTotal)}
-                </Text>
-                <Text style={[type.small, { color: colors.onAccent, opacity: 0.86 }]}>
-                  This amount is for the selected service. It updates when you change priority.
-                </Text>
-              </View>
+              <Text style={[styles.bookingAmount, { color: colors.onAccent }]}>
+                {formatCharge(bookingTotal)}
+              </Text>
+              <Text style={[styles.bookingLabel, { color: colors.onAccent }]}>
+                Service charge
+              </Text>
+              {company && (company.companyName || company.gstNumber || company.gst) ? (
+                <View style={styles.bookingMeta}>
+                  {company.companyName ? (
+                    <Text style={[styles.bookingMetaText, { color: colors.onAccent }]} numberOfLines={1}>
+                      {company.companyName}
+                    </Text>
+                  ) : null}
+                  {company.gstNumber || company.gst ? (
+                    <Text style={[styles.bookingMetaText, { color: colors.onAccent }]} numberOfLines={1}>
+                      {`GSTIN: ${company.gstNumber || company.gst}`}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -723,29 +727,34 @@ const styles = StyleSheet.create({
   section: {
     gap: 10,
   },
-  feeAmount: {
-    fontSize: 24,
-    lineHeight: 30,
+  bookingCard: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 2,
+  },
+  bookingAmount: {
+    fontSize: 28,
+    lineHeight: 34,
     fontWeight: '800',
     letterSpacing: -0.4,
   },
-  feeTotalCard: {
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1.5,
+  bookingLabel: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    opacity: 0.88,
   },
-  feeIcon: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  feeCopy: {
-    flex: 1,
-    minWidth: 0,
+  bookingMeta: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.28)',
     gap: 2,
+  },
+  bookingMetaText: {
+    fontSize: 13,
+    lineHeight: 18,
+    opacity: 0.9,
   },
   choiceGrid: {
     flexDirection: 'row',
