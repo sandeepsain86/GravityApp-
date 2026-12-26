@@ -181,7 +181,8 @@ export const RootNavigator: React.FC = () => {
     const shouldOpenAdmin = activeRole === 'admin';
     const shouldResumeRegistration = Boolean(
       registrationDraft?.registrationId
-      && (user?.status === 'pending' || user?.status === 'needs_information')
+      && (user?.status === 'needs_information'
+        || (user?.status === 'pending' && Number(registrationDraft.currentStep || 1) < 5))
       && user?.role !== 'admin'
       && (!registrationDraft.partnerRole || registrationDraft.partnerRole === user?.role)
     );

@@ -32,6 +32,14 @@ export class JobsPage {
   readonly sortBy = signal<JobSort>('urgency');
   readonly selectedJobId = signal<string | null>(null);
   readonly clockNow = signal(Date.now());
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.ops.jobsTotal() / this.ops.jobsPageSize)));
+  readonly showingStart = computed(() =>
+    this.ops.jobsTotal() ? (this.ops.jobsPage() - 1) * this.ops.jobsPageSize + 1 : 0,
+  );
+  readonly showingEnd = computed(() =>
+    Math.min(this.ops.jobsPage() * this.ops.jobsPageSize, this.ops.jobsTotal()),
+  );
+  readonly changingPage = signal(false);
   readonly assignmentNotice = signal<string | null>(null);
   readonly assignmentError = signal<string | null>(null);
   readonly refreshingJobs = signal(false);
@@ -99,6 +107,16 @@ export class JobsPage {
     }
   }
 
+  async changePage(page: number): Promise<void> {
+    if (this.changingPage() || page < 1 || page > this.pageCount()) return;
+    this.changingPage.set(true);
+    try {
+      await this.ops.changeJobsPage(page);
+    } finally {
+      this.changingPage.set(false);
+    }
+  }
+
   readonly filteredJobs = computed(() => {
     const search = this.searchTerm().trim().toLocaleLowerCase();
     const filter = this.activeFilter();
@@ -148,8 +166,8 @@ export class JobsPage {
 
   count(filter: JobFilter): number {
     const jobs = this.ops.jobs();
-    if (filter === 'all') return jobs.length;
-    if (filter === 'unassigned') return this.ops.unassignedJobs().length;
+    if (filter === 'all') return this.ops.jobsTotal();
+    if (filter === 'unassigned') return jobs.filter((job) => job.status === 'unassigned').length;
     if (filter === 'sla-risk') return jobs.filter((job) => this.isSlaRisk(job)).length;
     return jobs.filter((job) => job.status === filter).length;
   }

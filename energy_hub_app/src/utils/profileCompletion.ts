@@ -2,10 +2,11 @@ import { UserRole } from '../types';
 
 export const DOCUMENTS_BY_ROLE: Record<UserRole, Array<{ id: string; label: string; required: boolean }>> = {
   service_partner: [
-    { id: 'id_proof', label: 'ID Proof', required: true },
+    { id: 'id_proof', label: 'Aadhaar Card (ID Proof)', required: true },
     { id: 'address_proof', label: 'Address Proof', required: true },
     { id: 'educational_certificate', label: 'Educational Certificate', required: true },
-    { id: 'certification', label: 'Professional Certifications', required: false },
+    { id: 'certification', label: 'Professional Certifications', required: true },
+    { id: 'cancelled_cheque', label: 'Cancelled Cheque', required: true },
   ],
   repairing_partner: [
     { id: 'business_registration', label: 'Business Registration', required: true },
@@ -37,6 +38,7 @@ export interface ProfileCompletionData {
   emergencyContactName?: string;
   emergencyContact?: string;
   yearsExperience?: string | number;
+  businessName?: string;
   qualification?: string;
   qualificationDetails?: string;
   specializationStatus?: string;
@@ -75,15 +77,21 @@ export function calculateProfileCompletion(
   const data = profile || {};
   const role = (data.role || 'service_partner') as UserRole;
   const requiredDocuments = DOCUMENTS_BY_ROLE[role] || DOCUMENTS_BY_ROLE.service_partner;
-  const uploadedDocuments = data.documents || [];
+  const uploadedDocuments = Array.isArray(data.documents) ? data.documents : [];
   const documentsComplete = requiredDocuments
     .filter((document) => document.required)
     .every((required) => uploadedDocuments.some((document) => (
+      !!document
+      &&
       document.type === required.id && document.status !== 'rejected'
     )));
-  const hasServiceArea = Boolean(data.serviceAreaDetails?.some((area) => (
-    hasValue(area.name) && (!hasValue(area.pincode) || /^\d{6}$/.test(String(area.pincode)))
-  )) || data.serviceAreas?.some(hasValue));
+  const serviceAreaDetails = Array.isArray(data.serviceAreaDetails) ? data.serviceAreaDetails : [];
+  const serviceAreas = Array.isArray(data.serviceAreas) ? data.serviceAreas : [];
+  const hasServiceArea = Boolean(serviceAreaDetails.some((area) => (
+    !!area
+    && hasValue(area.name)
+    && (!hasValue(area.pincode) || /^\d{6}$/.test(String(area.pincode)))
+  )) || serviceAreas.some(hasValue));
   const needsServiceArea = role === 'service_partner' || role === 'repairing_partner';
   const specializationComplete = hasSpecialization
     || data.specializationStatus === 'pending'
@@ -99,7 +107,9 @@ export function calculateProfileCompletion(
     {
       id: 'professional',
       title: 'Professional details',
-      complete: hasValue(data.yearsExperience) && hasValue(data.qualification || data.qualificationDetails),
+      complete: hasValue(data.businessName)
+        && hasValue(data.yearsExperience)
+        && hasValue(data.qualification || data.qualificationDetails),
     },
     { id: 'specialization', title: 'Specialization & skills', complete: specializationComplete },
     ...(needsServiceArea

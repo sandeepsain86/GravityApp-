@@ -249,6 +249,54 @@ test('job reader includes stored quote GST without requiring a GST column', asyn
   }
 });
 
+test('job list query loads a bounded, filtered page and returns its total count', async () => {
+  const queries = [];
+  const rows = await getJobs(async (sql, parameters = []) => {
+    queries.push({ sql, parameters });
+    if (/SELECT COUNT\(\*\)::int AS total/.test(sql)) return [{ total: 61 }];
+    if (sql.includes('FROM energy_provider.jobs job')) return [];
+    if (sql.includes('FROM energy_provider.job_stage_history')) return [];
+    if (sql.includes('FROM energy_provider.users partner')) return [];
+    throw new Error('Unexpected operations query');
+  }, { page: 3, pageSize: 20, status: 'completed' });
+
+  assert.deepEqual({ total: rows.total, page: rows.page, pageSize: rows.pageSize }, {
+    total: 61,
+    page: 3,
+    pageSize: 20,
+  });
+  const jobsQuery = queries.find(({ sql }) => sql.includes('FROM energy_provider.jobs job'));
+  assert.match(jobsQuery.sql, /WHERE job\.status = \$1/);
+  assert.match(jobsQuery.sql, /LIMIT \$2 OFFSET \$3/);
+  assert.deepEqual(jobsQuery.parameters, ['completed', 20, 40]);
+  const activityQuery = queries.find(({ sql }) => sql.includes('FROM energy_provider.job_stage_history'));
+  assert.match(activityQuery.sql, /JOIN energy_provider\.jobs job ON job\.id = history\.job_id/);
+  assert.deepEqual(activityQuery.parameters, ['completed', 400, 800]);
+  const partnerQuery = queries.find(({ sql }) => sql.includes('FROM energy_provider.users partner'));
+  assert.match(partnerQuery.sql, /LIMIT 20 OFFSET 40/);
+});
+
+test('invalid job status filters are ignored and page size is capped', async () => {
+  const queries = [];
+  const rows = await getJobs(async (sql, parameters = []) => {
+    queries.push({ sql, parameters });
+    if (/SELECT COUNT\(\*\)::int AS total/.test(sql)) return [{ total: 101 }];
+    if (sql.includes('FROM energy_provider.jobs job')) return [];
+    if (sql.includes('FROM energy_provider.job_stage_history')) return [];
+    if (sql.includes('FROM energy_provider.users partner')) return [];
+    throw new Error('Unexpected operations query');
+  }, { page: 2, pageSize: 5000, status: 'unexpected' });
+
+  assert.deepEqual({ total: rows.total, page: rows.page, pageSize: rows.pageSize }, {
+    total: 101,
+    page: 2,
+    pageSize: 100,
+  });
+  const jobsQuery = queries.find(({ sql }) => sql.includes('FROM energy_provider.jobs job'));
+  assert.doesNotMatch(jobsQuery.sql, /WHERE job\.status/);
+  assert.deepEqual(jobsQuery.parameters, [100, 100]);
+});
+
 test('job coordinates older than 90 minutes are retained as stale timestamps, not live locations', () => {
   const updatedAt = new Date(Date.now() - 91 * 60_000).toISOString();
   const job = mapJob({

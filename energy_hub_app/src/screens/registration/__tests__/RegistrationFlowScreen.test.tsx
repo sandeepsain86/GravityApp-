@@ -46,6 +46,13 @@ jest.mock('../../../services/api', () => ({
   },
 }));
 
+jest.mock('../../../services/imagePicker', () => ({
+  launchCameraAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [{ uri: 'file://portrait.jpg', base64: 'cGhvdG8=', mimeType: 'image/jpeg' }],
+  })),
+}));
+
 jest.mock('../../../providers/AuthProvider', () => ({
   useAuth: () => ({ logout: mockLogout }),
 }));
@@ -56,7 +63,7 @@ const HomeFallbackScreen = ({ navigation }: { navigation: { navigate: (route: 'P
 );
 
 describe('RegistrationFlowScreen', () => {
-  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false, startAtServiceArea = false) => render(
+  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false, startAtServiceArea = false, startAtDocuments = false) => render(
     <UserPreferencesProvider>
       <RegistrationProvider>
         <NavigationContainer>
@@ -69,8 +76,8 @@ describe('RegistrationFlowScreen', () => {
                 mobile: '9876543210',
                 email: 'partner@example.com',
                 partnerRole,
-                initialSection: startAtServiceArea ? 'serviceArea' : undefined,
-                resumeFromProfile: startAtServiceArea,
+                initialSection: startAtServiceArea ? 'serviceArea' : startAtDocuments ? 'documents' : undefined,
+                resumeFromProfile: startAtServiceArea || startAtDocuments,
               }}
             />
             <Stack.Screen name="Home" component={HomeFallbackScreen} />
@@ -83,12 +90,14 @@ describe('RegistrationFlowScreen', () => {
   it('shows registration sections with stepper matching example.html', async () => {
     const screen = renderFlow();
 
-    expect(screen.getByText('Full Name (letters only)')).toBeTruthy();
+    expect(screen.getByText('First name')).toBeTruthy();
+    expect(screen.getByText('Middle name (optional)')).toBeTruthy();
+    expect(screen.getByText('Last name')).toBeTruthy();
     expect(screen.getAllByText(/Professional/).length).toBeGreaterThan(0);
-    expect(screen.getByText('Personal 1')).toBeTruthy();
-    expect(screen.queryByText('Professional 2')).toBeNull();
+    expect(screen.getByText('Personal Details')).toBeTruthy();
+    expect(screen.queryByText('Professional Details 2')).toBeNull();
     expect(screen.queryByText('Documents 3')).toBeNull();
-    expect(screen.queryByText('Review 5')).toBeNull();
+    expect(screen.queryByText('Application Summary 5')).toBeNull();
     expect(screen.getByText(/Step \d+ of 5/)).toBeTruthy();
     expect(screen.getByText('Current Address')).toBeTruthy();
     expect(screen.getByText('Take profile photo')).toBeTruthy();
@@ -109,6 +118,35 @@ describe('RegistrationFlowScreen', () => {
 
     fireEvent.press(screen.getByText('Save personal details'));
     expect(await screen.findByText('Please correct the highlighted personal details.')).toBeTruthy();
+  });
+
+  it('lets partners continue without uploading documents or entering bank details', async () => {
+    mockGetRegistration.mockResolvedValueOnce({
+      data: {
+        personalDetails: {
+          fullName: 'Test Partner',
+          dateOfBirth: '01/01/1990',
+          address: 'Jaipur',
+          emergencyContactName: 'Emergency Contact',
+          emergencyContact: '9876543201',
+          profilePhoto: 'https://example.com/profile.jpg',
+        },
+        professionalDetails: {
+          partnerType: 'service_partner',
+          experience: '1 – 3 years',
+          qualification: 'ITI — Electrician Trade',
+          businessName: 'Test Services',
+          categories: ['Electrician'],
+        },
+        bankDetails: {},
+      },
+    });
+    const screen = renderFlow('service_partner', false, false, true);
+
+    expect(await screen.findByText(/You may skip uploads now and finish them from your dashboard/)).toBeTruthy();
+    fireEvent.press(screen.getByText('Save & continue (documents optional)'));
+
+    await waitFor(() => expect(screen.getByText('Area Details')).toBeTruthy());
   });
 
   it('returns to sign-in instead of opening Home when registration has no previous route', async () => {
@@ -137,9 +175,10 @@ describe('RegistrationFlowScreen', () => {
   it('rejects an invalid emergency contact before saving personal details', async () => {
     mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('First name')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Test');
+    fireEvent.changeText(screen.getByLabelText('Last name'), 'Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
@@ -153,9 +192,10 @@ describe('RegistrationFlowScreen', () => {
   it('rejects an invalid date of birth before saving personal details', async () => {
     mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('First name')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Test');
+    fireEvent.changeText(screen.getByLabelText('Last name'), 'Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '31/02/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
@@ -166,19 +206,39 @@ describe('RegistrationFlowScreen', () => {
     expect(mockSavePersonalDetails).not.toHaveBeenCalled();
   });
 
-  it('saves validated details after each registration section is continued', async () => {
-    mockSavePersonalDetails.mockResolvedValue({});
-    mockSaveProfessionalDetails.mockResolvedValue({});
+  it('requires a profile photo before allowing personal details to continue', async () => {
+    mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('First name')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Test Partner');
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Test');
+    fireEvent.changeText(screen.getByLabelText('Last name'), 'Partner');
     fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
     fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
     fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
     fireEvent.changeText(screen.getByLabelText('Emergency contact number'), '9876543201');
     fireEvent.press(screen.getByText('Save personal details'));
-    await waitFor(() => expect(screen.getByText('Professional 2')).toBeTruthy());
+
+    expect(await screen.findByText('Take a profile photo to continue.')).toBeTruthy();
+    expect(mockSavePersonalDetails).not.toHaveBeenCalled();
+  });
+
+  it('saves validated details after each registration section is continued', async () => {
+    mockSavePersonalDetails.mockResolvedValue({});
+    mockSaveProfessionalDetails.mockResolvedValue({});
+    const screen = renderFlow('service_partner');
+    await waitFor(() => expect(screen.getByText('First name')).toBeTruthy());
+
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Test');
+    fireEvent.changeText(screen.getByLabelText('Last name'), 'Partner');
+    fireEvent.changeText(screen.getByLabelText('Date of Birth'), '01/01/1990');
+    fireEvent.changeText(screen.getByLabelText('Current Address'), 'Jaipur');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Emergency Contact');
+    fireEvent.changeText(screen.getByLabelText('Emergency contact number'), '9876543201');
+    fireEvent.press(screen.getByLabelText('Take profile photo'));
+    await waitFor(() => expect(screen.getByLabelText('Retake profile photo')).toBeTruthy());
+    fireEvent.press(screen.getByText('Save personal details'));
+    await waitFor(() => expect(screen.getByText('Professional Details')).toBeTruthy());
     expect(screen.queryByText('Documents 3')).toBeNull();
     expect(mockSavePersonalDetails).toHaveBeenCalledTimes(1);
     expect(mockSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ currentStep: 2 }));
@@ -189,14 +249,14 @@ describe('RegistrationFlowScreen', () => {
     fireEvent.press(screen.getByLabelText('Panel / MCC'));
     expect(await screen.findByText('You can select up to 3 categories.')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('1 – 3 years'));
-    fireEvent.changeText(screen.getByLabelText('Business Name (optional)'), 'Jaipur Power Works');
+    fireEvent.changeText(screen.getByLabelText('Business Name'), 'Jaipur Power Works');
     fireEvent.press(screen.getByLabelText('ITI — Electrician Trade'));
     expect(screen.getByText('Years of Experience')).toBeTruthy();
     expect(screen.getByText('Highest Qualification')).toBeTruthy();
     fireEvent.press(screen.getByText('Save professional details'));
 
-    await waitFor(() => expect(screen.getByText('Documents 3')).toBeTruthy());
-    expect(screen.queryByText('Review 5')).toBeNull();
+    await waitFor(() => expect(screen.getAllByText('Documents').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Application Summary 5')).toBeNull();
     expect(mockSaveProfessionalDetails).toHaveBeenCalledTimes(1);
     expect(mockSaveProfessionalDetails).toHaveBeenCalledWith(
       expect.anything(),
@@ -214,21 +274,22 @@ describe('RegistrationFlowScreen', () => {
 
   it('strips digits from full and emergency contact names', async () => {
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('First name')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Partner 123');
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Partner 123');
     fireEvent.changeText(screen.getByLabelText('Emergency contact name'), 'Contact 456');
 
-    expect(screen.getByLabelText('Full Name (letters only)').props.value).toBe('Partner ');
+    expect(screen.getByLabelText('First name').props.value).toBe('Partner ');
     expect(screen.getByLabelText('Emergency contact name').props.value).toBe('Contact ');
   });
 
   it('requires the emergency contact name to differ from the partner name', async () => {
     mockSavePersonalDetails.mockClear();
     const screen = renderFlow('service_partner');
-    await waitFor(() => expect(screen.getByText('Full Name (letters only)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('First name')).toBeTruthy());
 
-    fireEvent.changeText(screen.getByLabelText('Full Name (letters only)'), 'Asha Partner');
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Asha');
+    fireEvent.changeText(screen.getByLabelText('Last name'), 'Partner');
     fireEvent.changeText(screen.getByLabelText('Emergency contact name'), '  asha   partner ');
 
     expect(screen.getByText('Emergency contact name must be different from your profile name.')).toBeTruthy();
@@ -245,11 +306,13 @@ describe('RegistrationFlowScreen', () => {
           address: 'Jaipur',
           emergencyContactName: 'Emergency Contact',
           emergencyContact: '9876543201',
+          profilePhoto: 'https://example.com/profile.jpg',
         },
         professionalDetails: {
           partnerType: 'service_partner',
           experience: '1 – 3 years',
           qualification: 'ITI — Electrician Trade',
+          businessName: 'Test Services',
           categories: ['Electrician'],
         },
         bankDetails: {
@@ -285,11 +348,13 @@ describe('RegistrationFlowScreen', () => {
           address: 'Jaipur',
           emergencyContactName: 'Emergency Contact',
           emergencyContact: '9876543201',
+          profilePhoto: 'https://example.com/profile.jpg',
         },
         professionalDetails: {
           partnerType: 'service_partner',
           experience: '1 – 3 years',
           qualification: 'ITI — Electrician Trade',
+          businessName: 'Test Services',
           categories: ['Electrician'],
         },
         bankDetails: {

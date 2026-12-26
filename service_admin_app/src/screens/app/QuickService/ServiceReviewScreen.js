@@ -355,33 +355,49 @@ export function ServiceReviewScreen() {
 
       {standard ? (
         <View style={[styles.chargeCard, {
-          backgroundColor: colors.primary,
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          borderWidth: 1,
           borderRadius: radius.card,
         }]}
         >
-          <Text style={[type.label, styles.chargeEyebrow]}>YOUR BOOKING CHARGES</Text>
+          <Text style={[type.label, { color: colors.textTertiary }]}>YOUR BOOKING CHARGES</Text>
           <View style={styles.chargeRow}>
-            <Text style={[type.body, styles.chargeLabel]}>{standard.label}</Text>
-            <Text style={[type.body, styles.chargeValue]}>
-              {formatCharge((standard.charge || 0) + priorityExtra)}
-            </Text>
+            <Text style={[type.body, { color: colors.text, flex: 1 }]}>{standard.label}</Text>
+            <Text style={[type.body, styles.billValue]}>{formatCharge(standard.charge || 0)}</Text>
           </View>
-          <Text style={[type.small, styles.chargeNote]}>
-            Travel or visit fees, if applicable, are calculated from the partner's GPS after the trip. Parts or additional work are quoted after inspection.
-          </Text>
+          {priorityExtra > 0 ? (
+            <View style={styles.chargeRow}>
+              <Text style={[type.body, { color: colors.text, flex: 1 }]}>Service priority extra</Text>
+              <Text style={[type.body, styles.billValue]}>{formatCharge(priorityExtra)}</Text>
+            </View>
+          ) : null}
           {recoveryBalance && Number(recoveryBalance.installmentAmount || 0) > 0 ? (
             <View style={styles.chargeRow}>
-              <Text style={[type.body, styles.chargeLabel]}>
-                Pending travel recovery installment ({recoveryBalance.currency || 'INR'})
+              <Text style={[type.body, { color: colors.text, flex: 1 }]}>
+                Pending travel recovery installment
               </Text>
-              <Text style={[type.body, styles.chargeValue]}>
+              <Text style={[type.body, styles.billValue]}>
                 ₹{Number(recoveryBalance.installmentAmount).toLocaleString('en-IN')}
               </Text>
             </View>
           ) : null}
+          <View style={[styles.chargeRow, styles.chargeTotalRow, { borderTopColor: colors.border }]}>
+            <Text style={[type.body, styles.billTotalLabel]}>Total</Text>
+            <Text style={[type.body, styles.billTotalValue]}>
+              {formatCharge(
+                (standard.charge || 0)
+                + priorityExtra
+                + Number((recoveryBalance && recoveryBalance.installmentAmount) || 0),
+              )}
+            </Text>
+          </View>
+          <Text style={[type.small, { color: colors.textSecondary }]}>
+            Travel or visit fees, if applicable, are calculated from the partner's GPS after the trip. Additional work is quoted after inspection.
+          </Text>
           {recoveryBalance && Number(recoveryBalance.outstandingBalance || 0) > 0 ? (
-            <Text style={[type.small, styles.chargeNote]}>
-              A pending travel recovery of ₹{Number(recoveryBalance.outstandingBalance).toLocaleString('en-IN')} will be collected in ₹20 installments added to the service charge on this and future requests.
+            <Text style={[type.small, { color: colors.textSecondary }]}>
+              A pending travel recovery of ₹{Number(recoveryBalance.outstandingBalance).toLocaleString('en-IN')} will be collected in ₹20 installments on this and future requests.
             </Text>
           ) : null}
         </View>
@@ -433,6 +449,17 @@ const styles = StyleSheet.create({
   chargeValue: {
     color: '#FFFFFF',
     fontWeight: '700',
+  },
+  billValue: {
+    fontWeight: '700',
+    textAlign: 'right',
+  },
+  billTotalLabel: {
+    fontWeight: '800',
+  },
+  billTotalValue: {
+    fontWeight: '800',
+    textAlign: 'right',
   },
   chargeTotalRow: {
     borderTopWidth: 1,

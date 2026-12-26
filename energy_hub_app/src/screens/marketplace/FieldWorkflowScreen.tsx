@@ -90,6 +90,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
   const [completion, setCompletion] = useState<any>(null);
   const [customerPayment, setCustomerPayment] = useState<any>(null);
   const [arrival, setArrival] = useState<any>(null);
+  const verifiedLocationRef = useRef<any>(null);
   const [settlementRating, setSettlementRating] = useState(0);
   const [settlementFeedback, setSettlementFeedback] = useState('');
   const tripLocationUpload = useRef(false);
@@ -139,14 +140,16 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
           }))
           : [{ name: '', quantity: '1', unitCost: '0' }]);
       }
+      const quoteApproved = nextJob.quote?.status === 'approved';
+      const isLinked = /^QS-\d{4}-\d{6}$/.test(String(nextJob.referenceId || ''));
       const stageSteps: Record<string, number> = {
         accepted: 1,
         checked_in: 2,
-        diagnosed: 3,
-        parts_used: 4,
-        customer_declined: 3,
-        photos_done: 5,
-        completed: 6,
+        diagnosed: isLinked && !quoteApproved ? 2 : 3,
+        parts_used: 3,
+        customer_declined: 2,
+        photos_done: 4,
+        completed: 5,
       };
       const currentStep = stageSteps[nextJob.stage] || 1;
       setStep(currentStep);
@@ -347,7 +350,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
           ? {
             ...job,
             ...(response.data?.trip ? { trip: response.data.trip } : {}),
-            stage: ['accepted', 'checked_in', 'diagnosed', 'parts_used', 'photos_done', 'completed'][nextStep - 1],
+            stage: ['accepted', 'checked_in', 'diagnosed', 'photos_done', 'completed'][nextStep - 1],
             status: nextStep >= 2 ? 'in_progress' : job.status,
           }
           : null;
@@ -368,6 +371,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
   const checkInAtSite = async () => {
     const location = await captureJobLocation({ requireFresh: true });
     setLocationTrackingAllowed(location.status === 'granted' ? true : location.status === 'denied' ? false : null);
+    verifiedLocationRef.current = location.status === 'granted' ? location.location : null;
     if (location.status === 'denied') {
       setTrackingNotice('Location permission is off. Precise location is required to check in.');
       setArrival(null);
@@ -389,6 +393,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
       setTrackingNotice(`Arrival verified within ${arrivalResult.radiusMeters}m. Confirm check-in now.`);
     } catch (arrivalError: any) {
       setArrival(null);
+      verifiedLocationRef.current = null;
       setError(arrivalError.response?.data?.message || 'Could not verify arrival. Refresh GPS and try again.');
     } finally {
       setWorking(false);
@@ -396,16 +401,24 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
   };
 
   const confirmSiteCheckIn = async () => {
-    const location = await captureJobLocation({ requireFresh: true });
+    const stored = verifiedLocationRef.current;
+    const freshEnough = stored && Date.now() - Number(stored.capturedAt || 0) <= 30000;
+    const location = freshEnough
+      ? { status: 'granted' as const, location: stored }
+      : await captureJobLocation({ requireFresh: true });
     if (location.status !== 'granted') {
       setArrival(null);
+      verifiedLocationRef.current = null;
       setError(location.status === 'denied'
         ? 'Location permission is required to check in.'
         : 'GPS is unavailable. Turn on location services and try again.');
       return;
     }
-    await runAction(() => apiService.checkIn(jobId, location.location), 2);
-    setArrival(null);
+    const response = await runAction(() => apiService.checkIn(jobId, location.location), 2);
+    if (response?.success) {
+      setArrival(null);
+      verifiedLocationRef.current = null;
+    }
   };
 
   const enableLiveLocation = async () => {
@@ -616,7 +629,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
         fileName: afterPhoto?.fileName || 'demo-after-photo-not-uploaded.jpg',
         fileRef: afterPhoto?.uri || 'demo://not-uploaded/after',
       },
-    ]), 5);
+    ]), 4);
     if (response?.success) await loadJob(true);
   };
 
@@ -643,7 +656,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
     );
   }
 
-  const titles = ['Check-in', 'Diagnosis', 'Parts', 'Photos', 'Sign-off'];
+  const titles = ['Check-in', 'Diagnosis', 'Photos', 'Sign-off'];
   const jobTitle = job?.title || job?.equipment || 'Service job';
   const jobLocation = [job?.siteArea, job?.siteAddress].filter(Boolean).join(', ');
   const isQuickServiceJob = /^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || ''));
@@ -793,6 +806,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
         const done = step > number;
         const active = step === number;
         const expanded = expandedStep === number;
+        if (number > step) return null;
         return (
           <View key={title} style={styles.workflowStep}>
             <Pressable
@@ -879,94 +893,85 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                     </Pressable>
                     <AppButton
                       title="Save diagnosis"
-                      onPress={() => runAction(() => apiService.saveDiagnosis(jobId, { findings, issueTags, recommendServiceCenter }), 3)}
+                      onPress={async () => {
+                        const response = await runAction(
+                          () => apiService.saveDiagnosis(jobId, { findings, issueTags, recommendServiceCenter }),
+                        );
+                        if (response?.success) await loadJob(true);
+                      }}
                       loading={working}
                       disabled={!active}
                     />
                   </>
                   )
                 ) : null}
-                {number === 3 ? (
-                  <>
-                    {job?.stage === 'customer_declined' ? (
-                      <Text style={styles.notice}>The customer declined the estimate. Do not continue repair work; the customer is completing the visit-fee flow.</Text>
-                    ) : job?.quote?.status === 'approved' ? (
-                      <Text style={styles.notice}>The customer approved this estimate. Continue with the agreed work.</Text>
-                    ) : job?.quote?.status === 'pending_customer' ? (
-                      <>
-                        <Text style={styles.notice}>Estimate submitted. Wait for the customer to approve it before using parts or continuing work.</Text>
-                        {Number(job.quote.prioritySurcharge || 0) > 0 ? (
-                          <Metric label="Customer priority extra charge" value={`₹${Number(job.quote.prioritySurcharge).toLocaleString('en-IN')}`} />
-                        ) : null}
-                        <Metric label="Estimate total" value={`₹${Number(job.quote.totalAmount || 0).toLocaleString('en-IN')}`} />
-                        <AppButton title="Refresh approval status" onPress={() => loadJob(true)} loading={working} />
-                      </>
-                    ) : (
-                      <>
+                {number === 2 && diagnosisComplete && isQuickServiceJob ? (
+                  job?.stage === 'customer_declined' ? (
+                    <Text style={styles.notice}>The customer declined the estimate. Do not continue repair work; the customer is completing the visit-fee flow.</Text>
+                  ) : job?.quote?.status === 'approved' ? (
+                    <Text style={styles.notice}>The customer approved this estimate. Continue with photos.</Text>
+                  ) : job?.quote?.status === 'pending_customer' ? (
+                    <>
+                      <Text style={styles.notice}>Estimate submitted. Wait for the customer to approve it before continuing work.</Text>
+                      {Number(job.quote.prioritySurcharge || 0) > 0 ? (
+                        <Metric label="Customer priority extra charge" value={`₹${Number(job.quote.prioritySurcharge).toLocaleString('en-IN')}`} />
+                      ) : null}
+                      <Metric label="Estimate total" value={`₹${Number(job.quote.totalAmount || 0).toLocaleString('en-IN')}`} />
+                      <AppButton title="Refresh approval status" onPress={() => loadJob(true)} loading={working} />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.notice}>
+                        {job?.quote?.status === 'rejected'
+                          ? 'The customer rejected the previous estimate. Revise it and submit a new version.'
+                          : 'Submit the service charge as an estimate. Work cannot continue until the customer approves it.'}
+                      </Text>
+                      {job?.quote?.status === 'rejected' && job.quote.decisionNote ? (
+                        <Text style={styles.bodySmall}>Customer note: {job.quote.decisionNote}</Text>
+                      ) : null}
+                      <AppTextInput label="Service charge (₹)" value={serviceCharge} onChangeText={setServiceCharge} keyboardType="decimal-pad" />
+                      <AppTextInput
+                        label="Fixed diagnosis / visit charge (₹)"
+                        value={diagnosisCharge}
+                        onChangeText={setDiagnosisCharge}
+                        keyboardType="decimal-pad"
+                      />
+                      <Text style={styles.notice}>List approved additional work separately. The customer must approve this estimate before repair work starts.</Text>
+                      {additionalCharges.map((item, index) => (
+                        <View key={`additional-${index}`} style={styles.partBlock}>
+                          <AppTextInput
+                            label={`Additional work ${index + 1}`}
+                            value={item.description}
+                            onChangeText={(value) => updateAdditionalCharge(index, 'description', value)}
+                            placeholder="Describe the additional work"
+                          />
+                          <AppTextInput
+                            label="Additional charge (₹)"
+                            value={item.amount}
+                            onChangeText={(value) => updateAdditionalCharge(index, 'amount', value)}
+                            keyboardType="decimal-pad"
+                          />
+                          <Pressable onPress={() => setAdditionalCharges((current) => current.filter((_, itemIndex) => itemIndex !== index))} style={styles.removePart}>
+                            <Text style={styles.removePartText}>Remove</Text>
+                          </Pressable>
+                        </View>
+                      ))}
+                      <Pressable
+                        onPress={() => setAdditionalCharges((current) => [...current, { description: '', amount: '0' }])}
+                        style={styles.addPart}
+                      >
+                        <Text style={styles.addPartText}>+ Add additional charge</Text>
+                      </Pressable>
+                      {Number(job?.prioritySurcharge || 0) > 0 ? (
                         <Text style={styles.notice}>
-                          {job?.quote?.status === 'rejected'
-                            ? 'The customer rejected the previous estimate. Revise it and submit a new version.'
-                            : 'Submit the service charge and parts as an estimate. Work cannot continue until the customer approves it.'}
+                          Customer priority extra charge: ₹{Number(job.prioritySurcharge).toLocaleString('en-IN')} (automatically included in the estimate).
                         </Text>
-                        {job?.quote?.status === 'rejected' && job.quote.decisionNote ? (
-                          <Text style={styles.bodySmall}>Customer note: {job.quote.decisionNote}</Text>
-                        ) : null}
-                        <AppTextInput label="Service charge (₹)" value={serviceCharge} onChangeText={setServiceCharge} keyboardType="decimal-pad" />
-                        <AppTextInput
-                          label="Fixed diagnosis / visit charge (₹)"
-                          value={diagnosisCharge}
-                          onChangeText={setDiagnosisCharge}
-                          keyboardType="decimal-pad"
-                        />
-                        <Text style={styles.notice}>List approved additional work separately. The customer must approve this estimate before repair work starts.</Text>
-                        {additionalCharges.map((item, index) => (
-                          <View key={`additional-${index}`} style={styles.partBlock}>
-                            <AppTextInput
-                              label={`Additional work ${index + 1}`}
-                              value={item.description}
-                              onChangeText={(value) => updateAdditionalCharge(index, 'description', value)}
-                              placeholder="Describe the additional work"
-                            />
-                            <AppTextInput
-                              label="Additional charge (₹)"
-                              value={item.amount}
-                              onChangeText={(value) => updateAdditionalCharge(index, 'amount', value)}
-                              keyboardType="decimal-pad"
-                            />
-                            <Pressable onPress={() => setAdditionalCharges((current) => current.filter((_, itemIndex) => itemIndex !== index))} style={styles.removePart}>
-                              <Text style={styles.removePartText}>Remove</Text>
-                            </Pressable>
-                          </View>
-                        ))}
-                        <Pressable
-                          onPress={() => setAdditionalCharges((current) => [...current, { description: '', amount: '0' }])}
-                          style={styles.addPart}
-                        >
-                          <Text style={styles.addPartText}>+ Add additional charge</Text>
-                        </Pressable>
-                        {Number(job?.prioritySurcharge || 0) > 0 ? (
-                          <Text style={styles.notice}>
-                            Customer priority extra charge: ₹{Number(job.prioritySurcharge).toLocaleString('en-IN')} (automatically included in the estimate).
-                          </Text>
-                        ) : null}
-                        <Text style={styles.notice}>Field-replaceable only: fuses, fans, cables, contactors, and terminal blocks. Board-level repairs must go to the service centre.</Text>
-                        {parts.map((part, partIndex) => (
-                          <View key={partIndex} style={styles.partBlock}>
-                            <AppTextInput label={`Part ${partIndex + 1}`} value={part.name} onChangeText={(value) => updatePart(partIndex, 'name', value)} placeholder="Part name (optional)" />
-                            <View style={styles.partNumbers}>
-                              <View style={styles.partNumberField}><AppTextInput label="Qty" value={part.quantity} onChangeText={(value) => updatePart(partIndex, 'quantity', value)} keyboardType="number-pad" /></View>
-                              <View style={styles.partNumberField}><AppTextInput label="Unit cost (₹)" value={part.unitCost} onChangeText={(value) => updatePart(partIndex, 'unitCost', value)} keyboardType="decimal-pad" /></View>
-                              {parts.length > 1 ? <Pressable onPress={() => setParts((current) => current.filter((_, itemIndex) => itemIndex !== partIndex))} style={styles.removePart}><Text style={styles.removePartText}>Remove</Text></Pressable> : null}
-                            </View>
-                          </View>
-                        ))}
-                        <Pressable onPress={() => setParts((current) => [...current, { name: '', quantity: '1', unitCost: '0' }])} style={styles.addPart}><Text style={styles.addPartText}>+ Add part</Text></Pressable>
-                        <AppButton title="Submit estimate for approval" onPress={saveParts} loading={working} disabled={!active} />
-                      </>
-                    )}
-                  </>
+                      ) : null}
+                      <AppButton title="Submit estimate for approval" onPress={saveParts} loading={working} disabled={!active} />
+                    </>
+                  )
                 ) : null}
-                {number === 4 ? (
+                {number === 3 ? (
                   <>
                     <Text style={styles.body}>
                       {DEMO_MODE_ENABLED
@@ -987,7 +992,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                     />
                   </>
                 ) : null}
-                {number === 5 ? (
+                {number === 4 ? (
                   <>
                     <Text style={styles.body}>The customer pays the approved amount after the photo step is complete. Then request their sign-off OTP to complete the job.</Text>
                     {/^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || '')) ? (

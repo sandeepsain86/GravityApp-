@@ -3,6 +3,16 @@ const test = require('node:test');
 const JobCoreService = require('./jobCoreService');
 const { PartnerResponseModel } = require('../../models/energy_provider/MarketplaceModels');
 
+test('partners who are not approved cannot see open jobs', async () => {
+  const jobs = await JobCoreService.listEligibleOpenJobs({
+    id: 8,
+    role: 'service_partner',
+    status: 'pending',
+  });
+
+  assert.deepEqual(jobs, []);
+});
+
 test('open service jobs are available to every eligible partner without exposing customer details', async (t) => {
   const originalListEligibleJobs = JobCoreService.listEligibleOpenJobs;
   const originalFindByJob = PartnerResponseModel.findByJob;
@@ -54,6 +64,7 @@ test('open service jobs are available to every eligible partner without exposing
   const firstPartnerJobs = await JobCoreService.listOpenJobs({
     id: 4,
     role: 'service_partner',
+    status: 'approved',
   });
 
   assert.equal(firstPartnerJobs.length, 2);

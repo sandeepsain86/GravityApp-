@@ -163,13 +163,13 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <AppHeader title="Application Status" subtitle="Track your EnergyHub Partner application" />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Text style={styles.heading}>Your Partner Application</Text>
+        <Text style={styles.heading}>Your application is in safe hands</Text>
         {partnerName ? (
           <Text style={[styles.subheading, { color: theme.colors.brandInk, fontSize: 16, fontWeight: '800', marginTop: 8 }]}>
             {partnerName}
           </Text>
         ) : null}
-        <Text style={styles.subheading}>We’ll keep this page updated as your application moves through review.</Text>
+        <Text style={styles.subheading}>Our team is carefully reviewing your partner details and documents. We’ll keep you updated here.</Text>
         <View style={styles.statusSurface}>
           <ApplicationStatusCard status={status} message={message} reason={reason} />
         </View>

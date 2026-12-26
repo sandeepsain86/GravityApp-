@@ -68,19 +68,8 @@ test('nearby ranking uses real coordinates, service areas, and configured radius
   assert.deepEqual(rankPartnersForJob([partner(6, 18.52, 73.85)], { ...job, latitude: null }), []);
 });
 
-test('service-area fallback keeps a request visible when the GPS pin is outside the 10 km radius', () => {
-  const fallback = partner(7, 26.917, 75.716, 0, 'Jaipur');
-  const request = {
-    ...job,
-    site_area: 'Jaipur',
-    latitude: 37.421998,
-    longitude: -122.084,
-  };
-
-  assert.deepEqual(rankPartnersForJob([fallback], request).map((item) => item.id), [7]);
-});
-
-test('service-area fallback includes approved partners without a GPS fix', () => {
+test('ranking never includes partners outside 20 km or without a GPS fix', () => {
+  const farAway = partner(7, 26.917, 75.716, 0, 'Jaipur');
   const noGps = partner(8, null, null, 0, 'Jaipur');
   const request = {
     ...job,
@@ -89,7 +78,20 @@ test('service-area fallback includes approved partners without a GPS fix', () =>
     longitude: -122.084,
   };
 
-  assert.deepEqual(rankPartnersForJob([noGps], request).map((item) => item.id), [8]);
+  assert.deepEqual(rankPartnersForJob([farAway, noGps], request).map((item) => item.id), []);
+});
+
+test('if nobody is within 10 km, a partner within 20 km of the service pin can be offered', () => {
+  const twentyKm = partner(9, 18.655, 73.85, 0, 'Pune');
+  assert.ok(distanceKm(18.52, 73.85, 18.655, 73.85) > 10);
+  assert.ok(distanceKm(18.52, 73.85, 18.655, 73.85) <= 20);
+  assert.deepEqual(rankPartnersForJob([twentyKm], job).map((item) => item.id), [9]);
+});
+
+test('a 20 km partner is not offered when a closer partner is already within 10 km', () => {
+  const nearby = partner(1, 18.52, 73.851, 5);
+  const twentyKm = partner(9, 18.655, 73.85, 0, 'Pune');
+  assert.deepEqual(rankPartnersForJob([twentyKm, nearby], job).map((item) => item.id), [1]);
 });
 
 test('nearby map returns anonymous approximate coordinates for eligible partners only', async () => {
@@ -118,6 +120,7 @@ test('nearby map returns anonymous approximate coordinates for eligible partners
 test('sequential dispatch offers the nearest eligible partner for 40 seconds then advances', async () => {
   const responses = [];
   const partners = [partner(1, 18.52, 73.851), partner(2, 18.525, 73.855)];
+  let partnerEligibilityChecks = 0;
   const now = new Date('2026-12-14T10:00:00.000Z');
   const db = {
     async transaction(callback) {
@@ -148,10 +151,13 @@ test('sequential dispatch offers the nearest eligible partner for 40 seconds the
 
   const result = await advanceSequentialServiceOffers({
     db,
-    jobModel: { findOpenForRole: async () => [job] },
+    jobModel: { findOpenServiceJobs: async () => [job] },
     userModel: { findAvailableWithFreshLocation: async () => partners },
     partnerResponseModel,
-    listEligibleJobs: async () => [{ id: job.id }],
+    listEligibleJobs: async () => {
+      partnerEligibilityChecks += 1;
+      return [{ id: job.id }];
+    },
     now,
   });
 
@@ -159,14 +165,18 @@ test('sequential dispatch offers the nearest eligible partner for 40 seconds the
   assert.equal(responses[0].partner_id, 1);
   assert.equal(responses[0].response, 'offered');
   assert.equal(responses[0].offer_expires_at, '2026-12-14T10:00:40.000Z');
+  assert.equal(partnerEligibilityChecks, 1);
 
   const afterExpiry = new Date('2026-12-14T10:00:41.000Z');
   await advanceSequentialServiceOffers({
     db,
-    jobModel: { findOpenForRole: async () => [job] },
+    jobModel: { findOpenServiceJobs: async () => [job] },
     userModel: { findAvailableWithFreshLocation: async () => partners },
     partnerResponseModel,
-    listEligibleJobs: async () => [{ id: job.id }],
+    listEligibleJobs: async () => {
+      partnerEligibilityChecks += 1;
+      return [{ id: job.id }];
+    },
     now: afterExpiry,
   });
 
@@ -174,12 +184,8 @@ test('sequential dispatch offers the nearest eligible partner for 40 seconds the
   assert.equal(responses[1].partner_id, 2);
 });
 
-test('sequential dispatch falls back to approved online partners when fresh GPS is unavailable', async () => {
+test('sequential dispatch does not offer far-away partners when fresh GPS is unavailable', async () => {
   const responses = [];
-  const fallbackPartner = {
-    ...partner(7, 26.917, 75.716, 0, 'Jaipur'),
-    location_updated_at: '2026-12-01T10:00:00.000Z',
-  };
   const now = new Date('2026-12-14T10:00:00.000Z');
   const db = {
     async transaction(callback) {
@@ -205,7 +211,7 @@ test('sequential dispatch falls back to approved online partners when fresh GPS 
   const result = await advanceSequentialServiceOffers({
     db,
     jobModel: {
-      findOpenForRole: async () => [{
+      findOpenServiceJobs: async () => [{
         ...job,
         site_area: 'Jaipur',
         latitude: 37.421998,
@@ -214,13 +220,42 @@ test('sequential dispatch falls back to approved online partners when fresh GPS 
     },
     userModel: {
       findAvailableWithFreshLocation: async () => [],
-      findAvailable: async () => [fallbackPartner],
+      findAvailable: async () => [partner(7, 26.917, 75.716, 0, 'Jaipur')],
     },
     partnerResponseModel,
     listEligibleJobs: async () => [{ id: job.id }],
     now,
   });
 
-  assert.equal(result.offeredCount, 1);
-  assert.equal(responses[0].partner_id, 7);
+  assert.equal(result.offeredCount, 0);
+  assert.equal(responses.length, 0);
+});
+
+test('sequential dispatch skips partner and job scans when there are no open service jobs', async () => {
+  let availablePartnerReads = 0;
+  let eligibleJobReads = 0;
+  const result = await advanceSequentialServiceOffers({
+    db: { transaction: async () => { throw new Error('No transaction expected'); } },
+    jobModel: { findOpenServiceJobs: async () => [] },
+    userModel: {
+      findAvailableWithFreshLocation: async () => {
+        availablePartnerReads += 1;
+        return [];
+      },
+    },
+    partnerResponseModel: { findByJob: async () => [] },
+    listEligibleJobs: async () => {
+      eligibleJobReads += 1;
+      return [];
+    },
+    now: new Date('2026-12-14T10:00:00.000Z'),
+  });
+
+  assert.deepEqual(result, {
+    offeredCount: 0,
+    expiredCount: 0,
+    nowIso: '2026-12-14T10:00:00.000Z',
+  });
+  assert.equal(availablePartnerReads, 0);
+  assert.equal(eligibleJobReads, 0);
 });

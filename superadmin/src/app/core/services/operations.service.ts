@@ -352,6 +352,9 @@ interface JobsResponse {
   jobs: Job[];
   partners: Partner[];
   sourceStatus: 'connected' | 'not-connected';
+  total?: number;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface AnalyticsEvent {
@@ -442,7 +445,6 @@ interface PartnerRoleCount {
 export class OperationsService {
   private readonly api = inject(AdminApiService);
   private readonly auth = inject(AuthService);
-  private started = false;
   private readonly _companies = signal<Company[]>([]);
   readonly companyPortfolio = signal<CompanyPortfolio | null>(null);
   private readonly _amcs = signal<AmcContract[]>([]);
@@ -455,6 +457,9 @@ export class OperationsService {
   readonly jobs = signal<Job[]>([]);
   readonly partners = signal<Partner[]>([]);
   readonly jobsLastSyncedAt = signal<string | null>(null);
+  readonly jobsTotal = signal(0);
+  readonly jobsPage = signal(1);
+  readonly jobsPageSize = 50;
   readonly partnerRoleCounts = signal<PartnerRoleCount[]>([]);
   readonly verifications = signal<VerificationRequest[]>([]);
   readonly verificationMetrics = signal<VerificationMetricSet | null>(null);
@@ -541,30 +546,7 @@ export class OperationsService {
     return [...totals].map(([category, value]) => ({ label: labels[category], value }));
   }
 
-  loadAuthorizedData(): void {
-    if (this.started) return;
-    this.started = true;
-    const domains: Array<{ domain: string; page: PageKey }> = [
-      { domain: 'jobs', page: 'jobs' },
-      { domain: 'livemonitor', page: 'livemonitor' },
-      { domain: 'partner-app', page: 'partner-app' },
-      { domain: 'verification', page: 'verification' },
-      { domain: 'disputes', page: 'disputes' },
-      { domain: 'companies', page: 'companies' },
-      { domain: 'amc', page: 'amc' },
-      { domain: 'finance', page: 'finance' },
-      { domain: 'invoices', page: 'invoices' },
-      { domain: 'inventory', page: 'inventory' },
-      { domain: 'repair', page: 'repair' },
-      { domain: 'projects', page: 'projects' },
-      { domain: 'analytics', page: 'analytics' },
-    ];
-    const permitted = domains.filter(({ page }) => this.auth.canAccess(page));
-    const hasJobsAccess = permitted.some(({ domain }) => domain === 'jobs');
-    void Promise.all(permitted
-      .filter(({ domain }) => !(domain === 'livemonitor' && hasJobsAccess))
-      .map(({ domain }) => this.loadDomain(domain)));
-  }
+
 
   loadDomainForRoute(route: string): void {
     let domain: string | null = null;
@@ -613,8 +595,13 @@ export class OperationsService {
     );
     try {
       if (domain === 'jobs' || domain === 'livemonitor') {
-        const result = await this.api.getOperations<JobsResponse>(domain);
+        const result = await this.api.getOperations<JobsResponse>(domain, {
+          page: this.jobsPage(),
+          pageSize: this.jobsPageSize,
+        });
         this.jobs.set(result.jobs);
+        this.jobsTotal.set(result.total ?? result.jobs.length);
+        this.jobsPage.set(result.page ?? this.jobsPage());
         this.partners.set(result.partners);
         this.jobsLastSyncedAt.set(new Date().toISOString());
         this.sourceStatuses.update((statuses) => ({
@@ -791,6 +778,15 @@ export class OperationsService {
 
   async refreshOperations(domain?: 'jobs' | 'livemonitor' | 'repair'): Promise<boolean> {
     return this.loadDomain(domain ?? (this.auth.canAccess('jobs') ? 'jobs' : 'livemonitor'));
+  }
+
+  async changeJobsPage(page: number): Promise<boolean> {
+    const nextPage = Number.isSafeInteger(page) ? Math.max(1, page) : 1;
+    if (nextPage === this.jobsPage()) return true;
+    this.jobsPage.set(nextPage);
+    const loaded = await this.loadDomain('jobs');
+    if (!loaded) this.jobsPage.set(Math.max(1, nextPage === 1 ? 1 : nextPage - 1));
+    return loaded;
   }
 
   async assignJob(jobId: string, partnerId: string | null): Promise<{ assignment: OperationAssignment; refreshed: boolean }> {

@@ -356,9 +356,19 @@ function mapJob(row, activityByJob, stageHistoryByJob = new Map()) {
   };
 }
 
-async function getJobs() {
+async function getJobs(query = providerQuery, options = {}) {
+  const page = Number.isSafeInteger(options.page) && options.page > 0 ? options.page : 1;
+  const pageSize = Number.isSafeInteger(options.pageSize)
+    ? Math.min(100, Math.max(1, options.pageSize))
+    : 50;
+  const offset = (page - 1) * pageSize;
+  const filter = String(options.status || '').trim().toLowerCase();
+  const allowedStatuses = new Set(['open', 'accepted', 'in_progress', 'completed', 'cancelled', 'declined']);
+  const where = allowedStatuses.has(filter) ? 'WHERE job.status = $1' : '';
+  const parameters = allowedStatuses.has(filter) ? [filter] : [];
+  const pagination = ` LIMIT $${parameters.length + 1} OFFSET $${parameters.length + 2}`;
   const [rows, activityRows, partnerRows] = await Promise.all([
-    providerQuery(
+    query(
       `SELECT job.id, job.reference_id, job.job_type, job.title, job.description, job.category,
               job.target_role, job.equipment, job.equipment_model, job.brand, job.urgency, job.customer_name,
               job.customer_company, job.customer_phone, job.site_address, job.site_area,
@@ -483,14 +493,19 @@ async function getJobs() {
             ORDER BY contract.end_date DESC NULLS LAST, contract.id DESC
             LIMIT 1
          ) customer_amc ON TRUE
-        ORDER BY job.created_at DESC, job.id DESC`,
+        ${where}
+        ORDER BY job.created_at DESC, job.id DESC${pagination}`,
+      [...parameters, pageSize, offset],
     ),
-    providerQuery(
-      `SELECT job_id, from_stage, to_stage, note, created_at
-         FROM energy_provider.job_stage_history
-        ORDER BY created_at, id`,
+    query(
+      `SELECT history.job_id, history.from_stage, history.to_stage, history.note, history.created_at
+         FROM energy_provider.job_stage_history history
+         JOIN energy_provider.jobs job ON job.id = history.job_id
+        ${where}
+        ORDER BY history.created_at, history.id${pagination}`,
+      [...parameters, pageSize * 20, offset * 20],
     ),
-    getPartners(),
+    getPartners(query, { limit: pageSize, offset }),
   ]);
   const activityByJob = new Map();
   const stageHistoryByJob = new Map();
@@ -513,15 +528,25 @@ async function getJobs() {
     activityByJob.set(key, entries);
     stageHistoryByJob.set(key, stages);
   }
+  const totalRows = await query(
+    `SELECT COUNT(*)::int AS total FROM energy_provider.jobs job ${where}`,
+    parameters,
+  );
   return {
     jobs: rows.map((row) => mapJob(row, activityByJob, stageHistoryByJob)),
     partners: partnerRows.items,
     summary: summarizeJobs(rows),
+    total: numeric(totalRows[0]?.total),
+    page,
+    pageSize,
     sourceStatus: 'connected',
   };
 }
 
-async function getPartners(query = providerQuery) {
+async function getPartners(query = providerQuery, { limit, offset = 0 } = {}) {
+  const pagination = Number.isSafeInteger(limit) && limit > 0
+    ? ` LIMIT ${Math.min(limit, 100)} OFFSET ${Math.max(0, offset)}`
+    : '';
   const rows = await query(
     `SELECT partner.id, partner.full_name, partner.business_name, partner.role, partner.status,
             partner.rating, partner.jobs_completed,
@@ -540,7 +565,7 @@ async function getPartners(query = providerQuery) {
           LIMIT 1
        ) latest_location ON TRUE
       WHERE partner.role IS NOT NULL AND partner.role <> 'admin'
-      ORDER BY partner.full_name, partner.id`,
+      ORDER BY partner.full_name, partner.id${pagination}`,
   );
   return source(rows.map(mapPartner));
 }
@@ -894,9 +919,9 @@ async function getProjects(query = servicePool.query.bind(servicePool)) {
   })));
 }
 
-async function getAnalytics() {
+async function getAnalytics(query = providerQuery) {
   const [jobs, earnings, payments, repairs, contracts, requests, projects, payouts, lowStock] = await Promise.all([
-    providerQuery(
+    query(
       `SELECT job.id, job.reference_id, job.job_type, job.status, job.created_at,
               job.completed_at, job.assigned_at, job.sla_due_at, job.description,
               job.issue_tags, job.brand, job.assigned_partner_id,
@@ -918,7 +943,7 @@ async function getAnalytics() {
         WHERE job.created_at IS NOT NULL
         ORDER BY job.created_at DESC, job.id DESC`,
     ),
-    providerQuery(
+    query(
       `SELECT entry.id, entry.job_id, entry.partner_id, entry.source, entry.status,
               entry.gross_amount, entry.net_amount, entry.created_at, entry.payout_date,
               COALESCE(job.job_type, entry.source) AS job_type,
@@ -1380,6 +1405,13 @@ function createOperationsDirectory() {
       if (domain === 'inventory') return inventoryWorkflow.getInventory({ includeCosts: false });
       if (domain === 'verification') return getVerificationDashboard(options);
       if (domain === 'disputes') return disputesWorkflow.getDashboard(options);
+      if (domain === 'jobs' || domain === 'livemonitor') {
+        return getJobs(providerQuery, {
+          page: Number(options.page),
+          pageSize: Number(options.pageSize),
+          status: options.status,
+        });
+      }
       const reader = readers[domain];
       return reader ? reader() : null;
     },
@@ -1429,6 +1461,8 @@ module.exports = {
   createOperationsDirectory,
   cleanFaultDescription,
   mapJob,
+  getJobs,
+  getAnalytics,
   summarizeJobs,
   getPartners,
   getProjects,

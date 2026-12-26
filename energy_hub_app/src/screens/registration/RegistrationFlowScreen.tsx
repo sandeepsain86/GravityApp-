@@ -30,7 +30,7 @@ import { readFileAsBase64 } from '../../services/fileStorage';
 import { launchCameraAsync } from '../../services/imagePicker';
 import { PersonalDetails, PincodeLocation, UserRole } from '../../types';
 import { normalizeDateOfBirth, normalizeDateOfBirthInput } from '../../utils/dateOfBirth';
-import { getContactNameError, isNameCharactersValid, sanitizeNameInput } from '../../utils/nameInput';
+import { getContactNameError, isNameCharactersValid, sanitizeNameInput, splitPersonName } from '../../utils/nameInput';
 import { DOCUMENTS_BY_ROLE } from '../../utils/profileCompletion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createDocumentIdentity, isDuplicateDocumentIdentity } from '../../utils/documentIdentity';
@@ -65,6 +65,59 @@ const PARTNER_TYPES: Array<{ value: UserRole; label: string }> = [
 
 const EXPERIENCE_OPTIONS = ['Less than 1 year', '1 – 3 years', '3 – 5 years', '5 – 10 years', '10+ years'];
 const MAX_SELECTED_CATEGORIES = 3;
+const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const BANK_NAMES = [
+  'State Bank of India',
+  'HDFC Bank',
+  'ICICI Bank',
+  'Axis Bank',
+  'Kotak Mahindra Bank',
+  'Punjab National Bank',
+  'Bank of Baroda',
+  'Canara Bank',
+  'Union Bank of India',
+  'Bank of India',
+  'Indian Bank',
+  'Central Bank of India',
+  'IDBI Bank',
+  'IndusInd Bank',
+  'Yes Bank',
+  'Federal Bank',
+  'IDFC FIRST Bank',
+  'RBL Bank',
+  'Bandhan Bank',
+  'CSB Bank',
+  'City Union Bank',
+  'DCB Bank',
+  'Dhanlaxmi Bank',
+  'Jammu & Kashmir Bank',
+  'Karnataka Bank',
+  'Karur Vysya Bank',
+  'South Indian Bank',
+  'Tamilnad Mercantile Bank',
+  'AU Small Finance Bank',
+  'Capital Small Finance Bank',
+  'Equitas Small Finance Bank',
+  'ESAF Small Finance Bank',
+  'Jana Small Finance Bank',
+  'North East Small Finance Bank',
+  'Shivalik Small Finance Bank',
+  'Suryoday Small Finance Bank',
+  'Ujjivan Small Finance Bank',
+  'Unity Small Finance Bank',
+  'Utkarsh Small Finance Bank',
+  'Airtel Payments Bank',
+  'Fino Payments Bank',
+  'India Post Payments Bank',
+  'Jio Payments Bank',
+  'NSDL Payments Bank',
+  'Paytm Payments Bank',
+  'Indian Overseas Bank',
+  'UCO Bank',
+  'Bank of Maharashtra',
+  'Punjab & Sind Bank',
+  'Other',
+];
 const QUALIFICATION_OPTIONS = [
   'ITI — Electrician Trade',
   'Diploma — Electrical/Electronics',
@@ -76,7 +129,7 @@ const TRAVEL_RADII = [
   { value: 10, label: '10 km' },
   { value: 15, label: '15 km' },
   { value: 25, label: '25 km' },
-  { value: 0, label: 'No limit (full city)' },
+  { value: 0, label: 'Only full city' },
 ];
 const CATEGORIES_BY_ROLE: Record<UserRole, { title: string; options: string[] }> = {
   service_partner: {
@@ -97,11 +150,11 @@ const CATEGORIES_BY_ROLE: Record<UserRole, { title: string; options: string[] }>
   },
 };
 const SECTION_LABELS: Record<SectionId, string> = {
-  personal: 'Personal',
-  professional: 'Professional',
+  personal: 'Personal Details',
+  professional: 'Professional Details',
   documents: 'Documents',
-  serviceArea: 'Area',
-  review: 'Review',
+  serviceArea: 'Area Details',
+  review: 'Application Summary',
 };
 
 const SECTION_ORDER: SectionId[] = ['personal', 'professional', 'documents', 'serviceArea', 'review'];
@@ -135,7 +188,7 @@ const INFO_BOXES: Record<SectionId, { icon: string; text: string }> = {
   },
   documents: {
     icon: '📄',
-    text: 'All documents must be clear and valid.',
+    text: 'You can upload documents later from your dashboard. All required documents and payout details must be complete before final submission.',
   },
   serviceArea: {
     icon: '📍',
@@ -191,6 +244,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     emergencyContact: draft?.personalDetails?.emergencyContact || '',
     profilePhoto: draft?.personalDetails?.profilePhoto || '',
   });
+  const [nameParts, setNameParts] = useState(() => splitPersonName(draft?.personalDetails?.fullName || ''));
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [photoMimeType, setPhotoMimeType] = useState('image/jpeg');
   const [partnerType, setPartnerType] = useState<UserRole | null>(
@@ -199,6 +253,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   const [experience, setExperience] = useState(draft?.professionalDetails?.experience || '');
   const [qualification, setQualification] = useState(draft?.professionalDetails?.qualification || '');
   const [businessName, setBusinessName] = useState(draft?.professionalDetails?.businessName || '');
+  const [gstNumber, setGstNumber] = useState(draft?.professionalDetails?.gstNumber || '');
+  const [bankNameSuggestionsVisible, setBankNameSuggestionsVisible] = useState(false);
   const [categories, setCategories] = useState<string[]>(draft?.professionalDetails?.categories || []);
   const [documents, setDocuments] = useState<RegistrationDocument[]>([]);
   const [bankDetails, setBankDetails] = useState({
@@ -287,10 +343,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           emergencyContact: savedPersonal.emergencyContact || current.emergencyContact,
           profilePhoto: savedPersonal.profilePhoto || current.profilePhoto,
         }));
+        setNameParts(splitPersonName(savedPersonal.fullName || draft?.personalDetails?.fullName || ''));
         setPartnerType(application.partnerRole || partnerRole || 'service_partner');
         setExperience(savedProfessional.experience || '');
         setQualification(savedProfessional.qualification || '');
         setBusinessName(savedProfessional.businessName || '');
+        setGstNumber(savedProfessional.gstNumber || '');
         setCategories(Array.isArray(savedProfessional.categories) ? savedProfessional.categories : application.categories || []);
         setBankDetails({
           accountNumber: savedBank.accountNumber || '',
@@ -317,7 +375,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     const flow: Array<{ id: SectionId; title: string; caption: string }> = [
       { id: 'personal', title: 'Personal Details', caption: 'Tell us about yourself' },
       { id: 'professional', title: 'Professional Details', caption: 'Your role and expertise' },
-      { id: 'documents', title: 'Documents', caption: 'Required for verification before you go live' },
+      { id: 'documents', title: 'Documents', caption: 'You can finish this later from your dashboard' },
     ];
     if (needsServiceArea) flow.push({ id: 'serviceArea', title: 'Service Area', caption: 'Select the areas you are willing to travel to for jobs' });
     flow.push({ id: 'review', title: 'Review & Submit', caption: 'Check your application before submitting' });
@@ -375,11 +433,39 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     });
   };
 
+  const updateNamePart = (part: keyof typeof nameParts, value: string) => {
+    const nextNameParts = { ...nameParts, [part]: sanitizeNameInput(value) };
+    const fullName = [nextNameParts.firstName, nextNameParts.middleName, nextNameParts.lastName]
+      .map((partValue) => partValue.trim())
+      .filter(Boolean)
+      .join(' ');
+    setNameParts(nextNameParts);
+    setPersonal((current) => ({ ...current, fullName }));
+    setBankDetails((current) => ({ ...current, accountHolderName: fullName }));
+    setFieldError(part, part === 'middleName' && !nextNameParts.middleName.trim()
+      ? undefined
+      : nextNameParts[part].trim() && isNameCharactersValid(nextNameParts[part])
+        ? undefined
+        : part === 'firstName' ? 'First name is required.' : part === 'lastName' ? 'Last name is required.' : undefined);
+    if (personal.emergencyContactName?.trim()) {
+      setFieldError('emergencyContactName', getContactNameError(personal.emergencyContactName, fullName));
+    }
+  };
+
   const validatePersonalFields = (): Record<string, string> => {
     const errors: Record<string, string> = {};
-    if (!personal.fullName.trim()) errors.fullName = 'Full name is required.';
-    else if (!isNameCharactersValid(personal.fullName.trim())) errors.fullName = 'Use letters only for your full name.';
-    else if (personal.fullName.trim().length < 2) errors.fullName = 'Enter a valid full name.';
+    if (!nameParts.firstName.trim()) errors.firstName = 'First name is required.';
+    else if (!isNameCharactersValid(nameParts.firstName.trim()) || nameParts.firstName.trim().length < 2) {
+      errors.firstName = 'Enter a valid first name using letters only.';
+    }
+    if (nameParts.middleName.trim() && !isNameCharactersValid(nameParts.middleName.trim())) {
+      errors.middleName = 'Use letters only for the middle name.';
+    }
+    if (!nameParts.lastName.trim()) errors.lastName = 'Last name is required.';
+    else if (!isNameCharactersValid(nameParts.lastName.trim()) || nameParts.lastName.trim().length < 2) {
+      errors.lastName = 'Enter a valid last name using letters only.';
+    }
+    if (!personal.profilePhoto) errors.profilePhoto = 'Take a profile photo to continue.';
     const dateOfBirth = normalizeDateOfBirth(personal.dateOfBirth);
     if (!personal.dateOfBirth.trim()) errors.dateOfBirth = 'Date of birth is required.';
     else if (!dateOfBirth) errors.dateOfBirth = 'Enter a valid date of birth in DD/MM/YYYY format.';
@@ -402,10 +488,14 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     if (!partnerType) errors.partnerType = 'Choose a partner role.';
     else if (!EXPERIENCE_OPTIONS.includes(experience)) errors.experience = 'Choose your years of experience.';
     if (!partnerType) return errors;
+    if (!businessName.trim()) errors.businessName = 'Business name is required.';
     if (!QUALIFICATION_OPTIONS.includes(qualification)) errors.qualification = 'Choose your highest qualification.';
     if (categories.length > MAX_SELECTED_CATEGORIES) errors.categories = `Choose no more than ${MAX_SELECTED_CATEGORIES} categories.`;
     if (!categories.some((category) => CATEGORIES_BY_ROLE[partnerType].options.includes(category))) {
       errors.categories = 'Choose at least one category for your partner role.';
+    }
+    if (gstNumber.trim() && !GSTIN_PATTERN.test(gstNumber.trim().toUpperCase())) {
+      errors.gstNumber = 'Enter a valid 15-character GSTIN.';
     }
     return errors;
   };
@@ -427,6 +517,20 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     return errors;
   };
 
+  const validateBankFields = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (!bankDetails.accountNumber.trim()) errors.accountNumber = 'Bank account number is required.';
+    else if (!/^\d{9,18}$/.test(bankDetails.accountNumber.trim())) errors.accountNumber = 'Enter a valid bank account number with 9 to 18 digits.';
+    if (!bankDetails.ifscCode.trim()) errors.ifscCode = 'IFSC code is required.';
+    else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(bankDetails.ifscCode.trim())) errors.ifscCode = 'Enter a valid 11-character IFSC code.';
+    if (!bankDetails.accountHolderName.trim()) errors.accountHolderName = 'Account holder or business name is required.';
+    return errors;
+  };
+
+  const bankDetailsStarted = Boolean(
+    bankDetails.accountNumber.trim() || bankDetails.ifscCode.trim() || bankDetails.bankName.trim()
+  );
+
   const validateServiceAreaFields = (): Record<string, string> => {
     const errors: Record<string, string> = {};
     if (!serviceAreas.length) errors.serviceAreas = 'Select at least one service area to continue.';
@@ -445,7 +549,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           : section.id === 'professional'
             ? Object.keys(validateProfessionalFields()).length > 0
             : section.id === 'documents'
-              ? Object.keys(validateDocumentFields()).length > 0
+              ? bankDetailsStarted && Object.keys(validateBankFields()).length > 0
               : section.id === 'serviceArea'
                 ? Object.keys(validateServiceAreaFields()).length > 0
                 : false;
@@ -518,6 +622,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       experience,
       qualification,
       businessName: businessName.trim(),
+      gstNumber: gstNumber.trim().toUpperCase(),
       categories: categories.filter((category) => CATEGORIES_BY_ROLE[partnerType as UserRole].options.includes(category)),
     };
     await apiService.saveProfessionalDetails(registrationId, savedProfessional);
@@ -538,18 +643,27 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     try {
       let asset;
       try {
-        [asset] = await pick({ type: [types.images, types.pdf], mode: 'import' });
+        [asset] = await pick({
+          type: documentId === 'cancelled_cheque' || documentId === 'id_proof'
+            ? [types.images]
+            : [types.images, types.pdf],
+          mode: 'import',
+        });
       } catch (pickerError) {
         if (isErrorWithCode(pickerError) && pickerError.code === errorCodes.OPERATION_CANCELED) return;
         throw pickerError;
       }
       const mime = String(asset.type || '').toLowerCase();
       const name = asset.name || 'upload';
+      if (documentId === 'cancelled_cheque'
+        && !(mime === 'image/png' || mime === 'image/jpeg' || /\.(png|jpe?g)$/i.test(name))) {
+        throw new Error('Upload the cancelled cheque as a PNG, JPG or JPEG image.');
+      }
       if (!(mime.includes('pdf') || mime.startsWith('image/') || /\.pdf$/i.test(name))) {
         throw new Error('Choose a PDF or image document.');
       }
-      if (typeof asset.size === 'number' && asset.size > 10 * 1024 * 1024) {
-        throw new Error('Document size must be 10 MB or less.');
+      if (typeof asset.size === 'number' && asset.size > 7 * 1024 * 1024) {
+        throw new Error('Document size must be 7 MB or less.');
       }
       const [copy] = await keepLocalCopy({
         files: [{ uri: asset.uri, fileName: name }],
@@ -557,6 +671,10 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       });
       if (copy.status !== 'success') throw new Error(copy.copyError);
       const base64 = await readFileAsBase64(copy.localUri);
+      if (base64.length > 9_800_000) {
+        throw new Error('This document is too large to upload. Choose a file smaller than 7 MB.');
+      }
+      const uploadMimeType = mime || (/\.png$/i.test(name) ? 'image/png' : /\.(jpe?g)$/i.test(name) ? 'image/jpeg' : '');
       const identity = createDocumentIdentity({ name, size: asset.size, base64 });
       const duplicate = isDuplicateDocumentIdentity(identity, documentIdentities)
         || documents.some((document) => document.identity === identity);
@@ -572,7 +690,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         document.id === documentId ? { ...document, status: 'uploading', fileName: name, identity } : document
       )));
       const fileName = name;
-      await apiService.uploadDocument(registrationId, base64, documentId, fileName);
+      await apiService.uploadDocument(registrationId, base64, documentId, fileName, uploadMimeType);
       setDocuments((current) => current.map((document) => (
         document.id === documentId ? { ...document, status: 'uploaded', fileName, identity } : document
       )));
@@ -590,17 +708,18 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   };
 
   const saveDocumentsAndBank = async () => {
-    const errors = validateDocumentFields();
+    const errors = bankDetailsStarted ? validateBankFields() : {};
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
-      setError('Please complete the highlighted documents and payout details.');
+      setError('Finish or clear the payout details you started. Document uploads can be completed later.');
       return false;
     }
-    const savedBankDetails = {
-      ...bankDetails,
-      accountHolderName: personal.fullName.trim(),
-    };
-    await apiService.saveBankDetails(registrationId, savedBankDetails);
+    const savedBankDetails = bankDetailsStarted
+      ? { ...bankDetails, accountHolderName: personal.fullName.trim() }
+      : bankDetails;
+    if (bankDetailsStarted) {
+      await apiService.saveBankDetails(registrationId, savedBankDetails);
+    }
     await saveDraft({
       registrationId,
       mobile,
@@ -674,6 +793,61 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     }
   };
 
+  const persistRegistrationDraft = async () => {
+    if (!await savePersonal() || !await saveProfessional()) return false;
+
+    if (bankDetailsStarted) {
+      const bankErrors = validateBankFields();
+      setFieldErrors(bankErrors);
+      if (Object.keys(bankErrors).length) {
+        setActiveSection('documents');
+        setError('Finish or clear the payout details before saving your progress.');
+        focusFirstField(bankErrors);
+        return false;
+      }
+      await apiService.saveBankDetails(registrationId, {
+        ...bankDetails,
+        accountHolderName: personal.fullName.trim(),
+      });
+    }
+    if (needsServiceArea && serviceAreas.length) {
+      await apiService.saveServiceArea(registrationId, serviceAreas, travelRadiusKm);
+    }
+    await saveDraft({
+      registrationId,
+      mobile,
+      email,
+      partnerRole: partnerType || partnerRole,
+      currentStep: SECTION_STEP.review,
+      personalDetails: {
+        ...personal,
+        dateOfBirth: normalizeDateOfBirth(personal.dateOfBirth),
+        emergencyContact: normalizeIndianMobileInput(personal.emergencyContact),
+      },
+      professionalDetails: { partnerType, experience, qualification, businessName: businessName.trim(), gstNumber: gstNumber.trim().toUpperCase(), categories },
+      bankDetails,
+      documents,
+      serviceArea: serviceAreas.join(', '),
+      travelRadiusKm,
+    });
+    await AsyncStorage.setItem('@energyhub/partnerApplicationName', personal.fullName.trim());
+    return true;
+  };
+
+  const saveDraftAndOpenDashboard = async () => {
+    setError('');
+    setWorking(true);
+    try {
+      if (await persistRegistrationDraft()) {
+        navigation.replace('Home');
+      }
+    } catch (saveError: any) {
+      setError(saveError.response?.data?.message || saveError.message || 'Could not save your progress.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
   if (loadingRegistration) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center' }}>
@@ -692,6 +866,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       const asset = result.assets?.[0];
       if (!result.canceled && asset) {
         setPersonal((current) => ({ ...current, profilePhoto: asset.uri }));
+        setFieldError('profilePhoto');
         setPhotoBase64(asset.base64 || null);
         setPhotoMimeType(asset.mimeType?.toLowerCase() === 'image/png' ? 'image/png' : 'image/jpeg');
       }
@@ -704,24 +879,19 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     setError('');
     const personalErrors = validatePersonalFields();
     const professionalErrors = validateProfessionalFields();
-    const documentErrors = validateDocumentFields();
     const serviceAreaErrors = needsServiceArea ? validateServiceAreaFields() : {};
     if (Object.keys(personalErrors).length
       || Object.keys(professionalErrors).length
-      || Object.keys(documentErrors).length
       || Object.keys(serviceAreaErrors).length) {
       const firstSection = Object.keys(personalErrors).length
         ? 'personal'
         : Object.keys(professionalErrors).length
           ? 'professional'
-          : Object.keys(documentErrors).length
-            ? 'documents'
-            : 'serviceArea';
+          : 'serviceArea';
       setActiveSection(firstSection);
       setFieldErrors({
         ...personalErrors,
         ...professionalErrors,
-        ...documentErrors,
         ...serviceAreaErrors,
       });
       setError('Correct all highlighted fields before submitting.');
@@ -729,9 +899,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         ? personalErrors
         : Object.keys(professionalErrors).length
           ? professionalErrors
-          : Object.keys(documentErrors).length
-            ? documentErrors
-            : serviceAreaErrors;
+          : serviceAreaErrors;
       focusFirstField(firstErrors);
       return;
     }
@@ -741,51 +909,17 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     }
     setWorking(true);
     try {
-      const dateOfBirth = normalizeDateOfBirth(personal.dateOfBirth);
-      let encodedPhoto = photoBase64;
-      let mimeType = photoMimeType;
-      if (personal.profilePhoto && !encodedPhoto) {
-        encodedPhoto = await encodeLocalProfilePhoto(personal.profilePhoto);
-        if (encodedPhoto) {
-          mimeType = personal.profilePhoto.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-        }
+      if (!await persistRegistrationDraft()) return;
+      const documentErrors = validateDocumentFields();
+      const registrationResponse = await apiService.getRegistration(registrationId);
+      const expertiseStatus = registrationResponse.data?.specializationStatus
+        || registrationResponse.data?.specializations?.approvalStatus
+        || 'unsubmitted';
+      if (Object.keys(documentErrors).length
+        || !['pending', 'approved'].includes(expertiseStatus)) {
+        navigation.replace('Home');
+        return;
       }
-      await apiService.savePersonalDetails(registrationId, {
-        fullName: personal.fullName.trim(),
-        dateOfBirth,
-        address: personal.address.trim(),
-        emergencyContactName: personal.emergencyContactName?.trim(),
-        emergencyContact: normalizeIndianMobileInput(personal.emergencyContact),
-        ...(encodedPhoto ? { profilePhotoBase64: `data:${mimeType};base64,${encodedPhoto}` } : {}),
-      });
-      await apiService.saveProfessionalDetails(registrationId, {
-        partnerType,
-        experience,
-        qualification,
-        businessName: businessName.trim(),
-        categories: categories.filter((category) => CATEGORIES_BY_ROLE[partnerType as UserRole].options.includes(category)),
-      });
-      const savedBankDetails = {
-        ...bankDetails,
-        accountHolderName: personal.fullName.trim(),
-      };
-      await apiService.saveBankDetails(registrationId, savedBankDetails);
-      if (needsServiceArea) {
-        await apiService.saveServiceArea(registrationId, serviceAreas, travelRadiusKm);
-      }
-      await saveDraft({
-        registrationId,
-        mobile,
-        email,
-        currentStep: 5,
-        personalDetails: { ...personal, dateOfBirth, emergencyContact: normalizeIndianMobileInput(personal.emergencyContact) },
-        professionalDetails: { partnerType, experience, qualification, businessName: businessName.trim(), categories },
-        bankDetails: savedBankDetails,
-        documents,
-        serviceArea: serviceAreas.join(', '),
-        travelRadiusKm,
-      });
-      await AsyncStorage.setItem('@energyhub/partnerApplicationName', personal.fullName.trim());
       await apiService.submitApplication(registrationId, true);
       await clearDraft();
       navigation.replace('Status', {
@@ -817,7 +951,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
 
   const renderSection = (section: SectionId) => {
     if (section === 'personal') {
-      const stepLabels = ['Personal', 'Professional', 'Documents', 'Area', 'Review'];
+      const stepLabels = ['Personal details', 'Professional details', 'Documents', 'Area details', 'Summary'];
       const initials = personal.fullName
         .split(' ')
         .map((part) => part.charAt(0).toUpperCase())
@@ -827,7 +961,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
-          <TouchableOpacity style={styles.photoPicker} onPress={choosePhoto} accessibilityRole="button">
+          <TouchableOpacity
+            style={styles.photoPicker}
+            onPress={choosePhoto}
+            accessibilityRole="button"
+            accessibilityLabel={personal.profilePhoto ? 'Retake profile photo' : 'Take profile photo'}
+          >
             {personal.profilePhoto ? (
               <Image source={{ uri: personal.profilePhoto }} style={[styles.photo, { borderRadius: 60 }]} />
             ) : (
@@ -836,23 +975,35 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
               </View>
             )}
             <Text style={[styles.photoLabel, { color: colors.primary }]}>{personal.profilePhoto ? 'Retake profile photo' : 'Take profile photo'}</Text>
+            <Text style={styles.helper}>Required: take a clear, front-facing photo of yourself.</Text>
+            {fieldErrors.profilePhoto ? <Text style={[styles.helper, { color: theme.colors.error }]}>{fieldErrors.profilePhoto}</Text> : null}
           </TouchableOpacity>
           <AppTextInput
-            label="Full Name (letters only)"
-            value={personal.fullName}
-            error={fieldErrors.fullName}
-            onChangeText={(value) => {
-              const nextName = sanitizeNameInput(value);
-              setPersonal({ ...personal, fullName: nextName });
-              setBankDetails((current) => ({ ...current, accountHolderName: nextName }));
-              setFieldError('fullName', isNameCharactersValid(nextName) ? undefined : 'Use letters only for your full name.');
-              if (personal.emergencyContactName?.trim()) {
-                setFieldError('emergencyContactName', getContactNameError(personal.emergencyContactName, nextName));
-              }
-            }}
+            label="First name"
+            value={nameParts.firstName}
+            error={fieldErrors.firstName}
+            onChangeText={(value) => updateNamePart('firstName', value)}
             autoCapitalize="words"
-            inputRef={(ref) => { fieldRefs.current.fullName = ref; }}
-            onLayout={(event) => { fieldPositions.current.fullName = event.nativeEvent.layout.y; }}
+            inputRef={(ref) => { fieldRefs.current.firstName = ref; }}
+            onLayout={(event) => { fieldPositions.current.firstName = event.nativeEvent.layout.y; }}
+          />
+          <AppTextInput
+            label="Middle name (optional)"
+            value={nameParts.middleName}
+            error={fieldErrors.middleName}
+            onChangeText={(value) => updateNamePart('middleName', value)}
+            autoCapitalize="words"
+            inputRef={(ref) => { fieldRefs.current.middleName = ref; }}
+            onLayout={(event) => { fieldPositions.current.middleName = event.nativeEvent.layout.y; }}
+          />
+          <AppTextInput
+            label="Last name"
+            value={nameParts.lastName}
+            error={fieldErrors.lastName}
+            onChangeText={(value) => updateNamePart('lastName', value)}
+            autoCapitalize="words"
+            inputRef={(ref) => { fieldRefs.current.lastName = ref; }}
+            onLayout={(event) => { fieldPositions.current.lastName = event.nativeEvent.layout.y; }}
           />
           <AppTextInput
             label="Date of Birth"
@@ -883,6 +1034,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <Text style={styles.helper}>Enter a person's name and a different mobile number. The name box does not accept numbers.</Text>
           <AppTextInput
             label="Emergency contact name"
+            labelStyle={{ fontWeight: '800', color: colors.text }}
             value={personal.emergencyContactName || ''}
             error={fieldErrors.emergencyContactName}
             onChangeText={(value) => {
@@ -916,7 +1068,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     }
 
     if (section === 'professional') {
-      const stepLabels = ['Personal', 'Professional', 'Documents', 'Area', 'Review'];
+      const stepLabels = ['Personal details', 'Professional details', 'Documents', 'Area details', 'Summary'];
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
@@ -959,11 +1111,30 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           </View>
           {fieldErrors.experience ? <Text style={[styles.helper, { color: theme.colors.error }]}>{fieldErrors.experience}</Text> : null}
           <AppTextInput
-            label="Business Name (optional)"
+            label="Business Name"
             value={businessName}
-            onChangeText={setBusinessName}
+            error={fieldErrors.businessName}
+            onChangeText={(value) => {
+              setBusinessName(value);
+              setFieldError('businessName');
+            }}
             placeholder="Enter your business name"
             autoCapitalize="words"
+          />
+          <AppTextInput
+            label="GST Number (optional)"
+            value={gstNumber}
+            error={fieldErrors.gstNumber}
+            onChangeText={(value) => {
+              const normalizedGst = value.toUpperCase().replace(/\s/g, '').slice(0, 15);
+              setGstNumber(normalizedGst);
+              setFieldError('gstNumber', normalizedGst && !GSTIN_PATTERN.test(normalizedGst)
+                ? 'Enter a valid 15-character GSTIN.'
+                : undefined);
+            }}
+            placeholder="e.g. 22AAAAA0000A1Z5"
+            autoCapitalize="characters"
+            maxLength={15}
           />
           <Text style={styles.fieldLabel}>Highest Qualification</Text>
           <View style={styles.roleGrid}>
@@ -983,14 +1154,14 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           {fieldErrors.qualification ? <Text style={[styles.helper, { color: theme.colors.error }]}>{fieldErrors.qualification}</Text> : null}
           <View style={styles.infoBox}>
             <Text style={styles.infoIcon}>ℹ️</Text>
-            <Text style={styles.infoText}>After approval, you will be able to set up your detailed Specializations & Brand matrix in your profile.</Text>
+            <Text style={styles.infoText}>Complete your expertise from the dashboard before submitting your application for review.</Text>
           </View>
         </>
       );
     }
 
     if (section === 'documents') {
-      const stepLabels = ['Personal', 'Professional', 'Documents', 'Area', 'Review'];
+      const stepLabels = ['Personal details', 'Professional details', 'Documents', 'Area details', 'Summary'];
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
@@ -998,7 +1169,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             <Text style={styles.helper}>Select your partner role in Professional details first to see the correct document checklist.</Text>
           ) : (
             <>
-              <Text style={styles.helper}>Upload the required documents for your role. PDF and image files are supported.</Text>
+              <Text style={styles.helper}>You may skip uploads now and finish them from your dashboard. All required documents must be uploaded before final submission. Aadhaar ID proof and cancelled cheque must be PNG, JPG or JPEG images; other documents accept PDFs or images.</Text>
               {documentChecklistError ? <ErrorMessage message={documentChecklistError} /> : null}
               {roleDocuments.map((item) => {
                 const document = documents.find((entry) => entry.id === item.id);
@@ -1023,7 +1194,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                     </View>
                     <View style={styles.documentCopy}>
                       <Text style={[styles.documentTitle, { color: colors.text }]}>{item.label}</Text>
-                      <Text style={styles.helper}>{document?.fileName || (item.required ? 'Required · Tap to upload' : 'Optional · Tap to upload')}</Text>
+                      <Text style={styles.helper}>{document?.fileName || (item.required ? 'Required before final submission · Tap to upload' : 'Optional · Tap to upload')}</Text>
                     </View>
                     {uploadingId === item.id
                       ? <ActivityIndicator size="small" color={colors.primary} />
@@ -1048,10 +1219,38 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Bank Name (optional)"
             value={bankDetails.bankName}
-            onChangeText={(value) => setBankDetails((current) => ({ ...current, bankName: value }))}
-            placeholder="Enter bank name"
+            onChangeText={(value) => {
+              setBankDetails((current) => ({ ...current, bankName: value }));
+              setBankNameSuggestionsVisible(true);
+            }}
+            onFocus={() => setBankNameSuggestionsVisible(true)}
+            placeholder="Enter or select your bank"
             autoCapitalize="words"
           />
+          {bankNameSuggestionsVisible ? (
+            <ScrollView
+              style={styles.bankSuggestions}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+            >
+              {BANK_NAMES
+                .filter((name) => !bankDetails.bankName.trim()
+                  || name.toLowerCase().includes(bankDetails.bankName.trim().toLowerCase()))
+                .map((name) => (
+                  <TouchableOpacity
+                    key={name}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setBankDetails((current) => ({ ...current, bankName: name }));
+                      setBankNameSuggestionsVisible(false);
+                    }}
+                    style={styles.bankSuggestion}
+                  >
+                    <Text style={{ color: colors.text }}>{name}</Text>
+                  </TouchableOpacity>
+                ))}
+            </ScrollView>
+          ) : null}
           <AppTextInput
             label="Account Number"
             value={bankDetails.accountNumber}
@@ -1088,14 +1287,14 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <Text style={styles.helper}>This name is filled from your profile and cannot be changed here.</Text>
           <View style={styles.infoBox}>
             <Text style={styles.infoIcon}>📄</Text>
-            <Text style={styles.infoText}>All documents must be clear and valid.</Text>
+            <Text style={styles.infoText}>Required documents and payout details can be completed later from your dashboard.</Text>
           </View>
         </>
       );
     }
 
     if (section === 'serviceArea') {
-      const stepLabels = ['Personal', 'Professional', 'Documents', 'Area', 'Review'];
+      const stepLabels = ['Personal details', 'Professional details', 'Documents', 'Area details', 'Summary'];
 
       return (
         <>
@@ -1182,7 +1381,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       );
     }
 
-    const stepLabels = ['Personal', 'Professional', 'Documents', 'Area', 'Review'];
+    const stepLabels = ['Personal details', 'Professional details', 'Documents', 'Area details', 'Summary'];
     return (
       <>
         <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
@@ -1198,16 +1397,17 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
         <ReviewRow label="Qualification" value={qualification} />
         <ReviewRow label="Categories" value={categories.join(', ')} />
         <ReviewRow label="Bank name" value={bankDetails.bankName.trim() || 'Not provided'} />
+        <ReviewRow label="GST number" value={gstNumber.trim() || 'Not provided'} />
         <ReviewRow
           label="Account number"
           value={bankDetails.accountNumber ? `•••• ${bankDetails.accountNumber.slice(-4)}` : 'Not provided'}
         />
         <ReviewRow
           label="Required documents"
-          value={`${documents.filter((document) => document.required && document.status === 'uploaded').length} of ${roleDocuments.filter((document) => document.required).length} uploaded`}
+          value={`${documents.filter((document) => document.required && document.status === 'uploaded').length} / ${roleDocuments.filter((document) => document.required).length} uploaded`}
         />
         <ReviewRow label="Service areas" value={needsServiceArea ? serviceAreas.join(', ') : 'Not required for this role'} />
-        {needsServiceArea ? <ReviewRow label="Travel radius" value={travelRadiusKm === 0 ? 'No fixed limit' : `${travelRadiusKm} km`} /> : null}
+        {needsServiceArea ? <ReviewRow label="Travel radius" value={travelRadiusKm === 0 ? 'Only full city' : `${travelRadiusKm} km`} /> : null}
         <Pressable
           style={styles.consentRow}
           onPress={() => setConsent((current) => !current)}
@@ -1257,6 +1457,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     choiceText: { color: colors.secondaryText, fontSize: 12, fontWeight: '600' },
     choiceTextSelected: { color: colors.primary, fontWeight: '800' },
     roleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs, marginBottom: theme.spacing.xs },
+    bankSuggestions: { maxHeight: 220, marginTop: -theme.spacing.sm, marginBottom: theme.spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: theme.borderRadius.md, overflow: 'hidden' },
+    bankSuggestion: { minHeight: 42, justifyContent: 'center', paddingHorizontal: theme.spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
     documentRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: theme.spacing.sm, marginBottom: theme.spacing.xs, gap: theme.spacing.sm },
     documentIcon: { width: 36, height: 36, borderRadius: theme.borderRadius.sm, alignItems: 'center', justifyContent: 'center' },
     documentCopy: { flex: 1 },
@@ -1272,9 +1474,11 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     error: { marginBottom: theme.spacing.sm },
     stickyAction: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: theme.spacing.md, paddingTop: 10, paddingBottom: 10, ...theme.elevation.medium },
     stickyActionInner: { width: '100%', maxWidth: 728, alignSelf: 'center' },
-    infoBox: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginTop: theme.spacing.md, padding: theme.spacing.sm, backgroundColor: colors.primaryLight, borderRadius: theme.borderRadius.md, borderWidth: 1, borderColor: colors.primary },
+    saveDraftButton: { alignItems: 'center', justifyContent: 'center', minHeight: 40, marginTop: 4, paddingHorizontal: 8 },
+    saveDraftButtonText: { color: colors.primary, fontSize: 12, fontWeight: '700', textAlign: 'center' },
+    infoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm, marginTop: theme.spacing.md, padding: theme.spacing.sm, backgroundColor: colors.primaryLight, borderRadius: theme.borderRadius.md, borderWidth: 1, borderColor: colors.primary },
     infoIcon: { fontSize: 18 },
-    infoText: { color: colors.primary, fontSize: 12, lineHeight: 17, fontWeight: '600' },
+    infoText: { color: colors.primary, fontSize: 12, lineHeight: 17, fontWeight: '600', flex: 1, minWidth: 0, flexWrap: 'wrap' },
   });
 
   return (
@@ -1319,7 +1523,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                   <View style={styles.sectionIcon}><Ionicons name={icon} size={19} color={colors.primary} /></View>
                   <View style={styles.sectionCopy}>
                     <View style={styles.sectionHeaderRow}>
-                      <Text style={[styles.sectionTitle, { fontWeight: '800' }]}>{SECTION_LABELS[section.id]} {SECTION_STEP[section.id]}</Text>
+                      <Text style={[styles.sectionTitle, { fontWeight: '800' }]}>{SECTION_LABELS[section.id]}</Text>
                       <Text style={styles.sectionCaption}>{section.caption}</Text>
                     </View>
                   </View>
@@ -1341,12 +1545,22 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <View style={styles.stickyAction}>
             <View style={styles.stickyActionInner}>
               {activeSection === 'review' ? (
-                <AppButton title="Save & Continue" onPress={submitApplication} loading={working} disabled={!consent} />
+                    <>
+                      <AppButton title="Submit for approval" onPress={submitApplication} loading={working} disabled={!consent} />
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={working}
+                        onPress={saveDraftAndOpenDashboard}
+                        style={styles.saveDraftButton}
+                      >
+                        <Text style={styles.saveDraftButtonText}>Save progress and finish later from dashboard</Text>
+                      </TouchableOpacity>
+                    </>
               ) : (
                 <AppButton
                   title={activeSection === 'personal' ? 'Save personal details'
                     : activeSection === 'professional' ? 'Save professional details'
-                      : activeSection === 'documents' ? 'Save documents & payout' : 'Save service areas'}
+                          : activeSection === 'documents' ? 'Save & continue (documents optional)' : 'Save service areas'}
                   onPress={() => continueSection(activeSection)}
                   loading={working}
                 />

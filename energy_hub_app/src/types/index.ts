@@ -79,6 +79,7 @@ export interface ProfessionalDetails {
   partnerType: UserRole;
   categories: string[];
   businessName?: string;
+  gstNumber?: string;
 }
 
 export interface BankDetails {

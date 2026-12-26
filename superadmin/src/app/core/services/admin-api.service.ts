@@ -104,10 +104,18 @@ export interface MilestonePaymentVerification {
 export class AdminApiService {
   private readonly http = inject(HttpClient);
 
-  getOperations<T>(domain: string): Promise<T> {
+  getOperations<T>(
+    domain: string,
+    options?: { page?: number; pageSize?: number; status?: string },
+  ): Promise<T> {
+    const params = new URLSearchParams();
+    if (options?.page) params.set('page', String(options.page));
+    if (options?.pageSize) params.set('pageSize', String(options.pageSize));
+    if (options?.status) params.set('status', options.status);
+    const query = params.size ? `?${params.toString()}` : '';
     return firstValueFrom(
       this.http.get<T>(
-        `${API_PREFIX}/admin/operations/${encodeURIComponent(domain)}`,
+        `${API_PREFIX}/admin/operations/${encodeURIComponent(domain)}${query}`,
         { withCredentials: true },
       ),
     );

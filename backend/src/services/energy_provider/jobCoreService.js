@@ -29,6 +29,8 @@ const serviceCancellations = require('../energy_service/customer/service-cancell
 const JobService = {
   /** Open requests filtered by role and approved expertise, if configured. */
   async listEligibleOpenJobs(user) {
+    if (user.status !== 'approved') return [];
+
     const registrations = await RegistrationModel.findByMobile(user.mobile);
     const application = registrations.find((record) => record.partner_role === user.role && record.status !== 'draft')
       || await RegistrationModel.findLatestByUserAndRole(user.id, user.role);

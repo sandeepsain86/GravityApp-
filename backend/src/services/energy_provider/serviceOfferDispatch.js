@@ -1,6 +1,7 @@
 const LOCATION_FRESHNESS_MS = 2 * 60 * 1000;
 const EARTH_RADIUS_KM = 6371;
 const MAX_SERVICE_DISPATCH_RADIUS_KM = 10;
+const MAX_SERVICE_DISPATCH_FALLBACK_KM = 20;
 const SERVICE_OFFER_WINDOW_MS = 40 * 1000;
 
 function normalizeArea(value) {
@@ -60,40 +61,43 @@ function distanceKm(fromLatitude, fromLongitude, toLatitude, toLongitude) {
   return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function rankPartnersForJob(partners, job) {
-  if (!validCoordinate(job.latitude, job.longitude)) return [];
-  const jobLatitude = Number(job.latitude);
-  const jobLongitude = Number(job.longitude);
+function partnerDistanceToJob(partner, job) {
+  if (!validCoordinate(job.latitude, job.longitude)
+    || !validCoordinate(partner.current_latitude, partner.current_longitude)) {
+    return null;
+  }
+  return distanceKm(
+    Number(job.latitude),
+    Number(job.longitude),
+    Number(partner.current_latitude),
+    Number(partner.current_longitude),
+  );
+}
 
-  const ranked = partners
-    .filter((partner) => isWithinServiceArea(partner, job)
-      && validCoordinate(partner.current_latitude, partner.current_longitude))
-    .map((partner) => ({
-      partner,
-      distanceKm: distanceKm(
-        jobLatitude,
-        jobLongitude,
-        Number(partner.current_latitude),
-        Number(partner.current_longitude),
-      ),
-    }))
-    .filter(({ partner, distanceKm: distance }) => {
-      const radius = Number(partner.travel_radius_km || 0);
-      return distance <= MAX_SERVICE_DISPATCH_RADIUS_KM && (!radius || distance <= radius);
-    })
+function isWithinDispatchRadius(partner, job, maxKm = MAX_SERVICE_DISPATCH_FALLBACK_KM) {
+  const distance = partnerDistanceToJob(partner, job);
+  if (distance == null || !isWithinServiceArea(partner, job)) return false;
+  const radius = Number(partner.travel_radius_km || 0);
+  return distance <= maxKm && (!radius || distance <= radius);
+}
+
+function rankWithinRadius(partners, job, maxKm) {
+  return partners
+    .map((partner) => ({ partner, distanceKm: partnerDistanceToJob(partner, job) }))
+    .filter(({ partner, distanceKm: distance }) =>
+      distance != null && isWithinDispatchRadius(partner, job, maxKm))
     .sort((left, right) =>
       left.distanceKm - right.distanceKm
       || String(left.partner.id).localeCompare(String(right.partner.id), undefined, { numeric: true }),
     )
     .map(({ partner }) => partner);
+}
 
-  if (ranked.length) return ranked;
-
-  return partners
-    .filter((partner) => isWithinServiceArea(partner, job))
-    .sort((left, right) =>
-      String(left.id).localeCompare(String(right.id), undefined, { numeric: true }),
-    );
+function rankPartnersForJob(partners, job) {
+  if (!validCoordinate(job.latitude, job.longitude)) return [];
+  const nearby = rankWithinRadius(partners, job, MAX_SERVICE_DISPATCH_RADIUS_KM);
+  if (nearby.length) return nearby;
+  return rankWithinRadius(partners, job, MAX_SERVICE_DISPATCH_FALLBACK_KM);
 }
 
 function createServiceOfferDispatch({
@@ -148,8 +152,30 @@ async function advanceSequentialServiceOffers({
   offerWindowMs = SERVICE_OFFER_WINDOW_MS,
   locationFreshnessMs = LOCATION_FRESHNESS_MS,
 }) {
-  const openJobs = await jobModel.findOpenForRole('service_partner');
+  const openJobs = await jobModel.findOpenServiceJobs('service_partner');
+  if (!openJobs.length) {
+    return { offeredCount: 0, expiredCount: 0, nowIso: now.toISOString() };
+  }
   const nowIso = now.toISOString();
+  const partners = await userModel.findAvailableWithFreshLocation(
+    'service_partner',
+    new Date(now.getTime() - locationFreshnessMs).toISOString(),
+  );
+  const rankedPartnersByJob = new Map(openJobs.map((job) => [
+    String(job.id),
+    rankPartnersForJob(partners, job),
+  ]));
+  const eligibilityByPartner = new Map();
+  const isEligible = async (partner, job) => {
+    const partnerId = String(partner.id);
+    if (!eligibilityByPartner.has(partnerId)) {
+      eligibilityByPartner.set(partnerId, (async () => {
+        const eligibleJobs = await listEligibleJobs(partner);
+        return new Set(eligibleJobs.map((candidate) => String(candidate.id)));
+      })());
+    }
+    return (await eligibilityByPartner.get(partnerId)).has(String(job.id));
+  };
   let offeredCount = 0;
   let expiredCount = 0;
 
@@ -178,25 +204,40 @@ async function advanceSequentialServiceOffers({
         .filter((row) => ['offered', 'declined', 'expired', 'accepted', 'cancelled'].includes(row.response))
         .map((row) => String(row.partner_id))
     );
-    const freshPartners = await userModel.findAvailableWithFreshLocation(
-      'service_partner',
-      new Date(now.getTime() - locationFreshnessMs).toISOString(),
-    );
-    const partners = freshPartners.length
-      ? freshPartners
-      : await userModel.findAvailable('service_partner');
-    const ranked = rankPartnersForJob(partners, job);
+    const ranked = rankedPartnersByJob.get(String(job.id)) || [];
 
     let recipient = null;
     for (const partner of ranked) {
       if (unavailableIds.has(String(partner.id))) continue;
-      const eligible = await listEligibleJobs(partner);
-      if (eligible.some((candidate) => String(candidate.id) === String(job.id))) {
+      if (await isEligible(partner, job)) {
         recipient = partner;
         break;
       }
     }
-    if (!recipient) continue;
+    if (!recipient) {
+      console.log('[dispatch]', {
+        jobId: job.id,
+        siteLatitude: job.latitude,
+        siteLongitude: job.longitude,
+        candidates: ranked.length,
+        status: 'no_partner_within_20km',
+      });
+      continue;
+    }
+    const distance = partnerDistanceToJob(recipient, job);
+    console.log('[dispatch]', {
+      jobId: job.id,
+      partnerId: recipient.id,
+      siteLatitude: job.latitude,
+      siteLongitude: job.longitude,
+      partnerLatitude: recipient.current_latitude,
+      partnerLongitude: recipient.current_longitude,
+      distanceKm: distance == null ? null : Math.round(distance * 10) / 10,
+      radiusKm: distance != null && distance <= MAX_SERVICE_DISPATCH_RADIUS_KM
+        ? MAX_SERVICE_DISPATCH_RADIUS_KM
+        : MAX_SERVICE_DISPATCH_FALLBACK_KM,
+      status: 'offered',
+    });
 
     await db.transaction(async (handle) => {
       const existing = await partnerResponseModel.findByJob(job.id, handle);
@@ -222,8 +263,13 @@ module.exports = {
   createServiceOfferDispatch,
   advanceSequentialServiceOffers,
   distanceKm,
+  isWithinDispatchRadius,
   isWithinServiceArea,
+  partnerDistanceToJob,
   rankPartnersForJob,
+  validCoordinate,
+  LOCATION_FRESHNESS_MS,
   MAX_SERVICE_DISPATCH_RADIUS_KM,
+  MAX_SERVICE_DISPATCH_FALLBACK_KM,
   SERVICE_OFFER_WINDOW_MS,
 };

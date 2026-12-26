@@ -22,6 +22,7 @@ const identityRoleGuard = require('../identityRoleGuard');
 
 const FORGOT_MESSAGE = 'If an account exists for that email, password reset instructions have been sent.';
 const FORGOT_PHONE_MESSAGE = 'If an account exists for that phone number, a verification code has been sent.';
+const SIGNUP_NAME_PATTERN = /^[\p{L}\p{M}\s.'’-]+$/u;
 
 function invalidCredentials() {
   return new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
@@ -254,6 +255,12 @@ async function verifyOtp(input, req) {
   const isEmail = Boolean(input.email);
   const identifier = isEmail ? input.email : input.phone;
   const purpose = input.purpose || 'login';
+  if (purpose === 'signup' && input.fullName !== undefined) {
+    const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+    if (fullName.length < 2 || !SIGNUP_NAME_PATTERN.test(fullName)) {
+      throw new AppError('Enter a valid full name using letters only.', 400, 'INVALID_NAME');
+    }
+  }
   await otpService.verifyOtp({
     identifier,
     purpose,
