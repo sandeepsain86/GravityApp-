@@ -64,6 +64,7 @@ module.exports = async function registrationCases() {
     experience: '3 – 5 years',
     qualification: 'ITI — Electrician Trade',
     partnerType: 'service_partner',
+    businessName: 'Registration Repairs',
     categories: ['PLC / SCADA', 'VFD / Drives'],
   };
   await RegistrationService.saveProfessionalDetails(secondRoleStarted.id, {
@@ -99,6 +100,9 @@ module.exports = async function registrationCases() {
       file: `smoke-${type}`,
     });
   }
+  await RegistrationService.saveSpecializations(secondRoleStarted.id, {
+    categories: { repairWork: { enabled: true, skills: ['VFD repair'] } },
+  });
   const submitted = await RegistrationService.submit(secondRoleStarted.id, { consent: true });
   check('complete registration can be submitted for review', submitted.status === 'under_review');
 
@@ -107,13 +111,19 @@ module.exports = async function registrationCases() {
   const expertiseVerified = await AuthService.verifyOtp({ mobile: expertiseMobile, otp: await readStoredOtp(expertiseMobile), purpose: 'registration' });
   const expertiseApplication = await RegistrationService.getById(expertiseVerified.registrationId);
   await RegistrationService.saveProfessionalDetails(expertiseApplication.id, {
-    experience: '3 – 5 years', qualification: 'ITI — Electrician Trade', partnerType: 'service_partner', categories: ['VFD / Drives'],
+    experience: '3 – 5 years', qualification: 'ITI — Electrician Trade', partnerType: 'service_partner', businessName: 'Expertise Services', categories: ['VFD / Drives'],
   });
   await RegistrationService.saveBankDetails(expertiseApplication.id, { accountNumber: '1234567890', ifscCode: 'HDFC0001234', accountHolderName: 'Expertise Partner' });
   await RegistrationService.saveServiceArea(expertiseApplication.id, { serviceAreas: ['Jaipur'] });
-  for (const type of ['id_proof', 'address_proof', 'educational_certificate', 'gst']) {
-    await RegistrationService.uploadDocument(expertiseApplication.id, { type, name: `${type}.pdf`, file: `expertise-${type}` });
+  for (const type of ['id_proof', 'address_proof', 'educational_certificate', 'certification', 'cancelled_cheque']) {
+    const extension = type === 'cancelled_cheque' || type === 'id_proof' ? 'png' : 'pdf';
+    await RegistrationService.uploadDocument(expertiseApplication.id, { type, name: `${type}.${extension}`, file: `expertise-${type}` });
   }
+  await RegistrationService.saveSpecializations(expertiseApplication.id, {
+    categories: {
+      vfdDrives: { enabled: true, skills: ['Siemens SINAMICS'], groups: { 'VFD parameter tuning': ['Siemens SINAMICS'] } },
+    },
+  });
   await RegistrationService.submit(expertiseApplication.id, { consent: true });
   await RegistrationModel.updateById(expertiseApplication.id, { status: 'approved', partner_role: 'service_partner', specializations: null, specialization_status: 'unsubmitted' });
   await UserModel.updateById(expertiseVerified.user.id, { status: 'approved' });

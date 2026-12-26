@@ -92,8 +92,8 @@ android {
         applicationId 'com.energyhub.partner'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.0.6"
+        versionCode 10
+        versionName "0.7"
 
         // Tiny / old-device friendly build: only 32-bit ARM (armeabi-v7a) native libs.
         ndk {

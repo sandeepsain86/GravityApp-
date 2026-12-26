@@ -224,7 +224,7 @@ describe('RootNavigator', () => {
     expect(mockAuthState.postLoginRoute).toBeNull();
   });
 
-  it('resumes a pending registration from its persisted draft after session restoration', async () => {
+  it('opens the dashboard completion flow for a pending persisted registration', async () => {
     mockAuthState.isLoading = true;
     mockAuthState.isAuthenticated = false;
     mockAuthState.user = null;
@@ -234,7 +234,7 @@ describe('RootNavigator', () => {
       mobile: '6377595936',
       email: 'partner@example.com',
       partnerRole: 'service_partner',
-      currentStep: 2,
+      currentStep: 5,
       personalDetails: {
         fullName: 'Test Partner',
         dateOfBirth: '01/01/1990',
@@ -243,6 +243,17 @@ describe('RootNavigator', () => {
         emergencyContact: '9876543210',
       },
     };
+    jest.mocked(apiService.getProfile).mockResolvedValue({
+      data: {
+        role: 'service_partner',
+        status: 'pending',
+        registrationStatus: 'draft',
+        registrationId: 'reg-6',
+        fullName: 'Test Partner',
+        roleAccounts: [],
+        documents: [],
+      },
+    });
 
     const screen = renderNavigator();
 
@@ -257,8 +268,9 @@ describe('RootNavigator', () => {
       );
     });
 
-    expect(await screen.findByText('Years of Experience')).toBeTruthy();
-    expect(screen.queryByText('Good day,')).toBeNull();
+    expect(await screen.findByText('Good day,')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('Complete your profile').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Years of Experience')).toBeNull();
   });
 
   it('routes a pre-provisioned admin to the dispatcher schedule module', async () => {

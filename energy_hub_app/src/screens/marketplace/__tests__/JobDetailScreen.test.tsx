@@ -54,8 +54,7 @@ describe('JobDetailScreen', () => {
       </UserPreferencesProvider>
     );
 
-    expect(screen.queryByLabelText('1. Job details, expanded')).toBeNull();
-    fireEvent.press(await screen.findByText('Next'));
+    expect(await screen.findByLabelText('1. Job details, expanded')).toBeTruthy();
     expect(await screen.findByText('Open service request')).toBeTruthy();
     expect(await screen.findByText('Accept request')).toBeTruthy();
     expect(screen.queryByText(/Offer expires in/)).toBeNull();
@@ -85,7 +84,6 @@ describe('JobDetailScreen', () => {
       </UserPreferencesProvider>
     );
 
-    fireEvent.press(await screen.findByText('Next'));
     expect(await screen.findByText('Accept request')).toBeTruthy();
 
     getJob.mockRestore();
@@ -110,7 +108,6 @@ describe('JobDetailScreen', () => {
       </UserPreferencesProvider>
     );
 
-    fireEvent.press(await screen.findByText('Next'));
     expect(await screen.findByText('This request is unavailable to your account. Refresh the job list.')).toBeTruthy();
     expect(screen.queryByText('Accept request')).toBeNull();
 
@@ -143,8 +140,6 @@ describe('JobDetailScreen', () => {
       </UserPreferencesProvider>
     );
 
-    expect(screen.queryByLabelText('1. Job details, expanded')).toBeNull();
-    fireEvent.press(await screen.findByText('Next'));
     expect(await screen.findByLabelText('1. Job details, expanded')).toBeTruthy();
     fireEvent.press(screen.getByText('Next'));
     expect(await screen.findByText('Navigate')).toBeTruthy();
@@ -188,7 +183,6 @@ describe('JobDetailScreen', () => {
       </UserPreferencesProvider>
     );
 
-    fireEvent.press(await screen.findByText('Next'));
     const acceptButton = await screen.findByText('Accept request');
     await act(async () => {
       fireEvent.press(acceptButton);

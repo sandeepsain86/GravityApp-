@@ -22,6 +22,10 @@ export function RegisterScreen() {
   const [identifierType, setIdentifierType] = useState('phone');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [middleName, setMiddleName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [nameErrors, setNameErrors] = useState({});
   const identifier = identifierType === 'email' ? email : phone;
   const setIdentifier = identifierType === 'email' ? setEmail : setPhone;
   const [fieldError, setFieldError] = useState('');
@@ -44,6 +48,23 @@ export function RegisterScreen() {
   async function onSubmit() {
     if (loading) return;
     Keyboard.dismiss();
+    const namePattern = /^[\p{L}\p{M}\s.'’-]+$/u;
+    const nextNameErrors = {};
+    if (firstName.trim().length < 2 || !namePattern.test(firstName.trim())) {
+      nextNameErrors.firstName = 'Enter a valid first name using letters only.';
+    }
+    if (middleName.trim() && !namePattern.test(middleName.trim())) {
+      nextNameErrors.middleName = 'Use letters only for the middle name.';
+    }
+    if (lastName.trim().length < 2 || !namePattern.test(lastName.trim())) {
+      nextNameErrors.lastName = 'Enter a valid last name using letters only.';
+    }
+    setNameErrors(nextNameErrors);
+    if (Object.keys(nextNameErrors).length) {
+      setError('Enter your first and last name to continue.');
+      return;
+    }
+    const fullName = [firstName, middleName, lastName].map((part) => part.trim()).filter(Boolean).join(' ');
     const parsed = parseAuthIdentifier(identifier);
     if (parsed.error) {
       setFieldError(parsed.error);
@@ -56,10 +77,12 @@ export function RegisterScreen() {
     try {
       const result = await sendOtp({
         ...parsed,
+        fullName,
         purpose: 'signup',
       });
       navigation.navigate('OTPVerification', {
         ...parsed,
+        fullName,
         purpose: 'signup',
         expiresIn: result.expiresIn || 300,
         cooldownSeconds: result.cooldownSeconds || 30,
@@ -155,6 +178,45 @@ export function RegisterScreen() {
         </View>
 
         <View style={[styles.fieldCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <>
+              <TextField
+                label="First name"
+                value={firstName}
+                onChangeText={(value) => {
+                  setFirstName(value.replace(/[^\p{L}\p{M}\s.'’-]/gu, ''));
+                  setNameErrors((current) => ({ ...current, firstName: '' }));
+                  setError('');
+                }}
+                error={nameErrors.firstName}
+                autoCapitalize="words"
+                autoComplete="given-name"
+                textContentType="givenName"
+              />
+              <TextField
+                label="Middle name (optional)"
+                value={middleName}
+                onChangeText={(value) => {
+                  setMiddleName(value.replace(/[^\p{L}\p{M}\s.'’-]/gu, ''));
+                  setNameErrors((current) => ({ ...current, middleName: '' }));
+                  setError('');
+                }}
+                error={nameErrors.middleName}
+                autoCapitalize="words"
+              />
+              <TextField
+                label="Last name"
+                value={lastName}
+                onChangeText={(value) => {
+                  setLastName(value.replace(/[^\p{L}\p{M}\s.'’-]/gu, ''));
+                  setNameErrors((current) => ({ ...current, lastName: '' }));
+                  setError('');
+                }}
+                error={nameErrors.lastName}
+                autoCapitalize="words"
+                autoComplete="family-name"
+                textContentType="familyName"
+              />
+          </>
           <TextField
             label={identifierType === 'email' ? 'Email address' : 'Phone number'}
             value={identifier}

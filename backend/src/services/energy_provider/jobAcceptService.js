@@ -19,6 +19,12 @@ const { PartnerResponseModel, NotificationModel, AuditLogModel } =
 const { ApiError, maskPhone } = require('../../utils/energy_provider/apiError');
 const { FIELD_WORKFLOW_STEPS } = require('../../utils/energy_provider/constants');
 const ServiceRequestSyncModel = require('../../models/energy_provider/ServiceRequestSyncModel');
+const {
+  LOCATION_FRESHNESS_MS,
+  distanceKm,
+  isWithinDispatchRadius,
+  validCoordinate,
+} = require('./serviceOfferDispatch');
 
 const TRIP_LOCATION_FRESHNESS_MS = 2 * 60 * 1000;
 const MAX_TRIP_LOCATION_ACCURACY_M = 100;
@@ -82,11 +88,49 @@ const JobAcceptService = {
 
         const partnerLocation = job.job_type === 'service'
           ? await handle.get(
-            `SELECT current_latitude, current_longitude, location_accuracy_m, location_updated_at
+            `SELECT current_latitude, current_longitude, location_accuracy_m, location_updated_at,
+                    travel_radius_km
              FROM \`users\` WHERE \`id\` = ?`,
             [user.id],
           )
           : null;
+        if (job.job_type === 'service') {
+          if (!validCoordinate(job.latitude, job.longitude)) {
+            throw ApiError.conflict('This job does not have a valid service address pin.');
+          }
+          const updatedAt = new Date(partnerLocation && partnerLocation.location_updated_at).getTime();
+          const age = Date.now() - updatedAt;
+          const accuracy = Number(partnerLocation && partnerLocation.location_accuracy_m);
+          const freshEnough = Number.isFinite(age) && age >= 0 && age <= LOCATION_FRESHNESS_MS
+            && (Number.isNaN(accuracy) || accuracy <= 200);
+          const distance = partnerLocation
+            ? distanceKm(
+              Number(job.latitude),
+              Number(job.longitude),
+              Number(partnerLocation.current_latitude),
+              Number(partnerLocation.current_longitude),
+            )
+            : null;
+          console.log('[accept]', {
+            jobId: job.id,
+            partnerId: user.id,
+            siteLatitude: job.latitude,
+            siteLongitude: job.longitude,
+            partnerLatitude: partnerLocation && partnerLocation.current_latitude,
+            partnerLongitude: partnerLocation && partnerLocation.current_longitude,
+            distanceKm: distance == null || !Number.isFinite(distance) ? null : Math.round(distance * 10) / 10,
+            status: job.status,
+          });
+          if (!freshEnough || !isWithinDispatchRadius({
+            ...partnerLocation,
+            travel_radius_km: partnerLocation.travel_radius_km != null
+              ? partnerLocation.travel_radius_km
+              : user.travel_radius_km,
+            service_areas: user.service_areas,
+          }, job)) {
+            throw ApiError.conflict('You are too far from the service address, or your GPS is not recent enough, to accept this job.');
+          }
+        }
         const tripOrigin = acceptedTripOrigin(partnerLocation);
         const tripTrackingStatus = job.job_type !== 'service'
           ? 'not_started'

@@ -67,15 +67,16 @@ export const ApplicationStatusCard: React.FC<ApplicationStatusCardProps> = ({
       marginBottom: theme.spacing.md,
     },
     message: {
-      color: theme.colors.mainText,
+      color: '#111827',
       fontSize: 16,
-      fontWeight: '600' as const,
+      fontWeight: '800' as const,
       textAlign: 'center',
       marginBottom: theme.spacing.sm,
     },
     reason: {
-      color: theme.colors.secondaryText,
+      color: '#111827',
       fontSize: 14,
+      fontWeight: '700' as const,
       textAlign: 'center',
     },
   });
@@ -85,9 +86,9 @@ export const ApplicationStatusCard: React.FC<ApplicationStatusCardProps> = ({
       case 'approved': return '✅';
       case 'rejected': return '❌';
       case 'suspended': return '🚫';
-      case 'under_review': return '⏳';
+      case 'under_review': return '⌛';
       case 'needs_information': return 'ℹ️';
-      default: return '⏳';
+      default: return '⌛';
     }
   };
 
@@ -95,7 +96,7 @@ export const ApplicationStatusCard: React.FC<ApplicationStatusCardProps> = ({
     <View style={styles.container}>
       {pending ? (
         <Animated.View style={[styles.icon, spinStyle]}>
-          <Ionicons name="time-outline" size={48} color={theme.colors.warningDark} />
+          <Ionicons name="hourglass-outline" size={48} color={theme.colors.warningDark} />
         </Animated.View>
       ) : (
         <Text style={styles.icon}>{getIcon()}</Text>

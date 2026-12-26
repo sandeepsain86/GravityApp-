@@ -12,6 +12,13 @@ jest.mock('../../../providers/UserPreferencesProvider', () => ({
 const mockLogin = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockVerifyOtp = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
+let mockRegistrationDraft: {
+  registrationId: string;
+  mobile: string;
+  email: string;
+  currentStep: number;
+  partnerRole: 'service_partner';
+} | null = null;
 
 jest.mock('../../../providers/AuthProvider', () => ({
   useAuth: () => ({ login: mockLogin }),
@@ -26,7 +33,7 @@ jest.mock('../../../providers/RegistrationProvider', () => ({
     return 'review';
   },
   useRegistration: () => ({
-    draft: null,
+    draft: mockRegistrationDraft,
     saveDraft: mockSaveDraft,
   }),
 }));
@@ -44,6 +51,7 @@ describe('OtpScreen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     mockSaveDraft.mockResolvedValue(undefined);
+    mockRegistrationDraft = null;
   });
 
   afterEach(() => {
@@ -103,6 +111,7 @@ describe('OtpScreen', () => {
         requiresRegistration: false,
       },
     });
+
     const navigation = { replace: jest.fn() };
     const screen = render(
       <UserPreferencesProvider>
@@ -122,6 +131,51 @@ describe('OtpScreen', () => {
     ));
     expect(mockVerifyOtp).toHaveBeenCalledWith('9000000015', '482910', 'login');
     expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it('returns an existing draft partner to the dashboard completion flow after login', async () => {
+    mockRegistrationDraft = {
+      registrationId: 'reg-15',
+      mobile: '9000000015',
+      email: 'partner@example.com',
+      currentStep: 5,
+      partnerRole: 'service_partner',
+    };
+    mockLogin.mockClear().mockResolvedValue(undefined);
+    mockVerifyOtp.mockClear().mockResolvedValue({
+      success: true,
+      data: {
+        token: 'draft-token',
+        refreshToken: 'draft-refresh-token',
+        registrationId: 'reg-15',
+        requiresRegistration: true,
+        user: {
+          id: 15,
+          mobile: '9000000015',
+          email: 'partner@example.com',
+          role: 'service_partner',
+          status: 'pending',
+        },
+      },
+    });
+    const navigation = { replace: jest.fn() };
+    const screen = render(
+      <UserPreferencesProvider>
+        <OtpScreen
+          route={{ params: { mobile: '9000000015', purpose: 'login', devOtp: '482910' } }}
+          navigation={navigation}
+        />
+      </UserPreferencesProvider>
+    );
+
+    fireEvent.press(screen.getByLabelText('Fill development OTP'));
+
+    await waitFor(() => expect(mockLogin).toHaveBeenCalledWith(
+      'draft-token',
+      expect.objectContaining({ id: 15, role: 'service_partner' }),
+      { name: 'Home' },
+    ));
+    expect(mockSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ currentStep: 5 }));
   });
 
   it('explains when a stale server response has no approved role to select', async () => {

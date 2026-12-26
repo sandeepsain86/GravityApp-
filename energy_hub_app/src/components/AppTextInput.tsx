@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, TextInput, View, Text, TextInputProps } from 'react-native';
+import { StyleSheet, TextInput, View, Text, TextInputProps, TextStyle } from 'react-native';
 import { theme } from './theme';
 import { useUserPreferences } from '../providers/UserPreferencesProvider';
 
@@ -15,11 +15,13 @@ interface AppTextInputProps {
   autoCapitalize?: TextInputProps['autoCapitalize'];
   maxLength?: number;
   styleOverride?: TextInputProps['style'];
+  labelStyle?: TextStyle;
   multiline?: boolean;
   isFocused?: boolean;
   inputRef?: React.Ref<any>;
   onLayout?: (event: any) => void;
   onSubmitEditing?: () => void;
+  onFocus?: TextInputProps['onFocus'];
   returnKeyType?: TextInputProps['returnKeyType'];
 }
 
@@ -35,11 +37,13 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
   autoCapitalize = 'sentences',
   maxLength,
   styleOverride,
+  labelStyle,
   multiline = false,
   isFocused = false,
   inputRef,
   onLayout,
   onSubmitEditing,
+  onFocus,
   returnKeyType,
 }) => {
   const { colors } = useUserPreferences();
@@ -80,7 +84,7 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
 
   return (
     <View style={styles.container} onLayout={onLayout}>
-      {!!label && <Text style={styles.label}>{label}</Text>}
+      {!!label && <Text style={[styles.label, labelStyle]}>{label}</Text>}
       <TextInput
         ref={inputRef}
         style={[
@@ -99,7 +103,10 @@ export const AppTextInput: React.FC<AppTextInputProps> = ({
         autoCapitalize={autoCapitalize}
         maxLength={maxLength}
         multiline={multiline}
-        onFocus={() => setFocused(true)}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
         onBlur={() => setFocused(false)}
         onSubmitEditing={onSubmitEditing}
         returnKeyType={returnKeyType}

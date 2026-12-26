@@ -126,7 +126,21 @@ jest.mock('../../../components/tracking/JobMessagesPanel', () => ({
 jest.mock('../../../theme/ThemeContext', () => ({
   useTheme: () => ({
     type: { display: {}, muted: {}, body: {} },
-    colors: { success: 'green', surface: 'white', border: 'gray', text: 'black' },
+    radius: { card: 16, md: 12 },
+    reduceMotion: true,
+    colors: {
+      success: 'green',
+      successSurface: '#e5f4ea',
+      primary: 'blue',
+      primaryLight: '#eaf1ff',
+      surface: 'white',
+      surfaceMuted: '#eee',
+      border: 'gray',
+      borderStrong: '#aaa',
+      text: 'black',
+      textSecondary: '#444',
+      textTertiary: '#777',
+    },
   }),
 }));
 
@@ -136,6 +150,16 @@ const request = {
   status: 'assigned',
   statusLabel: 'Specialist assigned',
   marketplacePartnerAssigned: true,
+  assignedEngineerName: 'Rajesh Kumar',
+  categoryName: 'Electrician',
+  serviceCharge: 400,
+  prioritySurcharge: 0,
+  tripEstimate: {
+    minimumVisitFee: 200,
+    perKmRate: 10,
+    travelledKm: 8,
+    trackingStatus: 'in_progress',
+  },
   siteName: 'Plant 1',
   companyName: 'Example Industries',
   selections: [],
@@ -166,7 +190,25 @@ describe('ServiceDoneScreen post-submit state', () => {
   it('does not offer cancellation from the post-submit screen', () => {
     const tree = renderScreen();
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Cancel request' })).toHaveLength(0);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Partner accepted')).toBe(true);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Rajesh Kumar')).toBe(true);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Live partner tracking')).toBe(true);
+    expect(tree.root.findAllByType(Text).some((node) =>
+      String(node.props.children).includes('₹200 minimum + ₹10/km'))).toBe(true);
     expect(customerApi.serviceCancellationEstimate).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  });
+
+  it('opens the partner conversation from the accepted service card', () => {
+    const tree = renderScreen();
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Private job messages')).toBe(false);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Chat with partner' }).props.onPress());
+    expect(tree.root.findAllByType(Text).some((node) =>
+      node.props.children === 'Private job messages')).toBe(true);
     act(() => tree.unmount());
   });
 

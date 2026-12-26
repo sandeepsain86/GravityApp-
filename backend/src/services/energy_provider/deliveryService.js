@@ -27,6 +27,9 @@ const requireVerifiedPartner = async (user) => {
   if (!user || user.role !== 'service_partner') {
     throw ApiError.forbidden('Only service partners can access delivery requests');
   }
+  if (user.status !== 'approved') {
+    throw ApiError.forbidden('Partner registration must be approved before accessing delivery requests');
+  }
 
   const verification = await DeliveryVerificationModel.findByUser(user.id);
   if (!verification || verification.status !== 'approved') {

@@ -6,6 +6,16 @@ export const isNameCharactersValid = (value: string) => NAME_CHARACTERS.test(val
 
 export const normalizedName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
+export const splitPersonName = (value: string) => {
+  const [firstName = '', ...remainingNames] = value.trim().split(/\s+/).filter(Boolean);
+  const lastName = remainingNames.length ? remainingNames.pop() || '' : '';
+  return {
+    firstName,
+    middleName: remainingNames.join(' '),
+    lastName,
+  };
+};
+
 export const getPersonNameError = (value: string, emptyMessage: string, invalidMessage: string) => {
   if (!value.trim()) return emptyMessage;
   if (!isNameCharactersValid(value.trim())) return invalidMessage;

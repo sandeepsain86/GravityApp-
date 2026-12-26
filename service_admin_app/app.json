@@ -4,7 +4,7 @@
   "expo": {
     "name": "EnergyHub",
     "displayName": "Gravity Hub Service Admin",
-    "version": "1.0.1",
+    "version": "0.7",
     "slug": "EnergyHub",
     "orientation": "portrait",
     "icon": "./src/assets/images/icon-1024.png",
@@ -19,7 +19,7 @@
     "assetBundlePatterns": ["**/*"],
     "android": {
       "package": "com.gravityhub.serviceadmin",
-      "versionCode": 2,
+      "versionCode": 10,
       "permissions": [
         "INTERNET",
         "ACCESS_COARSE_LOCATION",

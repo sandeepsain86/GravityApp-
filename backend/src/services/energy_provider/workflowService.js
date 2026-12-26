@@ -182,6 +182,16 @@ const WorkflowService = {
       Number(job.latitude),
       Number(job.longitude),
     ) * 1000;
+    console.log('[checkin]', {
+      jobId: job.id,
+      siteLatitude: job.latitude,
+      siteLongitude: job.longitude,
+      partnerLatitude: coordinates.latitude,
+      partnerLongitude: coordinates.longitude,
+      distanceMeters: Math.round(distanceMeters),
+      status: job.status,
+      stage: job.stage,
+    });
     return {
       canCheckIn: distanceMeters <= workflowPolicy.arrivalRadiusMeters,
       distanceMeters: Math.round(distanceMeters),
@@ -644,8 +654,18 @@ const WorkflowService = {
   /** Step 4 - before / after photos. */
   async savePhotos(user, jobId, { photos = [] } = {}) {
     const job = await this.assertAssigned(user, jobId);
-    if (job.stage !== 'parts_used' && job.stage !== 'photos_done') {
-      throw ApiError.conflict('Record site parts before saving completion photos');
+    const isLinkedRequest = ServiceRequestSyncModel.isRequestReference(job.reference_id);
+    const quote = isLinkedRequest
+      ? JobQuoteModel.toApi(await JobQuoteModel.findLatestByJob(job.id))
+      : null;
+    const canSkipParts = job.stage === 'diagnosed'
+      && (!isLinkedRequest || (quote && quote.status === 'approved'));
+    if (job.stage !== 'parts_used' && job.stage !== 'photos_done' && !canSkipParts) {
+      throw ApiError.conflict(
+        isLinkedRequest && (!quote || quote.status !== 'approved')
+          ? 'Wait for the customer to approve the estimate before saving photos'
+          : 'Save the diagnosis before saving completion photos',
+      );
     }
     if (!Array.isArray(photos) || !photos.length) {
       throw ApiError.badRequest('At least one photo is required');

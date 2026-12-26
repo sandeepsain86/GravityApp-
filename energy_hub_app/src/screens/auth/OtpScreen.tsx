@@ -73,6 +73,10 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
         registrationDraft?.currentStep || 1,
         registrationDraft?.partnerRole
       );
+      const hasDashboardDraft = Boolean(
+        registrationDraft?.registrationId
+        && registrationDraft.currentStep >= 5
+      );
 
       if (requiresRoleSelection) {
         if (roleSelectionToken && Array.isArray(availableRoles) && availableRoles.length) {
@@ -97,7 +101,9 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
         return;
       }
 
-      const nextRoute = requiresRegistration
+      const nextRoute = hasDashboardDraft
+        ? { name: 'Home' as const }
+        : requiresRegistration
         ? {
             name: 'PersonalInfo' as const,
             params: {

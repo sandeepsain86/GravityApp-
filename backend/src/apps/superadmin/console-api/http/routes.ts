@@ -56,7 +56,12 @@ interface ApiDependencies {
     reviewRegistration?(id: string, decision: string, reason?: string): Promise<PlatformRegistrationDetails | null>;
   };
   operationsDirectory?: {
-    getData(domain: string, options?: { role?: string }): Promise<unknown>;
+    getData(domain: string, options?: {
+      role?: string;
+      page?: number;
+      pageSize?: number;
+      status?: string;
+    }): Promise<unknown>;
     getCompanyAccountDetail?(id: string): Promise<Record<string, unknown>>;
     updateCompanyCreditHold?(
       id: string,
@@ -432,11 +437,23 @@ export function createApiRouter(dependencies: ApiDependencies): Router {
         response.status(503).json({ message: 'The operations database is unavailable.' });
         return;
       }
+      const query = request.query as Record<string, unknown>;
+      const readPositiveInteger = (value: unknown, fallback: number, max: number) => {
+        const parsed = typeof value === 'string' ? Number(value) : NaN;
+        return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(max, parsed) : fallback;
+      };
       const data = domain === 'inventory' && operationsDirectory.getInventory
         ? await operationsDirectory.getInventory({ includeCosts: request.authUser!.role !== 'viewer' })
         : domain === 'verification' && operationsDirectory.getVerificationDashboard
           ? await operationsDirectory.getVerificationDashboard({ role: request.authUser!.role })
-          : await operationsDirectory.getData(domain, { role: request.authUser!.role });
+          : await operationsDirectory.getData(domain, {
+            role: request.authUser!.role,
+            ...(domain === 'jobs' || domain === 'livemonitor' ? {
+              page: readPositiveInteger(query.page, 1, Number.MAX_SAFE_INTEGER),
+              pageSize: readPositiveInteger(query.pageSize, 50, 100),
+              status: typeof query.status === 'string' ? query.status : '',
+            } : {}),
+          });
       if (!data) {
         response.status(404).json({ message: 'The operations data source was not found.' });
         return;

@@ -177,10 +177,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
     loginLink: { color: theme.colors.primaryAction, fontSize: 14, fontWeight: '600', marginLeft: theme.spacing.xs },
     formLabel: { color: theme.colors.mainText, fontSize: 14, fontWeight: '700', marginBottom: 10, marginTop: 4 },
     roleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 18 },
-    roleCard: { width: '48%', minHeight: 98, borderWidth: 1.5, borderRadius: 16, padding: 12 },
-    roleCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    roleName: { fontSize: 12, fontWeight: '700', marginTop: 8 },
-    roleDescription: { color: theme.colors.secondaryText, fontSize: 10, lineHeight: 14, marginTop: 4 },
+    roleCard: { width: '100%', minHeight: 92, borderWidth: 1.5, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14 },
+    roleCardTop: { width: 44, height: 44, borderRadius: 13, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+    roleCardCopy: { flex: 1, minWidth: 0 },
+    roleName: { fontSize: 15, fontWeight: '700' },
+    roleDescription: { color: theme.colors.secondaryText, fontSize: 12, lineHeight: 17, marginTop: 4 },
     accountNote: { backgroundColor: '#EEF5FF', borderRadius: 14, padding: 12, flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginBottom: 16 },
     accountNoteText: { flex: 1, color: '#385577', fontSize: 12, lineHeight: 18 },
     progressRow: { flexDirection: 'row', gap: 6, marginBottom: 20 },
@@ -221,12 +222,14 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
                   onPress={() => setSelectedRole(role.value)}
                   style={[styles.roleCard, { borderColor: selected ? role.tint : theme.colors.border, backgroundColor: selected ? role.soft : theme.colors.mainCard }]}
                 >
-                  <View style={styles.roleCardTop}>
-                    <Ionicons name={role.icon} size={20} color={role.tint} />
-                    {selected ? <Ionicons name="checkmark-circle" size={18} color={role.tint} /> : null}
+                  <View style={[styles.roleCardTop, { backgroundColor: role.soft }]}>
+                    <Ionicons name={role.icon} size={24} color={role.tint} />
                   </View>
-                  <Text style={[styles.roleName, { color: selected ? role.tint : theme.colors.mainText }]}>{role.label}</Text>
-                  <Text style={styles.roleDescription}>{role.description}</Text>
+                  <View style={styles.roleCardCopy}>
+                    <Text style={[styles.roleName, { color: selected ? role.tint : theme.colors.mainText }]}>{role.label}</Text>
+                    <Text style={styles.roleDescription}>{role.description}</Text>
+                  </View>
+                  {selected ? <Ionicons name="checkmark-circle" size={22} color={role.tint} /> : null}
                 </TouchableOpacity>
               );
             })}

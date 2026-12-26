@@ -13,6 +13,7 @@ const { DeliveryVerificationModel, AuditLogModel } = require('../../models/energ
 const { normalizeIndianMobile } = require('../../utils/energy_provider/phone');
 const { normalizeDateOfBirth } = require('../../utils/energy_provider/dateOfBirth');
 const { ApiError, isValidEmail, isValidIfsc, isValidMobile } = require('../../utils/energy_provider/apiError');
+const { isValidGstin, normalizeGstin } = require('../../utils/energy_service/gst');
 const identityRoleGuard = require('../identityRoleGuard');
 const {
   REQUIRED_DOCUMENTS,
@@ -230,6 +231,12 @@ const RegistrationService = {
     const profilePhoto = details.profilePhotoBase64
       ? validateProfilePhoto(details.profilePhotoBase64)
       : null;
+    if (!profilePhoto) {
+      const existingUser = application.user_id ? await UserModel.findById(application.user_id) : null;
+      if (!existingUser?.profile_photo) {
+        throw ApiError.badRequest('A profile photo is required');
+      }
+    }
     const personalDetails = {
       fullName,
       dateOfBirth,
@@ -292,6 +299,13 @@ const RegistrationService = {
     if (businessName.length > 120) {
       throw ApiError.badRequest('Business name must be 120 characters or fewer');
     }
+    if (details.gstNumber !== undefined && typeof details.gstNumber !== 'string') {
+      throw ApiError.badRequest('GST number must be text');
+    }
+    const gstNumber = normalizeGstin(details.gstNumber);
+    if (gstNumber && !isValidGstin(gstNumber)) {
+      throw ApiError.badRequest('Enter a valid GSTIN');
+    }
 
     if (application.partner_role && application.partner_role !== role) {
       throw ApiError.badRequest('The selected partner type must match this role-specific registration');
@@ -300,7 +314,7 @@ const RegistrationService = {
       throw ApiError.conflict('Submitted role registrations cannot be changed; start a separate role application');
     }
     const updated = await RegistrationModel.updateById(id, {
-      professional_details: { ...details, businessName },
+      professional_details: { ...details, businessName, gstNumber },
       role,
       categories: details.categories,
       current_step: Math.max(application.current_step, 2),
@@ -422,6 +436,23 @@ const RegistrationService = {
     if (!type || !file) {
       throw ApiError.badRequest('Document type and file are required');
     }
+    if (type === 'id_proof') {
+      const isImage = mimeType
+        ? String(mimeType).toLowerCase().startsWith('image/')
+        : /\.(png|jpe?g|webp|heic)$/i.test(String(name || ''));
+      if (!isImage) {
+        throw ApiError.badRequest('Aadhaar ID proof must be uploaded as an image');
+      }
+    }
+    if (type === 'cancelled_cheque') {
+      const supportedTypes = ['image/png', 'image/jpeg'];
+      const validImage = mimeType
+        ? supportedTypes.includes(String(mimeType).toLowerCase())
+        : /\.(png|jpe?g)$/i.test(String(name || ''));
+      if (!validImage) {
+        throw ApiError.badRequest('Cancelled cheque must be uploaded as a PNG, JPG or JPEG image');
+      }
+    }
 
     const existing = await DocumentModel.findByTypeAndApplication(id, type);
     if (existing) {
@@ -496,8 +527,15 @@ const RegistrationService = {
     if (!application.professional_details) {
       throw ApiError.badRequest('Professional details are required before submitting');
     }
+    const professionalDetails = RegistrationModel.toApi(application).professionalDetails || {};
+    if (!String(professionalDetails.businessName || '').trim()) {
+      throw ApiError.badRequest('Business name is required before submitting');
+    }
     if (!application.bank_details) {
       throw ApiError.badRequest('Bank details are required before submitting');
+    }
+    if (!['pending', 'approved'].includes(application.specialization_status)) {
+      throw ApiError.badRequest('Submit your expertise for review before submitting the application');
     }
     const requiredDocuments = REQUIRED_DOCUMENTS[application.partner_role] || [];
     const uploadedDocuments = await DocumentModel.findByApplication(id);
@@ -585,8 +623,9 @@ const RegistrationService = {
       specializations = specializations.specializations;
     }
     const owner = application.user_id ? await UserModel.findById(application.user_id) : null;
-    if (application.status !== 'approved' && owner?.status !== 'approved') {
-      throw ApiError.forbidden('Partner registration must be approved before submitting expertise for review');
+    if (!['draft', 'needs_information', 'under_review', 'approved'].includes(application.status)
+      || ['rejected', 'suspended'].includes(owner?.status)) {
+      throw ApiError.forbidden('Partner registration is not eligible for expertise review');
     }
     if (application.specialization_status === 'pending' || owner?.specialization_status === 'pending') {
       throw ApiError.conflict('Expertise is already waiting for administrator approval');

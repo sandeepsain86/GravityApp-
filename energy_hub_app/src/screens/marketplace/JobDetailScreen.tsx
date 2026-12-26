@@ -59,8 +59,8 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   const [disputeWorking, setDisputeWorking] = useState(false);
   const [disputeMessage, setDisputeMessage] = useState('');
   const [offerSecondsLeft, setOfferSecondsLeft] = useState<number | null>(null);
-  const [activePanel, setActivePanel] = useState<'details' | 'actions' | 'workflow' | null>(null);
-  const [panelStepIndex, setPanelStepIndex] = useState(-1);
+  const [activePanel, setActivePanel] = useState<'details' | 'actions' | 'workflow'>('details');
+  const [panelStepIndex, setPanelStepIndex] = useState(0);
 
   const loadJob = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -187,12 +187,8 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   const isOpen = job.status === 'open';
   const canNavigate = !(isOpen && job.jobType === 'service');
   const showPanel = (panel: 'details' | 'actions' | 'workflow', index: number) => {
-    if (activePanel === panel) {
-      setActivePanel(null);
-      return;
-    }
+    if (index > panelStepIndex) return;
     setActivePanel(panel);
-    setPanelStepIndex(index);
   };
   const advancePanel = () => {
     const nextIndex = Math.min(panelStepIndex + 1, 2);
@@ -211,8 +207,7 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
       <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {disputeMessage ? <Text style={styles.disputeSuccess}>{disputeMessage}</Text> : null}
-        {panelStepIndex >= 0 ? (
-          <View style={styles.sectionCard}>
+        <View style={styles.sectionCard}>
             <PanelHeader
               title="1. Job details"
               expanded={activePanel === 'details'}
@@ -278,15 +273,14 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
                 <AppButton title="Accept request" onPress={accept} loading={working} style={styles.primaryAction} />
               ) : isOpen ? (
                 <Text style={styles.waitingCopy}>This request is unavailable to your account. Refresh the job list.</Text>
-              ) : (
+              ) : panelStepIndex === 0 ? (
                 <AppButton title="Next" onPress={advancePanel} style={styles.primaryAction} />
-              )}
+              ) : null}
               </View>
             ) : null}
           </View>
-        ) : null}
 
-        {!isOpen && panelStepIndex >= 0 ? (
+        {!isOpen && panelStepIndex >= 1 ? (
           <>
             <View style={styles.sectionCard}>
               <PanelHeader
@@ -302,10 +296,13 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
                   <AppButton title="Messages" onPress={openMessages} variant="outline" fullWidth style={styles.actionButton} />
                   <Text style={styles.privacyText}>Use Messages for this job. Phone numbers stay private.</Text>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <AppButton title="Next" onPress={advancePanel} style={styles.primaryAction} />
+                  {panelStepIndex < 2 ? (
+                    <AppButton title="Next" onPress={advancePanel} style={styles.primaryAction} />
+                  ) : null}
                 </View>
               ) : null}
             </View>
+            {panelStepIndex >= 2 ? (
             <View style={styles.sectionCard}>
               <PanelHeader
                 title="3. Job workflow"
@@ -328,10 +325,8 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
                 </View>
               ) : null}
             </View>
+            ) : null}
           </>
-        ) : null}
-        {activePanel === null && panelStepIndex < 2 ? (
-          <AppButton title="Next" onPress={advancePanel} style={styles.primaryAction} />
         ) : null}
       </ScrollView>
       </KeyboardAvoidingView>

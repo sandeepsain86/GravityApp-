@@ -207,7 +207,7 @@ describe('ServiceStepScreen charge visibility', () => {
     act(() => tree.unmount());
   });
 
-  it('shows the combined service charge at the bottom of the site step', async () => {
+  it('does not show the service charge on the site or priority step', async () => {
     mockDraft = {
       categoryId: 'electrician',
       categoryName: 'Electrical',
@@ -225,16 +225,12 @@ describe('ServiceStepScreen charge visibility', () => {
 
     const text = screenText(tree);
     expect(text).toContain('WHICH SITE?');
-    expect(text).toContain('Service charge');
-    expect(text).toContain('₹499');
-    expect(text).not.toContain('This amount is for the selected service');
-    expect(text).not.toContain('Priority extra charge');
-    expect(text).not.toContain('₹200');
-    expect(text).not.toContain('₹150');
+    expect(text).not.toContain('Service charge');
+    expect(text).not.toContain('₹499');
     act(() => tree.unmount());
   });
 
-  it('merges company details into the charge card after priority is selected', async () => {
+  it('still shows company details after a priority is selected', async () => {
     mockCompany = {
       companyName: 'Example Industries',
       gstNumber: '22AAAAA0000A1Z5',
@@ -255,15 +251,13 @@ describe('ServiceStepScreen charge visibility', () => {
     });
 
     const text = screenText(tree);
-    expect(text).toContain('₹499');
-    expect(text).toContain('Service charge');
     expect(text).toContain('Example Industries');
     expect(text).toContain('GSTIN: 22AAAAA0000A1Z5');
-    expect(text).not.toContain('COMPANY DETAILS');
+    expect(text).not.toContain('Service charge');
     act(() => tree.unmount());
   });
 
-  it('updates the site-step total when priority changes', async () => {
+  it('does not show a combined charge total when priority changes', async () => {
     mockDraft = {
       categoryId: 'electrician',
       categoryName: 'Electrical',
@@ -281,9 +275,8 @@ describe('ServiceStepScreen charge visibility', () => {
     });
 
     const text = screenText(tree);
-    expect(text).toContain('Service charge');
-    expect(text).toContain('₹699');
-    expect(text).not.toContain('Priority extra charge');
+    expect(text).not.toContain('Service charge');
+    expect(text).not.toContain('₹699');
     act(() => tree.unmount());
   });
 

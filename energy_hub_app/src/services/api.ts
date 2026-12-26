@@ -174,12 +174,13 @@ export class ApiService {
     return response.data;
   }
 
-  async uploadDocument(registrationId: string, file: string, type: string, name?: string) {
+  async uploadDocument(registrationId: string, file: string, type: string, name?: string, mimeType?: string) {
     const response = await this.client.post(`/registration/${registrationId}/documents`, {
       file,
       type,
       name,
-    });
+      mimeType,
+    }, { timeout: 120000 });
     return response.data;
   }
 

@@ -117,6 +117,9 @@ const setOnlineStatus = asyncHandler(async (req, res) => {
   if (typeof online !== 'boolean') {
     throw ApiError.badRequest('Online status must be true or false');
   }
+  if (online && req.user.status !== 'approved') {
+    throw ApiError.forbidden('Your partner application must be approved before going online');
+  }
 
   if (!online && req.user.is_busy) {
     throw ApiError.conflict('Complete your active job before going offline');

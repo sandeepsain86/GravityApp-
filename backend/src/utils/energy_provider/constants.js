@@ -5,10 +5,11 @@
 /** Document checklist per partner role (from the product documentation). */
 const REQUIRED_DOCUMENTS = {
   service_partner: [
-    { type: 'id_proof', label: 'ID Proof', required: true },
+    { type: 'id_proof', label: 'Aadhaar Card (ID Proof)', required: true },
     { type: 'address_proof', label: 'Address Proof', required: true },
     { type: 'educational_certificate', label: 'Educational Certificate', required: true },
-    { type: 'certification', label: 'Professional Certifications', required: false },
+    { type: 'certification', label: 'Professional Certifications', required: true },
+    { type: 'cancelled_cheque', label: 'Cancelled Cheque', required: true },
   ],
   repairing_partner: [
     { type: 'business_registration', label: 'Business Registration', required: true },

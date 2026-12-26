@@ -56,6 +56,22 @@ const JobModel = {
       [role]
     ),
 
+  findOpenServiceJobs: async (role, handle = db) =>
+    handle.query(
+      `SELECT * FROM \`${TABLE}\`
+        WHERE \`target_role\` = ? AND \`status\` = 'open' AND \`job_type\` = 'service'
+        ORDER BY \`id\` DESC`,
+      [role]
+    ),
+
+  findOpenServiceJobs: async (role, handle = db) =>
+    handle.query(
+      `SELECT * FROM \`${TABLE}\`
+        WHERE \`target_role\` = ? AND \`status\` = 'open' AND \`job_type\` = 'service'
+        ORDER BY \`id\` DESC`,
+      [role]
+    ),
+
   findOpenDelivery: async (handle = db) =>
     handle.query(
       `SELECT * FROM \`${TABLE}\` WHERE \`target_role\` = 'delivery_partner' AND \`status\` = 'open' ORDER BY \`id\``

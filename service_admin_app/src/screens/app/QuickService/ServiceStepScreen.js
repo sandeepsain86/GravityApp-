@@ -37,7 +37,6 @@ import {
   isValidPriorityOffer,
   minimumPriorityOffer,
 } from '../../../flows/priorityOffer';
-import { formatCharge, standardTaskCharge } from '../../../flows/standardTaskCharges';
 
 function categoryPresentation(draft) {
   return {
@@ -98,12 +97,6 @@ export function ServiceStepScreen() {
   const priorityOffer = isValidPriorityOffer(priorityLevel, draft.priorityOffer)
     ? draft.priorityOffer
     : minimumPriorityOffer(priorityLevel);
-  const taskCharge = standardTaskCharge(draft);
-  const firstChoice = trail.find((item) => item.type === 'choice');
-  const otherWorkType = /^other$/i.test(String((firstChoice && firstChoice.optionName) || '').trim());
-  const priorityExtra = priorityLevel && priorityLevel !== 'standard' ? priorityOffer : 0;
-  const bookingTotal = (taskCharge ? taskCharge.charge : 0) + priorityExtra;
-  const showChargeCard = Boolean(finished && priorityLevel && taskCharge && firstChoice && !otherWorkType);
   const progress = finished ? phaseProgress(trail, 'site') : stepProgress(trail, current.title);
   const activeSites = sites.filter((site) => !site.status || site.status === 'active');
   const sectionY = useRef({});
@@ -657,7 +650,7 @@ export function ServiceStepScreen() {
               }}
             />
           ) : null}
-          {!showChargeCard && company && (company.companyName || company.gstNumber || company.gst) ? (
+          {company && (company.companyName || company.gstNumber || company.gst) ? (
             <View style={[styles.companyCard, {
               backgroundColor: colors.surface,
               borderColor: colors.border,
@@ -671,34 +664,6 @@ export function ServiceStepScreen() {
             </View>
           ) : null}
           {errors.siteId ? <Text style={[type.small, { color: colors.danger }]}>{errors.siteId}</Text> : null}
-          {showChargeCard ? (
-            <View style={[styles.bookingCard, {
-              backgroundColor: colors.primary,
-              borderRadius: radius.card,
-            }]}
-            >
-              <Text style={[styles.bookingAmount, { color: colors.onAccent }]}>
-                {formatCharge(bookingTotal)}
-              </Text>
-              <Text style={[styles.bookingLabel, { color: colors.onAccent }]}>
-                Service charge
-              </Text>
-              {company && (company.companyName || company.gstNumber || company.gst) ? (
-                <View style={styles.bookingMeta}>
-                  {company.companyName ? (
-                    <Text style={[styles.bookingMetaText, { color: colors.onAccent }]} numberOfLines={1}>
-                      {company.companyName}
-                    </Text>
-                  ) : null}
-                  {company.gstNumber || company.gst ? (
-                    <Text style={[styles.bookingMetaText, { color: colors.onAccent }]} numberOfLines={1}>
-                      {`GSTIN: ${company.gstNumber || company.gst}`}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          ) : null}
         </View>
       ) : null}
     </FlowScreen>

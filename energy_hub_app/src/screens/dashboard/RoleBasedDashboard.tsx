@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, RefreshControl, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, AppState, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { registerThemeStyles, theme } from '../../components/theme';
@@ -13,6 +13,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { captureJobLocation, watchPartnerAvailabilityLocation } from '../../services/jobLocation';
 import { saveManualAvailabilityPreference, shouldAutoEnableAvailability } from './availabilityPreference';
 import { AvailabilityPopup } from './AvailabilityPopup';
+import { calculateProfileCompletion, ProfileCompletionItem } from '../../utils/profileCompletion';
 
 interface RoleBasedDashboardProps {
   navigation: any;
@@ -31,31 +32,46 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [notificationsError, setNotificationsError] = useState('');
   const [roleAccounts, setRoleAccounts] = useState<Array<{ role: string; status: string; userId: number }>>([]);
+  const [partnerProfile, setPartnerProfile] = useState<any>(null);
+  const [profileLoadError, setProfileLoadError] = useState('');
+  const [completionModalVisible, setCompletionModalVisible] = useState(false);
+  const [selectedCompletionTab, setSelectedCompletionTab] = useState('personal');
   const [switchingRole, setSwitchingRole] = useState('');
   const [recommendedJobs, setRecommendedJobs] = useState<any[]>([]);
   const [availabilityPopupCount, setAvailabilityPopupCount] = useState<number | null>(null);
   const [pendingAvailabilityPreference, setPendingAvailabilityPreference] = useState<boolean | null>(null);
   const availabilityInitializationRef = useRef<string | null>(null);
+  const hasShownCompletionModalRef = useRef(false);
 
-  const loadDashboard = async (refresh = false) => {
+  const loadDashboard = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
     else setLoading(true);
     setError('');
+    setProfileLoadError('');
     try {
-      const [dashboardResult, recommendationsResult] = await Promise.allSettled([
+      const [dashboardResult, recommendationsResult, profileResult] = await Promise.allSettled([
         apiService.getDashboardData(),
         apiService.listOpenJobs(),
+        apiService.getProfile(),
       ]);
       if (dashboardResult.status === 'rejected') throw dashboardResult.reason;
       setDashboard(dashboardResult.value.data);
       setRecommendedJobs(recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.data || [] : []);
+      if (profileResult.status === 'fulfilled') {
+        const profileData = profileResult.value.data || {};
+        setPartnerProfile(profileData);
+        const accounts = (Array.isArray(profileData.roleAccounts) ? profileData.roleAccounts : []) as Array<{ role: string; status: string; userId: number }>;
+        setRoleAccounts(accounts.filter((account) => account && account.status === 'approved' && account.role === 'service_partner'));
+      } else {
+        setProfileLoadError(profileResult.reason?.response?.data?.message || 'Could not load your profile completion status.');
+      }
     } catch (loadError: any) {
       setError(loadError.response?.data?.message || 'Could not load your dashboard.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
   const loadNotifications = useCallback(async () => {
     setNotificationsError('');
@@ -66,25 +82,6 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     } catch (notificationLoadError: any) {
       setNotificationsError(notificationLoadError.response?.data?.message || 'Could not refresh the unread count.');
     }
-  }, []);
-
-  useEffect(() => {
-    loadDashboard();
-  }, []);
-
-  // Existing non-service accounts remain stored, but the temporary UI hide also
-  // keeps their workspace switcher out of the Service Partner dashboard.
-  useEffect(() => {
-    let active = true;
-    apiService.getProfile()
-      .then((response) => {
-        if (!active) return;
-        const accounts = (response.data?.roleAccounts || []) as Array<{ role: string; status: string; userId: number }>;
-        // Keep legacy role accounts in backend/profile data, but expose only Service Partner in this UI.
-        setRoleAccounts(accounts.filter((account) => account.status === 'approved' && account.role === 'service_partner'));
-      })
-      .catch(() => { /* header chips are optional; ignore profile errors */ });
-    return () => { active = false; };
   }, []);
 
   const switchRole = async (role: string) => {
@@ -103,12 +100,13 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   };
 
   useFocusEffect(useCallback(() => {
+    void loadDashboard();
     void loadNotifications();
-  }, [loadNotifications]));
+  }, [loadDashboard, loadNotifications]));
 
   const role = previewRole || dashboard?.role || user?.role || 'service_partner';
   const roleTitle = theme.roleLabels[role] || 'Partner';
-  const profile = dashboard?.profile || {};
+  const profile = { ...(dashboard?.profile || {}), ...(partnerProfile || {}) };
   const stats = dashboard?.stats || {};
   const activeJobs = dashboard?.activeJobs || [];
   const sortedActiveJobs = useMemo(() => {
@@ -125,9 +123,36 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   }, [activeJobs]);
   const isOnline = !!profile.isOnline;
   const currentJob = sortedActiveJobs[0];
+  const registrationStatus = profile.registrationStatus || '';
+  const profileCompletion = calculateProfileCompletion(
+    profile,
+    Boolean(profile.profilePhoto),
+    ['pending', 'approved'].includes(profile.specializationStatus || ''),
+  );
+  const isRegistrationDraft = ['draft', 'needs_information'].includes(registrationStatus);
+  const isApplicationUnderReview = registrationStatus === 'under_review' || profile.status === 'under_review';
+  const isExpertiseUnderReview = !isRegistrationDraft
+    && profile.status === 'approved'
+    && profile.specializationStatus === 'pending';
+  const isExpertiseRejected = !isRegistrationDraft
+    && profile.status === 'approved'
+    && profile.specializationStatus === 'rejected';
+  const isWaitingForApproval = isApplicationUnderReview || isExpertiseUnderReview;
+  const canEditProfileCompletion = isRegistrationDraft || isExpertiseRejected;
+  const canReceiveJobs = !profileLoadError
+    && profile.status === 'approved'
+    && profile.specializationStatus === 'approved';
 
   useEffect(() => {
-    if (role !== 'service_partner' || !isOnline || profile.isBusy) return undefined;
+    if (!profile.registrationId || hasShownCompletionModalRef.current) return;
+    if (isRegistrationDraft || isWaitingForApproval || isExpertiseRejected) {
+      hasShownCompletionModalRef.current = true;
+      setCompletionModalVisible(true);
+    }
+  }, [profile.registrationId, isExpertiseRejected, isRegistrationDraft, isWaitingForApproval]);
+
+  useEffect(() => {
+    if (role !== 'service_partner' || !isOnline || !canReceiveJobs || profile.isBusy) return undefined;
     let cancelled = false;
     let starting = false;
     let sendingLocation = false;
@@ -195,10 +220,10 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       watcher?.stop();
       appStateSubscription.remove();
     };
-  }, [isOnline, profile.isBusy, role]);
+  }, [canReceiveJobs, isOnline, profile.isBusy, role]);
 
   useEffect(() => {
-    if (role !== 'service_partner' || !isOnline || profile.isBusy) return undefined;
+    if (role !== 'service_partner' || !isOnline || !canReceiveJobs || profile.isBusy) return undefined;
     const refreshOpenJobs = async () => {
       try {
         const response = await apiService.listOpenJobs();
@@ -209,9 +234,13 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     };
     const timer = setInterval(() => { void refreshOpenJobs(); }, 5000);
     return () => clearInterval(timer);
-  }, [isOnline, profile.isBusy, role]);
+  }, [canReceiveJobs, isOnline, profile.isBusy, role]);
 
   const toggleAvailability = async () => {
+    if (!canReceiveJobs) {
+      setAvailabilityError('Complete your profile and wait for application and expertise approval before going online.');
+      return;
+    }
     if (previewRole && previewRole !== user?.role) {
       setAvailabilityError('Availability cannot be changed while previewing another role.');
       return;
@@ -278,6 +307,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       !dashboard?.profile
       || !availabilityIdentity
       || role !== 'service_partner'
+      || !canReceiveJobs
       || profile.isBusy
       || (previewRole && previewRole !== user?.role)
     ) return;
@@ -297,7 +327,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     };
 
     void initializeAvailability();
-  }, [dashboard?.profile, profile.isBusy, previewRole, role, user?.id, user?.mobile, user?.role]);
+  }, [canReceiveJobs, dashboard?.profile, profile.isBusy, previewRole, role, user?.id, user?.mobile, user?.role]);
 
   const retryAvailability = async () => {
     const availabilityIdentity = user?.id || user?.mobile;
@@ -385,6 +415,42 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     navigation.navigate('Jobs', { mode: 'open' });
   };
 
+  const completionTabs = ([
+    { id: 'personal', label: 'Personal', itemIds: ['photo', 'personal'], section: 'personal' },
+    { id: 'professional', label: 'Professional', itemIds: ['professional'], section: 'professional' },
+    { id: 'expertise', label: 'Expertise', itemIds: ['specialization'], section: null },
+    { id: 'areas', label: 'Service area', itemIds: ['serviceArea'], section: 'serviceArea' },
+    { id: 'verification', label: 'Documents & payout', itemIds: ['documents', 'bank'], section: 'documents' },
+  ] as CompletionTab[]).filter((tab) => tab.itemIds.some((id) => profileCompletion.items.some((item) => item.id === id)));
+  const activeCompletionTab = completionTabs.find((tab) => tab.id === selectedCompletionTab) || completionTabs[0];
+  const allProfileSectionsComplete = profileCompletion.items.every((item) => item.complete);
+
+  const openRegistrationSection = (section: 'personal' | 'professional' | 'documents' | 'serviceArea' | 'review') => {
+    if (!profile.registrationId) {
+      setProfileLoadError('Your registration could not be found. Refresh your profile and try again.');
+      return;
+    }
+    setCompletionModalVisible(false);
+    navigation.navigate('PersonalInfo', {
+      registrationId: String(profile.registrationId),
+      mobile: profile.mobile || user?.mobile || '',
+      email: profile.email || user?.email || '',
+      partnerRole: role,
+      initialSection: section,
+      resumeFromProfile: true,
+    });
+  };
+
+  const openCompletionTab = () => {
+    if (!activeCompletionTab) return;
+    if (activeCompletionTab.id === 'expertise') {
+      setCompletionModalVisible(false);
+      navigation.navigate('Specializations');
+      return;
+    }
+    if (activeCompletionTab.section) openRegistrationSection(activeCompletionTab.section);
+  };
+
   const refresh = () => {
     void loadDashboard(true);
     void loadNotifications();
@@ -417,6 +483,21 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
           }}
         />
       ) : null}
+      <ProfileCompletionModal
+        visible={completionModalVisible}
+        tabs={completionTabs}
+        activeTab={activeCompletionTab?.id || ''}
+        allItems={profileCompletion.items}
+        percentage={profileCompletion.percentage}
+        isUnderReview={isWaitingForApproval}
+        canEdit={canEditProfileCompletion}
+        canSubmit={isRegistrationDraft}
+        allComplete={allProfileSectionsComplete}
+        onClose={() => setCompletionModalVisible(false)}
+        onSelectTab={setSelectedCompletionTab}
+        onEdit={openCompletionTab}
+        onSubmit={() => openRegistrationSection('review')}
+      />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -519,7 +600,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
               })}
             </View>
           ) : null}
-          <View style={styles.availability}>
+          {canReceiveJobs ? <View style={styles.availability}>
             <View style={styles.availabilityCopy}>
               <Text style={styles.availabilityTitle}>{isOnline ? 'You are online' : 'You are offline'}</Text>
               <Text style={styles.availabilitySubtitle}>
@@ -546,7 +627,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
                 {working ? 'Saving…' : isOnline ? 'Online' : 'Offline'}
               </Text>
             </TouchableOpacity>
-          </View>
+          </View> : null}
         </View>
 
         {previewRole && previewRole !== user?.role ? (
@@ -556,6 +637,54 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
               You are viewing {roleTitle}. This is a preview only; log in with an account approved for this role to access its real data and actions.
             </Text>
           </View>
+        ) : null}
+
+        {profileLoadError ? (
+          <View accessibilityRole="alert" style={styles.profileLoadError}>
+            <Text style={styles.profileLoadErrorTitle}>Profile status unavailable</Text>
+            <Text style={styles.profileLoadErrorText}>{profileLoadError}</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={() => void loadDashboard(true)} style={styles.profileLoadRetry}>
+              <Text style={styles.profileLoadRetryText}>Refresh profile</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {isWaitingForApproval ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setCompletionModalVisible(true)}
+            style={styles.profileReminder}
+          >
+            <View style={styles.profileReminderIcon}>
+              <Ionicons name="time-outline" size={20} color={theme.colors.warningDark} />
+            </View>
+            <View style={styles.profileReminderCopy}>
+              <Text style={styles.profileReminderTitle}>{isApplicationUnderReview ? 'Application under review' : 'Expertise under review'}</Text>
+              <Text style={styles.profileReminderText}>Your submission is with Super Admin. Jobs will be enabled after approval.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.secondaryText} />
+          </TouchableOpacity>
+        ) : isRegistrationDraft || isExpertiseRejected ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setCompletionModalVisible(true)}
+            style={styles.profileReminder}
+          >
+            <View style={styles.profileReminderIcon}>
+              <Ionicons name="person-add-outline" size={20} color={colors.primary} />
+            </View>
+            <View style={styles.profileReminderCopy}>
+              <Text style={styles.profileReminderTitle}>{isExpertiseRejected ? 'Update your expertise' : 'Complete your profile'}</Text>
+              <Text style={styles.profileReminderText}>
+                {isExpertiseRejected
+                  ? 'Your expertise needs changes before jobs can be matched.'
+                  : allProfileSectionsComplete
+                  ? 'Your details are ready. Review and submit them for approval.'
+                  : `${profileCompletion.percentage}% complete · Finish the required sections to unlock partner jobs.`}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.secondaryText} />
+          </TouchableOpacity>
         ) : null}
 
         {error ? (
@@ -608,7 +737,18 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
               actionLabel={role === 'supplier' ? 'Open catalog' : recommendedJobs.length > 3 ? 'View all' : undefined}
               onAction={openRecommendations}
             />
-            {role === 'supplier' ? (
+            {isRegistrationDraft || isWaitingForApproval || !canReceiveJobs ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyTitle}>
+                  {isWaitingForApproval ? 'Your application is being reviewed' : 'Complete profile verification to receive jobs'}
+                </Text>
+                <Text style={styles.emptyCopy}>
+                  {isWaitingForApproval
+                    ? 'Your documents and expertise are waiting for Super Admin review.'
+                    : 'Jobs and availability are enabled after your required profile details and approvals are complete.'}
+                </Text>
+              </View>
+            ) : role === 'supplier' ? (
               <TouchableOpacity style={styles.emptyCard} onPress={openRecommendations} accessibilityRole="button">
                 <Text style={styles.emptyTitle}>Recommendations come through your catalog</Text>
                 <Text style={styles.emptyCopy}>Keep product categories, brands, price and stock updated to receive relevant orders.</Text>
@@ -655,6 +795,160 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   );
 };
 
+interface CompletionTab {
+  id: string;
+  label: string;
+  itemIds: string[];
+  section: 'personal' | 'professional' | 'documents' | 'serviceArea' | null;
+}
+
+const ProfileCompletionModal: React.FC<{
+  visible: boolean;
+  tabs: CompletionTab[];
+  activeTab: string;
+  allItems: ProfileCompletionItem[];
+  percentage: number;
+  isUnderReview: boolean;
+  canEdit: boolean;
+  allComplete: boolean;
+  canSubmit: boolean;
+  onClose: () => void;
+  onSelectTab: (tab: string) => void;
+  onEdit: () => void;
+  onSubmit: () => void;
+}> = ({
+  visible,
+  tabs,
+  activeTab,
+  allItems,
+  percentage,
+  isUnderReview,
+  canEdit,
+  allComplete,
+  canSubmit,
+  onClose,
+  onSelectTab,
+  onEdit,
+  onSubmit,
+}) => {
+  const { colors } = useUserPreferences();
+  const selectedTab = tabs.find((tab) => tab.id === activeTab) || tabs[0];
+  const selectedItems = selectedTab
+    ? allItems.filter((item) => selectedTab.itemIds.includes(item.id))
+    : [];
+  const selectedItemsComplete = selectedItems.every((item) => item.complete);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.profileModalBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.profileModalCard, { backgroundColor: colors.surface }]}>
+          <View style={styles.profileModalHeader}>
+            <View style={styles.profileModalHeading}>
+              <Text style={[styles.profileModalTitle, { color: colors.text }]}>
+                {isUnderReview ? 'Application under review' : 'Complete your profile'}
+              </Text>
+              <Text style={[styles.profileModalSubtitle, { color: colors.secondaryText }]}>
+                {isUnderReview
+                  ? 'Your documents and expertise have been sent to Super Admin.'
+                  : `${percentage}% complete · Finish these sections before submitting.`}
+              </Text>
+            </View>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close profile completion" onPress={onClose} style={styles.profileModalClose}>
+              <Ionicons name="close" size={20} color={colors.secondaryText} />
+            </TouchableOpacity>
+          </View>
+          {!isUnderReview ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.profileTabRow}>
+              {tabs.map((tab) => {
+                const tabComplete = allItems
+                  .filter((item) => tab.itemIds.includes(item.id))
+                  .every((item) => item.complete);
+                const selected = tab.id === selectedTab?.id;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    onPress={() => onSelectTab(tab.id)}
+                    style={[
+                      styles.profileTab,
+                      { borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primaryLight : colors.background },
+                    ]}
+                  >
+                    <Text style={[styles.profileTabText, { color: tabComplete ? theme.colors.successDark : selected ? colors.primary : colors.secondaryText }]}>
+                      {tab.label}
+                    </Text>
+                    <Ionicons
+                      name={tabComplete ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={16}
+                      color={tabComplete ? theme.colors.success : selected ? colors.primary : colors.secondaryText}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+          <View style={styles.profileModalBody}>
+            {isUnderReview ? (
+              <>
+                <View style={[styles.profileReviewIcon, { backgroundColor: colors.primaryLight }]}>
+                  <Ionicons name="time-outline" size={28} color={colors.primary} />
+                </View>
+                <Text style={[styles.profileReviewTitle, { color: colors.text }]}>Please wait for approval</Text>
+                <Text style={[styles.profileModalCopy, { color: colors.secondaryText }]}>
+                  Your partner application, uploaded documents, and expertise are waiting for administrator review. Jobs remain unavailable until approval is complete.
+                </Text>
+              </>
+            ) : (
+              <>
+                {selectedItems.map((item) => (
+                  <View key={item.id} style={[styles.profileCompletionRow, { borderBottomColor: colors.border }]}>
+                    <Ionicons
+                      name={item.complete ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={19}
+                      color={item.complete ? theme.colors.success : colors.secondaryText}
+                    />
+                    <Text style={[styles.profileCompletionRowText, { color: item.complete ? theme.colors.successDark : colors.text }]}>
+                      {item.title}
+                    </Text>
+                  </View>
+                ))}
+                <Text style={[styles.profileModalCopy, { color: colors.secondaryText }]}>
+                  Complete each tab. Your profile stays saved if you close this window; use the dashboard reminder to return.
+                </Text>
+              </>
+            )}
+          </View>
+          {!isUnderReview && canEdit ? (
+            <>
+              {!selectedItemsComplete ? (
+                <TouchableOpacity accessibilityRole="button" onPress={onEdit} style={[styles.profileModalPrimary, { backgroundColor: colors.primary }]}>
+                  <Text style={styles.profileModalPrimaryText}>
+                    {selectedTab?.id === 'expertise' ? 'Complete expertise' : 'Complete this section'}
+                  </Text>
+                  <Ionicons name="arrow-forward" size={18} color={theme.colors.white} />
+                </TouchableOpacity>
+              ) : null}
+              {canSubmit && allComplete ? (
+                <TouchableOpacity accessibilityRole="button" onPress={onSubmit} style={[styles.profileModalPrimary, { backgroundColor: colors.primary }]}>
+                  <Text style={styles.profileModalPrimaryText}>Review and submit application</Text>
+                  <Ionicons name="arrow-forward" size={18} color={theme.colors.white} />
+                </TouchableOpacity>
+              ) : null}
+            </>
+          ) : null}
+          <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.profileModalSecondary}>
+            <Text style={[styles.profileModalSecondaryText, { color: colors.secondaryText }]}>
+              {isUnderReview ? 'Close' : 'I’ll finish this later'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 const build_styles = () => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.primaryBackground },
   scroll: { flex: 1 },
@@ -682,6 +976,16 @@ const build_styles = () => StyleSheet.create({
   previewNotice: { marginHorizontal: theme.spacing.lg, marginTop: theme.spacing.md, padding: theme.spacing.md, backgroundColor: theme.colors.warningLight, borderRadius: theme.borderRadius.md },
   previewTitle: { color: theme.colors.warningDark, fontSize: 12, fontWeight: '700' },
   previewText: { color: theme.colors.warningDark, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  profileReminder: { marginHorizontal: theme.spacing.lg, marginTop: theme.spacing.md, padding: theme.spacing.md, borderRadius: theme.borderRadius.md, borderWidth: 1, borderColor: theme.colors.warning, backgroundColor: theme.colors.warningLight, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  profileReminderIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surface },
+  profileReminderCopy: { flex: 1 },
+  profileReminderTitle: { color: theme.colors.mainText, fontSize: 13, fontWeight: '800' },
+  profileReminderText: { color: theme.colors.secondaryText, fontSize: 11, lineHeight: 16, marginTop: 2 },
+  profileLoadError: { marginHorizontal: theme.spacing.lg, marginTop: theme.spacing.md, padding: theme.spacing.md, borderRadius: theme.borderRadius.md, backgroundColor: theme.colors.errorLight },
+  profileLoadErrorTitle: { color: theme.colors.errorDark, fontSize: 12, fontWeight: '800' },
+  profileLoadErrorText: { color: theme.colors.errorDark, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  profileLoadRetry: { alignSelf: 'flex-start', marginTop: 7, minHeight: 32, justifyContent: 'center' },
+  profileLoadRetryText: { color: theme.colors.errorDark, fontSize: 12, fontWeight: '800' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   notificationButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   themeModeGroup: { flexDirection: 'row', alignItems: 'center', padding: 2, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.42)', backgroundColor: 'rgba(255,255,255,0.12)' },
@@ -759,6 +1063,26 @@ const build_styles = () => StyleSheet.create({
   emptyCard: { marginHorizontal: theme.spacing.lg, padding: theme.spacing.md, backgroundColor: theme.colors.surface, borderRadius: theme.borderRadius.md },
   emptyTitle: { color: theme.colors.mainText, fontSize: 14, fontWeight: '700' },
   emptyCopy: { color: theme.colors.secondaryText, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  profileModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: theme.spacing.md },
+  profileModalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: theme.borderRadius.lg, padding: theme.spacing.md, maxHeight: '86%', ...theme.elevation.high },
+  profileModalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm },
+  profileModalHeading: { flex: 1 },
+  profileModalTitle: { fontSize: 18, fontWeight: '800' },
+  profileModalSubtitle: { fontSize: 12, lineHeight: 17, marginTop: 3 },
+  profileModalClose: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  profileTabRow: { gap: 7, paddingVertical: theme.spacing.md },
+  profileTab: { minHeight: 38, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  profileTabText: { fontSize: 11, fontWeight: '700' },
+  profileModalBody: { paddingVertical: theme.spacing.sm },
+  profileCompletionRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 9, borderBottomWidth: 1 },
+  profileCompletionRowText: { fontSize: 12, fontWeight: '700' },
+  profileModalCopy: { fontSize: 12, lineHeight: 18, marginTop: theme.spacing.sm },
+  profileReviewIcon: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginTop: theme.spacing.sm },
+  profileReviewTitle: { fontSize: 16, fontWeight: '800', textAlign: 'center', marginTop: theme.spacing.sm },
+  profileModalPrimary: { minHeight: 44, borderRadius: theme.borderRadius.md, paddingHorizontal: theme.spacing.md, marginTop: theme.spacing.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  profileModalPrimaryText: { color: theme.colors.white, fontSize: 13, fontWeight: '800' },
+  profileModalSecondary: { alignItems: 'center', justifyContent: 'center', minHeight: 40, marginTop: 3 },
+  profileModalSecondaryText: { fontSize: 12, fontWeight: '700' },
 });
 let styles = build_styles();
 registerThemeStyles(() => { styles = build_styles(); });

@@ -7,7 +7,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { Facts } from '../../../components/Facts';
 import { FlowScreen } from '../../../components/FlowScreen';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import { ServicePartnerMap } from '../../../components/tracking/ServicePartnerMap';
+import { ServiceAcceptedTracking } from '../../../components/tracking/ServiceAcceptedTracking';
 import { JobMessagesPanel } from '../../../components/tracking/JobMessagesPanel';
 import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
 import { PartnerAcceptedPopup } from '../../../components/PartnerAcceptedPopup';
@@ -21,6 +21,7 @@ import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
 const ACTION_ROUTES = {
   repair_center: 'RepairCenter',
 };
+const SEARCH_WAIT_MS = 2 * 60 * 1000;
 function whenLabel(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -61,6 +62,7 @@ export function ServiceDoneScreen() {
   const [paymentSheet, setPaymentSheet] = useState('');
   const [createPopupVisible, setCreatePopupVisible] = useState(false);
   const [acceptedPopupVisible, setAcceptedPopupVisible] = useState(false);
+  const [messagesOpen, setMessagesOpen] = useState(false);
   const [ratingInfo, setRatingInfo] = useState(null);
   const [selectedRating, setSelectedRating] = useState(0);
   const [ratingFeedback, setRatingFeedback] = useState('');
@@ -76,6 +78,8 @@ export function ServiceDoneScreen() {
   const paymentStatus = payment && payment.status;
   const ok = acceptedRequest(request, confirmation);
   const previousStatus = useRef(requestStatus);
+  const [nowTick, setNowTick] = useState(Date.now());
+  const [searchWorking, setSearchWorking] = useState(false);
   const shownEstimate = useRef(null);
 
   useEffect(() => {
@@ -179,6 +183,12 @@ export function ServiceDoneScreen() {
     return undefined;
   }, [loadRating, requestStatus]));
 
+  useEffect(() => {
+    if (requestStatus !== 'searching') return undefined;
+    const timer = setInterval(() => setNowTick(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, [requestStatus]);
+
   async function payOnline() {
     setPaymentWorking(true);
     setError('');
@@ -259,6 +269,35 @@ export function ServiceDoneScreen() {
 
   const pendingRating = request.status === 'completed' && ratingInfo?.eligible && !ratingPopupDismissed;
 
+  async function retrySearch() {
+    setSearchWorking(true);
+    setError('');
+    try {
+      await refresh();
+      await refreshMap();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSearchWorking(false);
+    }
+  }
+
+  async function cancelSearch() {
+    if (!requestId) return;
+    setSearchWorking(true);
+    setError('');
+    try {
+      await customerApi.cancelServiceRequest(requestId, {
+        note: 'Cancelled while searching for a partner.',
+      });
+      await refresh();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSearchWorking(false);
+    }
+  }
+
   function dashboard() {
     if (pendingRating) return;
     const parent = navigation.getParent();
@@ -290,6 +329,14 @@ export function ServiceDoneScreen() {
   const travelFeeDue = request.marketplaceJobStage === 'customer_declined'
     && request.tripFeeStatus === 'payment_due'
     && travelPayment?.status !== 'paid';
+  const submittedAtMs = request.submittedAt ? new Date(request.submittedAt).getTime() : NaN;
+  const searchTimedOut = request.status === 'searching'
+    && Number.isFinite(submittedAtMs)
+    && nowTick - submittedAtMs >= SEARCH_WAIT_MS;
+  const noPartnerNearby = request.status === 'searching'
+    && mapData != null
+    && Number(mapData.nearbyCount || 0) === 0;
+  const searchNeedsChoice = noPartnerNearby || searchTimedOut;
 
   return (
     <FlowScreen
@@ -323,6 +370,21 @@ export function ServiceDoneScreen() {
               onPress={() => setPaymentSheet('service')}
             />
           ) : null}
+          {request.status === 'searching' && searchNeedsChoice ? (
+            <>
+              <Button
+                title={searchWorking ? 'Trying again…' : 'Try again'}
+                variant="secondary"
+                loading={searchWorking}
+                onPress={retrySearch}
+              />
+              <Button
+                title={searchWorking ? 'Cancelling…' : 'Cancel request'}
+                loading={searchWorking}
+                onPress={cancelSearch}
+              />
+            </>
+          ) : null}
           {travelFeeDue && DEMO_MODE_ENABLED ? (
             <Button
               title={paymentWorking ? 'Completing demo visit payment…' : `Simulate visit-fee payment · ₹${Number(request.tripFeeAmount || 0).toLocaleString('en-IN')}`}
@@ -334,10 +396,26 @@ export function ServiceDoneScreen() {
         </View>
       )}
     >
-      <Text style={type.display} accessibilityRole="header">Request submitted</Text>
+      <Text style={type.display} accessibilityRole="header">
+        {request.status === 'searching'
+          ? 'Searching for partner'
+          : request.status === 'completed'
+            ? 'Service completed'
+            : ['assigned', 'scheduled', 'in_progress'].includes(request.status)
+              ? 'Track your service'
+              : 'Request update'}
+      </Text>
       <StatusBadge label={request.statusLabel || request.status} status={request.status} />
       {request.status === 'searching' ? (
-        <PartnerSearchPulse nearbyCount={mapData?.nearbyCount || 0} />
+        <>
+          {noPartnerNearby ? (
+            <Text style={type.muted}>No partner is nearby for this service address. Try again or cancel.</Text>
+          ) : searchTimedOut ? (
+            <Text style={type.muted}>No partner accepted within 2 minutes. Try again or cancel.</Text>
+          ) : (
+            <PartnerSearchPulse nearbyCount={mapData?.nearbyCount || 0} />
+          )}
+        </>
       ) : (
         <Text style={type.muted}>
           {request.status === 'cancelled' && request.tripFeeStatus !== 'paid'
@@ -347,41 +425,18 @@ export function ServiceDoneScreen() {
               : (request.statusLabel || request.status)}
         </Text>
       )}
-      {request.assignedEngineerName ? (
-        <Text style={[type.muted, { fontWeight: '700' }]}>
-          Accepted by {request.assignedEngineerName}
-        </Text>
-      ) : null}
       {['assigned', 'scheduled', 'in_progress'].includes(request.status) ? (
-        <View style={{ gap: 8 }}>
-          <Text style={[type.display, { fontSize: 18 }]}>
-            Assigned specialist live location
-          </Text>
-          <ServicePartnerMap
-            site={mapData?.site || { latitude: request.siteLatitude, longitude: request.siteLongitude }}
-            nearbyPartners={mapData?.nearbyPartners || []}
-            assigned={mapData?.assigned || null}
-          />
-        </View>
+        <ServiceAcceptedTracking
+          request={request}
+          mapData={mapData}
+          messagesOpen={messagesOpen}
+          canMessage={request.marketplacePartnerAssigned}
+          onToggleMessages={() => setMessagesOpen((open) => !open)}
+        />
       ) : null}
-      {request.marketplacePartnerAssigned && ['assigned', 'in_progress'].includes(request.status) ? (
-        <JobMessagesPanel requestId={requestId} />
-      ) : null}
-      {request.tripEstimate && request.marketplacePartnerAssigned ? (
-        <View style={{ gap: 6, padding: 12, borderWidth: 1, borderRadius: 12 }}>
-          <Text style={[type.display, { fontSize: 17 }]}>Travel estimate</Text>
-          <Facts rows={[
-            { label: 'Distance tracked', value: `${Number(request.tripEstimate.travelledKm || 0).toFixed(2)} km` },
-            { label: 'Visit after arrival', value: request.tripEstimate.visitEstimateAmount == null
-              ? `₹${request.tripEstimate.minimumVisitFee} minimum + ₹${request.tripEstimate.perKmRate}/km`
-              : `₹${Number(request.tripEstimate.visitEstimateAmount).toLocaleString('en-IN')}` },
-            { label: 'GPS status', value: request.tripEstimate.trackingQuality === 'verified'
-              ? request.tripEstimate.trackingStatus
-              : 'Incomplete; manual review may be needed' },
-          ]} />
-          <Text style={type.muted}>Travel GPS is foreground-only. These are estimates; no payment is collected automatically.</Text>
-        </View>
-      ) : null}
+      {request.marketplacePartnerAssigned
+        && ['assigned', 'scheduled', 'in_progress'].includes(request.status)
+        && messagesOpen ? <JobMessagesPanel requestId={requestId} /> : null}
       {request.marketplaceJobStage === 'photos_done' ? (
         <Text style={type.muted}>
           Review and pay the final service amount after the work photos are uploaded. The partner can request the sign-off OTP only after payment is confirmed.

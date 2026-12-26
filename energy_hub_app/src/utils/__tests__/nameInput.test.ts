@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { getContactNameError, sanitizeNameInput } from '../nameInput';
+import { getContactNameError, sanitizeNameInput, splitPersonName } from '../nameInput';
 
 describe('partner name helpers', () => {
   it('strips digits from person names', () => {
@@ -11,5 +11,18 @@ describe('partner name helpers', () => {
       'Emergency contact name must be different from your profile name.',
     );
     expect(getContactNameError('Ravi Kumar', 'Asha Partner')).toBeUndefined();
+  });
+
+  it('splits an existing full name without losing multi-part middle names', () => {
+    expect(splitPersonName('Asha Devi Sharma')).toEqual({
+      firstName: 'Asha',
+      middleName: 'Devi',
+      lastName: 'Sharma',
+    });
+    expect(splitPersonName('Asha')).toEqual({
+      firstName: 'Asha',
+      middleName: '',
+      lastName: '',
+    });
   });
 });
