@@ -384,9 +384,6 @@ function createAdminPartnerVerification(pool = servicePool) {
         );
         const documents = documentResult.rows;
         if (input.decision === 'approved') {
-          if (!documents.length) {
-            throw workflowError('This application has no documents to verify.', 409);
-          }
           const expired = documents.some((document) =>
             document.expiry_date && new Date(document.expiry_date) < new Date(new Date().toISOString().slice(0, 10)),
           );

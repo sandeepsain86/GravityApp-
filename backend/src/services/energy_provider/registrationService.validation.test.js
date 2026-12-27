@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const UserModel = require('../../models/energy_provider/UserModel');
+const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const { AuditLogModel } = require('../../models/energy_provider/MarketplaceModels');
 const RegistrationService = require('./registrationService');
 
@@ -78,7 +79,7 @@ test('expertise can be submitted for review while the registration is still a dr
   assert.equal(result.specializationStatus, 'pending');
 });
 
-test('application submission requires business details and expertise to be queued for review', async (t) => {
+test('application submission does not block on missing documents, bank or expertise', async (t) => {
   const application = {
     id: 21,
     status: 'draft',
@@ -89,11 +90,40 @@ test('application submission requires business details and expertise to be queue
     partner_role: 'service_partner',
   };
   t.mock.method(RegistrationModel, 'findById', async () => application);
+  t.mock.method(RegistrationModel, 'updateById', async (_id, updates) => ({ ...application, ...updates }));
+  t.mock.method(UserModel, 'updateById', async () => ({}));
+  t.mock.method(AuditLogModel, 'create', async () => ({}));
 
-  await assert.rejects(
-    () => RegistrationService.submit(21, { consent: true }),
-    /Submit your expertise for review/,
-  );
+  const result = await RegistrationService.submit(21, { consent: true });
+  assert.equal(result.status, 'under_review');
+});
+
+test('approved partners re-submit completed profile details for a second review', async (t) => {
+  const application = {
+    id: 22,
+    user_id: 12,
+    status: 'approved',
+    consent: false,
+    professional_details: { businessName: 'Test Services' },
+    bank_details: { accountNumber: '1234567890', ifscCode: 'HDFC0001234' },
+    specialization_status: 'approved',
+    partner_role: 'service_partner',
+    service_areas: 'Mansarovar',
+  };
+  t.mock.method(RegistrationModel, 'findById', async () => application);
+  t.mock.method(RegistrationModel, 'updateById', async (_id, updates) => ({ ...application, ...updates }));
+  t.mock.method(UserModel, 'updateById', async () => ({}));
+  t.mock.method(DocumentModel, 'findByApplication', async () => [
+    { doc_type: 'id_proof' },
+    { doc_type: 'address_proof' },
+    { doc_type: 'educational_certificate' },
+    { doc_type: 'certification' },
+    { doc_type: 'cancelled_cheque' },
+  ]);
+  t.mock.method(AuditLogModel, 'create', async () => ({}));
+
+  const result = await RegistrationService.submit(22, { consent: true });
+  assert.equal(result.status, 'under_review');
 });
 
 test('professional details reject more than three categories', async (t) => {

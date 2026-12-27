@@ -143,7 +143,7 @@ describe('RegistrationFlowScreen', () => {
     });
     const screen = renderFlow('service_partner', false, false, true);
 
-    expect(await screen.findByText(/You may skip uploads now and finish them from your dashboard/)).toBeTruthy();
+    expect(await screen.findByText(/You may submit for approval now and complete missing documents/)).toBeTruthy();
     fireEvent.press(screen.getByText('Save & continue (documents optional)'));
 
     await waitFor(() => expect(screen.getByText('Area Details')).toBeTruthy());

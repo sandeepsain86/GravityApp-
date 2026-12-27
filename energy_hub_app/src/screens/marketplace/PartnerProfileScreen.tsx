@@ -179,15 +179,25 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     businessName: '',
     bankName: '',
   });
+  const [bankDraft, setBankDraft] = useState({
+    bankName: '',
+    accountNumber: '',
+    ifscCode: '',
+  });
   const [userServiceAreaDetails, setUserServiceAreaDetails] = useState<EditableServiceArea[]>([]);
   const [serviceAreaLookups, setServiceAreaLookups] = useState<Record<string, ServiceAreaLookup>>({});
   const serviceAreaIdCounter = React.useRef(0);
   const createEditableServiceAreas = (areas: Array<{ name?: string; pincode?: string }>): EditableServiceArea[] => (
-    areas.map((area) => ({
-      clientId: `service-area-${++serviceAreaIdCounter.current}`,
-      name: area.name || '',
-      pincode: String(area.pincode || ''),
-    }))
+    areas
+      .filter((area, index, all) => all.findIndex((other) => (
+        String(other.name || '').trim().toLowerCase() === String(area.name || '').trim().toLowerCase()
+        && String(other.pincode || '').trim() === String(area.pincode || '').trim()
+      )) === index)
+      .map((area) => ({
+        clientId: `service-area-${++serviceAreaIdCounter.current}`,
+        name: area.name || '',
+        pincode: String(area.pincode || ''),
+      }))
   );
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
@@ -249,6 +259,11 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             qualificationDetails: safeProfile.qualificationDetails || safeProfile.qualification || '',
             businessName: safeProfile.businessName || '',
             bankName: safeProfile.bankDetails?.bankName || '',
+          });
+          setBankDraft({
+            bankName: safeProfile.bankDetails?.bankName || '',
+            accountNumber: '',
+            ifscCode: '',
           });
         }
       })
@@ -436,7 +451,16 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     setSaving(true);
     setProfileError('');
     try {
-      const saved = await apiService.updatePartnerProfile({ serviceAreaDetails: savedServiceAreaDetails });
+      const deduplicatedAreas = savedServiceAreaDetails.filter((area, index, all) => (
+        all.findIndex((other) => (
+          other.name.trim().toLowerCase() === area.name.trim().toLowerCase()
+          && String(other.pincode).trim() === String(area.pincode).trim()
+        )) === index
+      ));
+      if (!deduplicatedAreas.length) {
+        throw new Error('Select at least one service area.');
+      }
+      const saved = await apiService.updatePartnerProfile({ serviceAreaDetails: deduplicatedAreas });
       const savedData = saved?.data || {};
       const persistedAreas = savedData.serviceAreas?.length ? savedData.serviceAreas : savedServiceAreaDetails;
       setProfile((current) => ({
@@ -462,6 +486,10 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     }
   };
   const addServiceArea = () => {
+    if (userServiceAreaDetails.length >= 50) {
+      setProfileError('You can add up to 50 service areas.');
+      return;
+    }
     const clientId = `service-area-${++serviceAreaIdCounter.current}`;
     setOpenCard('areas');
     setUserServiceAreaDetails((current) => [...current, { clientId, name: '', pincode: '' }]);
@@ -651,8 +679,12 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         }
         break;
       case 'bank':
-        beginPersonalEdit();
-        scrollToProfileSection('personal');
+        setOpenCard('bank');
+        setBankDraft((current) => ({
+          ...current,
+          bankName: profile?.bankDetails?.bankName || '',
+        }));
+        scrollToProfileSection('bank');
         break;
       case 'documents':
         if (!openRegistrationSection('documents')) {
@@ -811,7 +843,11 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                     <>
                       <Text style={{ color: UI.text3, fontSize: 11 }}>Select the area name for this PIN code:</Text>
                       <View style={styles.pinLocationOptions}>
-                        {serviceAreaLookups[area.clientId].locations.map((location, locationIndex) => {
+                        {serviceAreaLookups[area.clientId].locations
+                          .filter((location, locationIndex, locations) => locations.findIndex((other) => (
+                            formatPincodeLocation(other).toLowerCase() === formatPincodeLocation(location).toLowerCase()
+                          )) === locationIndex)
+                          .map((location, locationIndex) => {
                           const locationLabel = formatPincodeLocation(location);
                           return (
                             <SelectionCard
@@ -1034,10 +1070,86 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           {openCard === 'bank' ? (
             <View style={styles.cardBody}>
               <DetailRow icon="person-outline" label="Account holder (same as profile name)" value={displayValue(bank.accountHolderName || profile?.fullName)} />
-              <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
-              <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
-              <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
-              <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number is masked for your security.</Text>
+              {bank.accountNumberMasked ? (
+                <>
+                  <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
+                  <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
+                  <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
+                  <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number and IFSC cannot be changed after they are added.</Text>
+                  <AppTextInput
+                    label="Bank name"
+                    value={bankDraft.bankName}
+                    onChangeText={(value) => setBankDraft((current) => ({ ...current, bankName: value }))}
+                  />
+                  <AppButton
+                    title={saving ? 'Saving…' : 'Save bank name'}
+                    loading={saving}
+                    onPress={async () => {
+                      setSaving(true);
+                      setProfileError('');
+                      try {
+                        const saved = await apiService.updatePartnerProfile({ bankName: bankDraft.bankName.trim() });
+                        setProfile((current) => ({ ...(current || {}), ...saved.data, bankDetails: saved.data?.bankDetails || current?.bankDetails }));
+                        setOpenCard('bank');
+                      } catch (saveError: any) {
+                        setProfileError(saveError.response?.data?.message || 'Could not save bank name.');
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <AppTextInput
+                    label="Bank name"
+                    value={bankDraft.bankName}
+                    onChangeText={(value) => setBankDraft((current) => ({ ...current, bankName: value }))}
+                  />
+                  <AppTextInput
+                    label="Account number"
+                    value={bankDraft.accountNumber}
+                    onChangeText={(value) => setBankDraft((current) => ({ ...current, accountNumber: value.replace(/\D/g, '').slice(0, 18) }))}
+                    keyboardType="numeric"
+                  />
+                  <AppTextInput
+                    label="IFSC code"
+                    value={bankDraft.ifscCode}
+                    onChangeText={(value) => setBankDraft((current) => ({ ...current, ifscCode: value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) }))}
+                    autoCapitalize="characters"
+                  />
+                  <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number and IFSC can be added once only and will not be editable later.</Text>
+                  <AppButton
+                    title={saving ? 'Saving…' : 'Add payout account'}
+                    loading={saving}
+                    onPress={async () => {
+                      if (!/^\d{9,18}$/.test(bankDraft.accountNumber)
+                        || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bankDraft.ifscCode)
+                        || !bankDraft.bankName.trim()) {
+                        setProfileError('Enter bank name, a 9–18 digit account number and a valid 11-character IFSC code.');
+                        return;
+                      }
+                      setSaving(true);
+                      setProfileError('');
+                      try {
+                        const saved = await apiService.updatePartnerProfile({
+                          bankName: bankDraft.bankName.trim(),
+                          accountNumber: bankDraft.accountNumber,
+                          ifscCode: bankDraft.ifscCode,
+                        });
+                        setProfile((current) => ({ ...(current || {}), ...saved.data, bankDetails: saved.data?.bankDetails || current?.bankDetails }));
+                        await apiService.getProfile().then((refreshed) => setProfile(refreshed.data || {})).catch(() => {});
+                        setOpenCard('bank');
+                      } catch (saveError: any) {
+                        setProfileError(saveError.response?.data?.message || 'Could not save payout account.');
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  />
+                </>
+              )}
+              {profileError ? <Text style={styles.profileError}>{profileError}</Text> : null}
             </View>
           ) : null}
         </View>

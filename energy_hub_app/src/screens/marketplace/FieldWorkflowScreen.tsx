@@ -913,9 +913,6 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                   ) : job?.quote?.status === 'pending_customer' ? (
                     <>
                       <Text style={styles.notice}>Estimate submitted. Wait for the customer to approve it before continuing work.</Text>
-                      {Number(job.quote.prioritySurcharge || 0) > 0 ? (
-                        <Metric label="Customer priority extra charge" value={`₹${Number(job.quote.prioritySurcharge).toLocaleString('en-IN')}`} />
-                      ) : null}
                       <Metric label="Estimate total" value={`₹${Number(job.quote.totalAmount || 0).toLocaleString('en-IN')}`} />
                       <AppButton title="Refresh approval status" onPress={() => loadJob(true)} loading={working} />
                     </>
@@ -962,11 +959,6 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                       >
                         <Text style={styles.addPartText}>+ Add additional charge</Text>
                       </Pressable>
-                      {Number(job?.prioritySurcharge || 0) > 0 ? (
-                        <Text style={styles.notice}>
-                          Customer priority extra charge: ₹{Number(job.prioritySurcharge).toLocaleString('en-IN')} (automatically included in the estimate).
-                        </Text>
-                      ) : null}
                       <AppButton title="Submit estimate for approval" onPress={saveParts} loading={working} disabled={!active} />
                     </>
                   )

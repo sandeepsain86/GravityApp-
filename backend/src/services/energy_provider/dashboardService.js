@@ -8,7 +8,11 @@
 const UserModel = require('../../models/energy_provider/UserModel');
 const JobModel = require('../../models/energy_provider/JobModel');
 const JobService = require('./jobCoreService');
-const { EarningsModel, NotificationModel } = require('../../models/energy_provider/MarketplaceModels');
+const {
+  EarningsModel,
+  NotificationModel,
+  PartnerResponseModel,
+} = require('../../models/energy_provider/MarketplaceModels');
 
 const DashboardService = {
   /** The partner's own dashboard. */
@@ -19,6 +23,25 @@ const DashboardService = {
     const completed = await JobModel.findCompletedForPartner(user.id);
     const earnings = await EarningsModel.findByPartner(user.id);
     const notifications = await NotificationModel.findByPartner(user.id);
+    const jobResponses = await PartnerResponseModel.findByPartner(user.id);
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const missedResponses = jobResponses.filter((response) => {
+      if (response.response === 'declined') return true;
+      if (response.response === 'offered' && response.offer_expires_at) {
+        const expiresAt = new Date(response.offer_expires_at).getTime();
+        return Number.isFinite(expiresAt) && expiresAt <= now.getTime();
+      }
+      return false;
+    });
+    const missedJobsToday = missedResponses.filter((response) => {
+      const responseTime = new Date(response.offer_expires_at || response.created_at).getTime();
+      return Number.isFinite(responseTime) && responseTime >= startOfToday;
+    }).length;
+    const completedJobsToday = completed.filter((job) => {
+      const completedAt = new Date(job.completed_at).getTime();
+      return Number.isFinite(completedAt) && completedAt >= startOfToday;
+    }).length;
 
     const sum = (key) =>
       Math.round(earnings.reduce((total, row) => total + Number(row[key] || 0), 0) * 100) / 100;
@@ -41,6 +64,9 @@ const DashboardService = {
         totalJobs: active.length + completed.length,
         activeJobs: active.length,
         completedJobs: completed.length,
+        completedJobsToday,
+        missedJobs: missedResponses.length,
+        missedJobsToday,
         totalEarnings: sum('net_amount'),
         pendingEarnings: Math.round(
           earnings

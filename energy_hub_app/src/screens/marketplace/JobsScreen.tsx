@@ -220,11 +220,6 @@ const RequestCard: React.FC<{
         <Text style={styles.reqDesc} numberOfLines={expanded ? undefined : 1}>
           {job.description || [job.brand, job.equipmentModel, job.category].filter(Boolean).join(' · ') || 'Service details in ticket'}
         </Text>
-        {isService && Number(job.prioritySurcharge || 0) > 0 ? (
-          <Text style={styles.reqMeta}>
-            Customer priority extra charge · {formatMoney(job.prioritySurcharge)}
-          </Text>
-        ) : null}
 
         {/* Countdown ring — live ticking, red under 10 minutes */}
         {job.status === 'open' ? (

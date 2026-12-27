@@ -188,7 +188,7 @@ const INFO_BOXES: Record<SectionId, { icon: string; text: string }> = {
   },
   documents: {
     icon: '📄',
-    text: 'You can upload documents later from your dashboard. All required documents and payout details must be complete before final submission.',
+    text: 'You can submit now and complete documents, payout and verification from the approval popup after approval.',
   },
   serviceArea: {
     icon: '📍',
@@ -217,7 +217,7 @@ interface RegistrationFlowProps {
 export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route, navigation }) => {
   const { registrationId, mobile, email, partnerRole, initialSection, resumeFromProfile } = route.params;
   const { logout } = useAuth();
-  const { draft, saveDraft, clearDraft } = useRegistration();
+  const { draft, saveDraft } = useRegistration();
   const { colors } = useUserPreferences();
   const [activeSection, setActiveSection] = useState<SectionId | null>(initialSection || 'personal');
   const [completedSections, setCompletedSections] = useState<SectionId[]>(() => {
@@ -879,27 +879,20 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     setError('');
     const personalErrors = validatePersonalFields();
     const professionalErrors = validateProfessionalFields();
-    const serviceAreaErrors = needsServiceArea ? validateServiceAreaFields() : {};
     if (Object.keys(personalErrors).length
-      || Object.keys(professionalErrors).length
-      || Object.keys(serviceAreaErrors).length) {
+      || Object.keys(professionalErrors).length) {
       const firstSection = Object.keys(personalErrors).length
         ? 'personal'
-        : Object.keys(professionalErrors).length
-          ? 'professional'
-          : 'serviceArea';
+        : 'professional';
       setActiveSection(firstSection);
       setFieldErrors({
         ...personalErrors,
         ...professionalErrors,
-        ...serviceAreaErrors,
       });
       setError('Correct all highlighted fields before submitting.');
       const firstErrors = Object.keys(personalErrors).length
         ? personalErrors
-        : Object.keys(professionalErrors).length
-          ? professionalErrors
-          : serviceAreaErrors;
+        : professionalErrors;
       focusFirstField(firstErrors);
       return;
     }
@@ -910,18 +903,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     setWorking(true);
     try {
       if (!await persistRegistrationDraft()) return;
-      const documentErrors = validateDocumentFields();
-      const registrationResponse = await apiService.getRegistration(registrationId);
-      const expertiseStatus = registrationResponse.data?.specializationStatus
-        || registrationResponse.data?.specializations?.approvalStatus
-        || 'unsubmitted';
-      if (Object.keys(documentErrors).length
-        || !['pending', 'approved'].includes(expertiseStatus)) {
-        navigation.replace('Home');
-        return;
-      }
       await apiService.submitApplication(registrationId, true);
-      await clearDraft();
       navigation.replace('Status', {
         registrationId,
         status: 'under_review',
@@ -1169,7 +1151,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             <Text style={styles.helper}>Select your partner role in Professional details first to see the correct document checklist.</Text>
           ) : (
             <>
-              <Text style={styles.helper}>You may skip uploads now and finish them from your dashboard. All required documents must be uploaded before final submission. Aadhaar ID proof and cancelled cheque must be PNG, JPG or JPEG images; other documents accept PDFs or images.</Text>
+              <Text style={styles.helper}>You may submit for approval now and complete missing documents or payout details from the profile completion popup after approval. Aadhaar ID proof and cancelled cheque must be PNG, JPG or JPEG images; other documents accept PDFs or images.</Text>
               {documentChecklistError ? <ErrorMessage message={documentChecklistError} /> : null}
               {roleDocuments.map((item) => {
                 const document = documents.find((entry) => entry.id === item.id);

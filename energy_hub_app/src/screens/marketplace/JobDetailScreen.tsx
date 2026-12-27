@@ -37,6 +37,7 @@ interface Job {
   issueTags?: string[];
   customerPhotos?: string[];
   workflow?: unknown[];
+  quote?: { prioritySurcharge?: number };
 }
 
 interface JobDetailScreenProps {
@@ -233,9 +234,6 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
                       label="Service charge"
                       value={Number(job.serviceCharge) > 0 ? formatMoney(job.serviceCharge) : 'Set after diagnosis'}
                     />
-                    {Number(job.prioritySurcharge || 0) > 0 ? (
-                      <Fact label="Priority extra" value={formatMoney(job.prioritySurcharge)} />
-                    ) : null}
                   </>
                 ) : null}
               </View>

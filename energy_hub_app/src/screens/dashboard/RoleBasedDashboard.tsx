@@ -40,6 +40,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [recommendedJobs, setRecommendedJobs] = useState<any[]>([]);
   const [availabilityPopupCount, setAvailabilityPopupCount] = useState<number | null>(null);
   const [pendingAvailabilityPreference, setPendingAvailabilityPreference] = useState<boolean | null>(null);
+  const [activityTickerIndex, setActivityTickerIndex] = useState(0);
   const availabilityInitializationRef = useRef<string | null>(null);
   const hasShownCompletionModalRef = useRef(false);
 
@@ -109,6 +110,8 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const profile = { ...(dashboard?.profile || {}), ...(partnerProfile || {}) };
   const stats = dashboard?.stats || {};
   const activeJobs = dashboard?.activeJobs || [];
+  const completedJobsToday = Number(stats.completedJobsToday || 0);
+  const missedJobs = Number(stats.missedJobsToday ?? stats.missedJobs ?? 0);
   const sortedActiveJobs = useMemo(() => {
     const now = Date.now();
     return [...activeJobs].sort((left: any, right: any) => {
@@ -137,19 +140,22 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const isExpertiseRejected = !isRegistrationDraft
     && profile.status === 'approved'
     && profile.specializationStatus === 'rejected';
+  const isApproved = profile.status === 'approved' || profile.registrationStatus === 'approved';
   const isWaitingForApproval = isApplicationUnderReview || isExpertiseUnderReview;
-  const canEditProfileCompletion = isRegistrationDraft || isExpertiseRejected;
+  const canEditProfileCompletion = isRegistrationDraft || isApproved || isExpertiseRejected;
   const canReceiveJobs = !profileLoadError
     && profile.status === 'approved'
+    && profileCompletion.percentage === 100
     && profile.specializationStatus === 'approved';
 
   useEffect(() => {
     if (!profile.registrationId || hasShownCompletionModalRef.current) return;
-    if (isRegistrationDraft || isWaitingForApproval || isExpertiseRejected) {
+    if (isRegistrationDraft || isWaitingForApproval || isExpertiseRejected
+      || (isApproved && profileCompletion.percentage < 100)) {
       hasShownCompletionModalRef.current = true;
       setCompletionModalVisible(true);
     }
-  }, [profile.registrationId, isExpertiseRejected, isRegistrationDraft, isWaitingForApproval]);
+  }, [profile.registrationId, isApproved, isExpertiseRejected, isRegistrationDraft, isWaitingForApproval, profileCompletion.percentage]);
 
   useEffect(() => {
     if (role !== 'service_partner' || !isOnline || !canReceiveJobs || profile.isBusy) return undefined;
@@ -375,6 +381,14 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const greeting = 'Good day,';
   const partnerName = profile.fullName || profile.name || profile.businessName || user?.mobile || 'Partner';
 
+  useEffect(() => {
+    if (role !== 'service_partner') return undefined;
+    const interval = setInterval(() => {
+      setActivityTickerIndex((current) => (current + 1) % 2);
+    }, 3500);
+    return () => clearInterval(interval);
+  }, [role]);
+
   const openMyWork = () => {
     if (role === 'repairing_partner' || role === 'panel_maker') {
       navigation.navigate('Workshop', {
@@ -490,8 +504,9 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         allItems={profileCompletion.items}
         percentage={profileCompletion.percentage}
         isUnderReview={isWaitingForApproval}
+        isApprovedIncomplete={isApproved && !allProfileSectionsComplete}
         canEdit={canEditProfileCompletion}
-        canSubmit={isRegistrationDraft}
+        canSubmit={isRegistrationDraft || (isApproved && allProfileSectionsComplete)}
         allComplete={allProfileSectionsComplete}
         onClose={() => setCompletionModalVisible(false)}
         onSelectTab={setSelectedCompletionTab}
@@ -707,6 +722,22 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
               </Text>
             ) : null}
 
+            {role === 'service_partner' ? (
+              <View style={styles.activityTicker} accessibilityRole="text">
+                <View style={styles.activityTickerIcon}>
+                  <Ionicons
+                    name={activityTickerIndex === 0 ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+                    size={18}
+                    color={activityTickerIndex === 0 ? theme.colors.success : theme.colors.warningDark}
+                  />
+                </View>
+                <Text style={styles.activityTickerText} numberOfLines={1}>
+                  {activityTickerIndex === 0
+                    ? `Aaj aapne ${completedJobsToday} ${completedJobsToday === 1 ? 'job' : 'jobs'} complete ki hai`
+                    : `Aapne aaj ${missedJobs} ${missedJobs === 1 ? 'job' : 'jobs'} miss ki hain`}
+                </Text>
+              </View>
+            ) : null}
             <SectionHeader title={overviewTitle} subtitle={`${activeJobsCount} active ${activeJobsCount === 1 ? 'item' : 'items'}`} />
             <TouchableOpacity style={styles.overviewCard} onPress={role === 'supplier' ? openRecommendations : openMyWork} accessibilityRole="button">
               <View style={[styles.overviewIcon, { backgroundColor: colors.primaryLight }]}>
@@ -769,25 +800,6 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
               </View>
             )}
 
-            <SectionHeader
-              title="Current & next job"
-              subtitle={`Showing up to 3 of ${activeJobsCount}`}
-              actionLabel={activeJobsCount > 3 ? 'View all' : undefined}
-              onAction={openMyWork}
-            />
-            {sortedActiveJobs.length ? sortedActiveJobs.slice(0, 3).map((job: any, index: number) => (
-              <TouchableOpacity key={String(job.id)} style={styles.currentJobCard} onPress={() => openJob(job)} accessibilityRole="button">
-                <Text style={styles.currentJobEyebrow}>{index === 0 ? 'CURRENT JOB' : 'NEXT JOB'}</Text>
-                <Text style={styles.currentJobTitle}>{job.title || job.equipment || job.referenceId || `Job ${job.id}`}</Text>
-                <Text style={styles.currentJobMeta}>{job.referenceId || `JOB-${job.id}`} · {job.stage?.replaceAll('_', ' ') || job.status}</Text>
-                <Text style={styles.currentJobMeta}>{job.scheduledAt ? new Date(job.scheduledAt).toLocaleString() : job.startedAt ? `Started ${new Date(job.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Schedule pending'}</Text>
-              </TouchableOpacity>
-            )) : (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>No current or upcoming work</Text>
-                <Text style={styles.emptyCopy}>Accept a matched request to see it here.</Text>
-              </View>
-            )}
           </>
         )}
       </ScrollView>
@@ -809,6 +821,7 @@ const ProfileCompletionModal: React.FC<{
   allItems: ProfileCompletionItem[];
   percentage: number;
   isUnderReview: boolean;
+  isApprovedIncomplete: boolean;
   canEdit: boolean;
   allComplete: boolean;
   canSubmit: boolean;
@@ -823,6 +836,7 @@ const ProfileCompletionModal: React.FC<{
   allItems,
   percentage,
   isUnderReview,
+  isApprovedIncomplete,
   canEdit,
   allComplete,
   canSubmit,
@@ -851,7 +865,9 @@ const ProfileCompletionModal: React.FC<{
               <Text style={[styles.profileModalSubtitle, { color: colors.secondaryText }]}>
                 {isUnderReview
                   ? 'Your documents and expertise have been sent to Super Admin.'
-                  : `${percentage}% complete · Finish these sections before submitting.`}
+                  : isApprovedIncomplete
+                    ? `${percentage}% complete · Finish the remaining sections to activate your full partner profile.`
+                    : `${percentage}% complete · Finish these sections before submitting.`}
               </Text>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close profile completion" onPress={onClose} style={styles.profileModalClose}>
@@ -1038,6 +1054,33 @@ const build_styles = () => StyleSheet.create({
   toggleLabel: { fontSize: 10.5, fontWeight: '800', marginTop: 4 },
   toggleLabelOn: { color: theme.colors.successDark },
   toggleLabelOff: { color: theme.colors.secondaryText },
+  activityTicker: {
+    marginHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: theme.spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: theme.colors.primaryLight,
+    borderWidth: 1,
+    borderColor: theme.colors.primary,
+    borderRadius: theme.borderRadius.lg,
+  },
+  activityTickerIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.surface,
+  },
+  activityTickerText: {
+    flex: 1,
+    color: theme.colors.brandInk,
+    fontSize: 12,
+    fontWeight: '800',
+  },
   overviewCard: { marginHorizontal: theme.spacing.lg, padding: theme.spacing.md, flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.borderRadius.lg },
   overviewIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: theme.spacing.md },
   overviewCopy: { flex: 1 },

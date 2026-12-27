@@ -10,6 +10,7 @@ import { AppHeader } from '../../components/AppHeader';
 import { ApplicationStatusCard } from '../../components/ApplicationStatusCard';
 import { AppButton } from '../../components/AppButton';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRegistration } from '../../providers/RegistrationProvider';
 
 interface StatusScreenProps {
   route: { params: { registrationId: string; status: string; message?: string; partnerName?: string } };
@@ -27,6 +28,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
   const [loading, setLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
   const { user, logout } = useAuth();
+  const { clearDraft } = useRegistration();
   const statusRef = useRef(initialStatus);
   const statusRequestInFlight = useRef(false);
   const manualRefreshQueued = useRef(false);
@@ -94,9 +96,10 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
 
   useEffect(() => {
     if (status === 'approved') {
+      void clearDraft();
       navigation.replace('Home');
     }
-  }, [navigation, status]);
+  }, [clearDraft, navigation, status]);
 
   useEffect(() => {
     if (!registrationId || (status !== 'under_review' && status !== 'pending')) return undefined;

@@ -207,7 +207,16 @@ export const RootNavigator: React.FC = () => {
               resumeFromProfile: true,
             },
           }
-          : roleLandingRoute());
+          : user?.status === 'under_review'
+            ? {
+              name: 'Status' as const,
+              params: {
+                registrationId: String(registrationDraft?.registrationId || ''),
+                status: 'under_review',
+                partnerName: registrationDraft?.personalDetails?.fullName || '',
+              },
+            }
+            : roleLandingRoute());
       navigationRef.reset({
         index: 0,
         routes: [initialRoute],

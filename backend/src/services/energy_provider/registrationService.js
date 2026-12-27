@@ -204,7 +204,7 @@ const RegistrationService = {
   async savePersonalDetails(id, details) {
     const application = await RegistrationModel.findById(id);
     if (!application) throw ApiError.notFound('Registration not found');
-    if (!['draft', 'needs_information'].includes(application.status)) {
+    if (!['draft', 'needs_information', 'approved'].includes(application.status)) {
       throw ApiError.conflict('Submitted role registrations cannot be changed');
     }
 
@@ -310,7 +310,7 @@ const RegistrationService = {
     if (application.partner_role && application.partner_role !== role) {
       throw ApiError.badRequest('The selected partner type must match this role-specific registration');
     }
-    if (!['draft', 'needs_information'].includes(application.status)) {
+    if (!['draft', 'needs_information', 'approved'].includes(application.status)) {
       throw ApiError.conflict('Submitted role registrations cannot be changed; start a separate role application');
     }
     const updated = await RegistrationModel.updateById(id, {
@@ -339,7 +339,7 @@ const RegistrationService = {
   async saveBankDetails(id, details) {
     const application = await RegistrationModel.findById(id);
     if (!application) throw ApiError.notFound('Registration not found');
-    if (!['draft', 'needs_information'].includes(application.status)) {
+    if (!['draft', 'needs_information', 'approved'].includes(application.status)) {
       throw ApiError.conflict('Submitted role registrations cannot be changed');
     }
 
@@ -390,16 +390,31 @@ const RegistrationService = {
   async saveServiceArea(id, { serviceAreas, serviceArea, travelRadiusKm }) {
     const application = await RegistrationModel.findById(id);
     if (!application) throw ApiError.notFound('Registration not found');
-    if (!['draft', 'needs_information'].includes(application.status)) {
+    if (!['draft', 'needs_information', 'approved'].includes(application.status)) {
       throw ApiError.conflict('Submitted role registrations cannot be changed');
     }
 
-    const areas = Array.isArray(serviceAreas)
+    const rawAreas = Array.isArray(serviceAreas)
       ? serviceAreas
       : String(serviceArea || '')
           .split(',')
           .map((value) => value.trim())
           .filter(Boolean);
+    const uniqueAreaMap = new Map();
+    for (const rawArea of rawAreas) {
+      if (typeof rawArea === 'string') {
+        const name = rawArea.trim();
+        if (name) uniqueAreaMap.set(name.toLowerCase(), name);
+      } else if (rawArea && typeof rawArea === 'object') {
+        const name = String(rawArea.name || '').trim();
+        const pincode = String(rawArea.pincode || '').trim();
+        if (name) {
+          const key = `${name.toLowerCase()}|${pincode}`;
+          uniqueAreaMap.set(key, pincode ? `${name} (${pincode})` : name);
+        }
+      }
+    }
+    const areas = [...uniqueAreaMap.values()];
 
     if (!areas.length) {
       throw ApiError.badRequest('Please select at least one service area');
@@ -430,7 +445,7 @@ const RegistrationService = {
   async uploadDocument(id, { type, name, file, mimeType, sizeBytes }) {
     const application = await RegistrationModel.findById(id);
     if (!application) throw ApiError.notFound('Registration not found');
-    if (!['draft', 'needs_information'].includes(application.status)) {
+    if (!['draft', 'needs_information', 'approved'].includes(application.status)) {
       throw ApiError.conflict('Submitted role registrations cannot be changed');
     }
     if (!type || !file) {
@@ -487,7 +502,7 @@ const RegistrationService = {
   async deleteDocument(id, docId) {
     const application = await RegistrationModel.findById(id);
     if (!application) throw ApiError.notFound('Registration not found');
-    if (!['draft', 'needs_information'].includes(application.status)) {
+    if (!['draft', 'needs_information', 'approved'].includes(application.status)) {
       throw ApiError.conflict('Submitted role registrations cannot be changed');
     }
     const documents = await DocumentModel.findByApplication(id);
@@ -521,8 +536,11 @@ const RegistrationService = {
     const application = await RegistrationModel.findById(id);
     if (!application) throw ApiError.notFound('Registration not found');
     if (!consent) throw ApiError.badRequest('Consent is required to submit the application');
-    if (application.status === 'under_review' || application.status === 'approved') {
+    if (application.status === 'under_review') {
       throw ApiError.conflict('Application has already been submitted');
+    }
+    if (application.status === 'rejected' || application.status === 'suspended') {
+      throw ApiError.conflict('This application cannot be resubmitted');
     }
     if (!application.professional_details) {
       throw ApiError.badRequest('Professional details are required before submitting');
@@ -531,25 +549,27 @@ const RegistrationService = {
     if (!String(professionalDetails.businessName || '').trim()) {
       throw ApiError.badRequest('Business name is required before submitting');
     }
-    if (!application.bank_details) {
-      throw ApiError.badRequest('Bank details are required before submitting');
-    }
-    if (!['pending', 'approved'].includes(application.specialization_status)) {
-      throw ApiError.badRequest('Submit your expertise for review before submitting the application');
-    }
-    const requiredDocuments = REQUIRED_DOCUMENTS[application.partner_role] || [];
-    const uploadedDocuments = await DocumentModel.findByApplication(id);
-    const missingDocuments = requiredDocuments
-      .filter((document) => document.required)
-      .filter((document) => !uploadedDocuments.some((uploaded) => uploaded.doc_type === document.type));
-    if (missingDocuments.length) {
-      throw ApiError.badRequest(`Upload required documents: ${missingDocuments.map((document) => document.label).join(', ')}`);
-    }
-    if (
-      ['service_partner', 'repairing_partner'].includes(application.partner_role) &&
-      !application.service_areas
-    ) {
-      throw ApiError.badRequest('Service area is required before submitting');
+    if (application.status === 'approved') {
+      if (!application.bank_details) {
+        throw ApiError.badRequest('Complete your bank and payout details before resubmitting');
+      }
+      if (!['pending', 'approved'].includes(application.specialization_status)) {
+        throw ApiError.badRequest('Submit your expertise for administrator approval before resubmitting');
+      }
+      const requiredDocuments = REQUIRED_DOCUMENTS[application.partner_role] || REQUIRED_DOCUMENTS.service_partner || [];
+      const uploadedDocuments = await DocumentModel.findByApplication(id);
+      const missingDocuments = requiredDocuments
+        .filter((document) => document.required)
+        .filter((document) => !uploadedDocuments.some((uploaded) => uploaded.doc_type === document.type));
+      if (missingDocuments.length) {
+        throw ApiError.badRequest(`Complete required documents before resubmitting: ${missingDocuments.map((document) => document.label).join(', ')}`);
+      }
+      if (
+        ['service_partner', 'repairing_partner'].includes(application.partner_role)
+        && !application.service_areas
+      ) {
+        throw ApiError.badRequest('Complete at least one service area before resubmitting');
+      }
     }
 
     const referenceId = application.reference_id || `EN-PARTNER-${10000 + Number(id)}`;
@@ -769,7 +789,7 @@ const RegistrationService = {
   },
 
   async updateProfile(user, updates) {
-    const editableKeys = ['fullName', 'businessName', 'bankName', 'dateOfBirth', 'address', 'emergencyContact', 'emergencyContactName', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
+    const editableKeys = ['fullName', 'businessName', 'bankName', 'accountNumber', 'ifscCode', 'dateOfBirth', 'address', 'emergencyContact', 'emergencyContactName', 'qualificationDetails', 'specializationDetails', 'serviceAreaDetails', 'profilePhoto'];
     if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw ApiError.badRequest('Profile updates are required');
     if (Object.keys(updates).some((key) => !editableKeys.includes(key))) throw ApiError.badRequest('Mobile, role and protected fields cannot be changed here');
     const dbUpdates = {};
@@ -795,6 +815,27 @@ const RegistrationService = {
       const bankName = String(updates.bankName).trim();
       if (bankName.length > 100) throw ApiError.badRequest('Bank name must be 100 characters or fewer');
       dbUpdates.bank_name = bankName;
+    }
+    if (updates.accountNumber !== undefined || updates.ifscCode !== undefined) {
+      const currentAccountNumber = String(user.bank_account_number || '').trim();
+      const currentIfsc = String(user.bank_ifsc || '').trim();
+      if (currentAccountNumber || currentIfsc) {
+        throw ApiError.conflict('Bank account number and IFSC code cannot be changed after they are added');
+      }
+      if (!updates.accountNumber || !updates.ifscCode) {
+        throw ApiError.badRequest('Account number and IFSC code are required together');
+      }
+      const accountNumber = String(updates.accountNumber).trim();
+      const ifscCode = String(updates.ifscCode).trim().toUpperCase();
+      if (!/^\d{9,18}$/.test(accountNumber)) {
+        throw ApiError.badRequest('Account number must contain 9 to 18 digits');
+      }
+      if (!isValidIfsc(ifscCode)) {
+        throw ApiError.badRequest('Please enter a valid IFSC code');
+      }
+      dbUpdates.bank_account_number = accountNumber;
+      dbUpdates.bank_ifsc = ifscCode;
+      dbUpdates.bank_account_holder = String(updates.fullName || user.full_name || user.bank_account_holder || '').trim();
     }
     if (updates.dateOfBirth !== undefined) {
       const dateOfBirth = normalizeDateOfBirth(updates.dateOfBirth);
@@ -838,11 +879,16 @@ const RegistrationService = {
     if (updates.serviceAreaDetails !== undefined) {
       serviceAreaDetails = updates.serviceAreaDetails;
       if (!Array.isArray(serviceAreaDetails) || serviceAreaDetails.length < 1 || serviceAreaDetails.length > 50) throw ApiError.badRequest('Select between 1 and 50 service areas');
+      const uniqueServiceAreas = new Map();
       for (const area of serviceAreaDetails) {
         if (!area || typeof area.name !== 'string' || !area.name.trim() || !/^\d{6}$/.test(String(area.pincode || ''))) throw ApiError.badRequest('Every service area needs a name and a valid 6-digit PIN code');
+        const name = area.name.trim();
+        const pincode = String(area.pincode).trim();
+        uniqueServiceAreas.set(`${name.toLowerCase()}|${pincode}`, { name, pincode });
       }
+      serviceAreaDetails = [...uniqueServiceAreas.values()];
       dbUpdates.service_area_details = serviceAreaDetails;
-      dbUpdates.service_areas = serviceAreaDetails.map((area) => `${area.name.trim()} (${area.pincode})`).join(', ');
+      dbUpdates.service_areas = serviceAreaDetails.map((area) => `${area.name} (${area.pincode})`).join(', ');
     }
     const updated = await UserModel.updateById(user.id, dbUpdates);
     const registrations = await RegistrationModel.findByMobile(user.mobile);
@@ -858,6 +904,12 @@ const RegistrationService = {
       }
       if (updates.bankName !== undefined) {
         bankDetails.bankName = dbUpdates.bank_name;
+      }
+      if (dbUpdates.bank_account_number !== undefined) {
+        bankDetails.accountNumber = dbUpdates.bank_account_number;
+      }
+      if (dbUpdates.bank_ifsc !== undefined) {
+        bankDetails.ifscCode = dbUpdates.bank_ifsc;
       }
       if (updates.fullName !== undefined) {
         bankDetails.accountHolderName = dbUpdates.bank_account_holder;
@@ -880,7 +932,8 @@ const RegistrationService = {
       if (updates.businessName !== undefined) {
         registrationUpdates.professional_details = professionalDetails;
       }
-      if (updates.bankName !== undefined || updates.fullName !== undefined) {
+      if (updates.bankName !== undefined || updates.fullName !== undefined
+        || dbUpdates.bank_account_number !== undefined || dbUpdates.bank_ifsc !== undefined) {
         registrationUpdates.bank_details = bankDetails;
       }
       if (serviceAreaDetails) {
