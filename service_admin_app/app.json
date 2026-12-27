@@ -19,7 +19,7 @@
     "assetBundlePatterns": ["**/*"],
     "android": {
       "package": "com.gravityhub.serviceadmin",
-      "versionCode": 10,
+      "versionCode": 6,
       "permissions": [
         "INTERNET",
         "ACCESS_COARSE_LOCATION",
