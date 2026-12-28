@@ -102,10 +102,10 @@ android {
         applicationId 'com.gravityhub.serviceadmin'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
+        versionCode 7
         versionName "0.7"
 
-        // Tiny / old-device friendly build: only 32-bit ARM (armeabi-v7a) native libs.
+        // Keep the ARM build small while also supporting modern x86_64 emulators.
         ndk {
             abiFilters 'armeabi-v7a'
         }

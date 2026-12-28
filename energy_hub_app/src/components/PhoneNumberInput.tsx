@@ -8,6 +8,7 @@ interface PhoneNumberInputProps {
   onChangeText: (text: string) => void;
   error?: string;
   label?: string;
+  placeholder?: string;
   inputRef?: React.Ref<any>;
   onLayout?: (event: any) => void;
 }
@@ -27,6 +28,7 @@ export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   onChangeText,
   error,
   label = 'Mobile Number',
+  placeholder = 'e.g. 9876543210',
   inputRef,
   onLayout,
 }) => {
@@ -45,7 +47,7 @@ export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
           style={styles.input}
           value={value}
           onChangeText={(text) => onChangeText(normalizeIndianMobileInput(text))}
-          placeholder="10-digit mobile number"
+          placeholder={placeholder}
           placeholderTextColor={theme.colors.textMuted}
           keyboardType="phone-pad"
           maxLength={14}

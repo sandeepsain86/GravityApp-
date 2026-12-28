@@ -435,51 +435,31 @@ describe('RootNavigator', () => {
     await waitFor(() => expect(screen.getByText('Good day,')).toBeTruthy());
   });
 
-  it('opens the incoming hardware screen from a repairing partner dashboard', async () => {
+  it('does not expose repairing partner navigation for inactive roles', async () => {
     mockAuthState.isLoading = false;
     mockAuthState.isAuthenticated = true;
     mockAuthState.user = { id: '1', mobile: '9876543210', role: 'repairing_partner', status: 'approved' };
     const screen = renderNavigator();
-
-    fireEvent.press(screen.getByLabelText('Incoming'));
-
-    expect(screen.getByText('Workshop intake')).toBeTruthy();
-    expect(screen.getByText('New requests')).toBeTruthy();
+    expect(screen.queryByLabelText('Incoming')).toBeNull();
   });
 
-  it('opens the supplier product form as a separate screen', async () => {
+  it('does not expose supplier navigation for inactive roles', async () => {
     mockAuthState.isLoading = false;
     mockAuthState.isAuthenticated = true;
     mockAuthState.user = { id: '1', mobile: '9876543210', role: 'supplier', status: 'approved' };
     const screen = renderNavigator();
-
-    fireEvent.press(screen.getByLabelText('Catalog'));
-    expect(await screen.findByText('+ Add product')).toBeTruthy();
-    fireEvent.press(screen.getByText('+ Add product'));
-
-    expect(await screen.findByText('Manage supplier listing details')).toBeTruthy();
-    expect(screen.getByText('Product images')).toBeTruthy();
-    expect(screen.getByText('Save product')).toBeTruthy();
+    expect(screen.queryByLabelText('Catalog')).toBeNull();
   });
 
-  it('shows role-specific bottom navigation for a panel maker', async () => {
+  it('does not expose panel-maker navigation for inactive roles', async () => {
     mockAuthState.isLoading = false;
     mockAuthState.isAuthenticated = true;
     mockAuthState.user = { id: '1', mobile: '9876543210', role: 'panel_maker', status: 'approved' };
     const screen = renderNavigator();
-
-    await waitFor(() => expect(screen.getByLabelText('New Requests')).toBeTruthy());
-    expect(screen.getByLabelText('Home')).toBeTruthy();
-    expect(screen.getByLabelText('Queue')).toBeTruthy();
-    expect(screen.getByLabelText('Earnings')).toBeTruthy();
-    expect(screen.getByLabelText('Profile')).toBeTruthy();
-    expect(screen.queryByLabelText('Schedule')).toBeNull();
-    fireEvent.press(screen.getByLabelText('Queue'));
-    expect(await screen.findByText('Currently fabricating')).toBeTruthy();
-    expect(screen.queryByText('Schedule')).toBeNull();
+    expect(screen.queryByLabelText('New Requests')).toBeNull();
   });
 
-  it('renders the profile edit entry and logout from the profile screen', async () => {
+  it('renders profile tabs and logout from the profile screen', async () => {
     mockAuthState.isLoading = false;
     mockAuthState.isAuthenticated = true;
     mockAuthState.user = { id: '1', mobile: '9876543210', role: 'service_partner', status: 'approved' };
@@ -487,6 +467,8 @@ describe('RootNavigator', () => {
     const screen = renderNavigator();
 
     fireEvent.press(screen.getByLabelText('Open partner profile'));
+    await waitFor(() => expect(screen.getByLabelText('Personal details')).toBeTruthy());
+    fireEvent.press(screen.getByLabelText('Personal details'));
     await waitFor(() => expect(screen.getByText('Edit personal details')).toBeTruthy());
     expect(screen.getByText('Logout')).toBeTruthy();
   });

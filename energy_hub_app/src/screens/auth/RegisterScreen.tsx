@@ -9,7 +9,6 @@ import { theme } from '../../components/theme';
 import { AuthHero } from '../../components/AuthHero';
 import { AppButton } from '../../components/AppButton';
 import { isValidIndianMobile, normalizeIndianMobileInput, PhoneNumberInput } from '../../components/PhoneNumberInput';
-import { EmailInput } from '../../components/EmailInput';
 import { OtpInput } from '../../components/OtpInput';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingOverlay } from '../../components/LoadingOverlay';
@@ -36,11 +35,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
     route.params?.registrationId ? 'done' : 'details'
   );
   const [mobile, setMobile] = useState(normalizeIndianMobileInput(route.params?.mobile || ''));
-  const [email, setEmail] = useState(route.params?.email || '');
   const [selectedRole, setSelectedRole] = useState<(typeof PARTNER_ROLES)[number]['value']>('service_partner');
   const [registrationId, setRegistrationId] = useState(route.params?.registrationId || '');
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
+  const [mobileError, setMobileError] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [devOtp, setDevOtp] = useState('');
@@ -50,25 +49,24 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
 
   const handleRegisterStart = async () => {
     const normalizedMobile = normalizeIndianMobileInput(mobile);
+    setMobileError('');
     if (!isValidIndianMobile(normalizedMobile)) {
-      setError('Enter a valid Indian mobile number: 10 digits starting with 6–9.');
-      return;
+      setMobileError('Enter a valid Indian mobile number: 10 digits starting with 6–9.');
     }
-    if (!email || !email.includes('@')) {
-      setError('Please enter a valid email address');
+    if (!isValidIndianMobile(normalizedMobile)) {
+      setError('Please correct the highlighted details.');
       return;
     }
     setLoading(true);
     setError('');
     setErrorMessage(null);
     try {
-      const response = await apiService.registerStart(normalizedMobile, email, selectedRole);
+      const response = await apiService.registerStart(normalizedMobile, selectedRole);
       if (response.success && response.data) {
         const nextRegistrationId = String(response.data.id);
         await saveDraft({
           registrationId: nextRegistrationId,
           mobile: normalizedMobile,
-          email,
           partnerRole: selectedRole,
           currentStep: 1,
         });
@@ -79,7 +77,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
         setError(response.message || 'Registration start failed');
       }
     } catch (err: any) {
-      setErrorMessage(err.response?.data?.message || 'Registration failed. Please try again.');
+      setErrorMessage(
+        err.response?.data?.message
+          || (!err.response
+            ? 'Unable to reach the server. Check your internet or backend connection and try again.'
+            : 'Registration failed. Please try again.')
+      );
     } finally {
       setLoading(false);
     }
@@ -116,7 +119,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
             params: {
               registrationId: String(resolvedRegistrationId),
               mobile,
-              email: user.email || email,
               partnerRole: selectedRole,
               resumeFromProfile: true,
             },
@@ -135,7 +137,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
         await saveDraft({
           registrationId: String(resolvedRegistrationId),
           mobile,
-          email: user.email || email,
           partnerRole: selectedRole,
           currentStep: draft?.currentStep || 1,
         });
@@ -144,7 +145,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
       await login(token, {
         id: user.id,
         mobile: user.mobile,
-        email: user.email || email,
+        email: user.email || '',
         role: user.role,
         status: user.status,
         token,
@@ -234,8 +235,16 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
               );
             })}
           </View>
-          <PhoneNumberInput value={mobile} onChangeText={setMobile} error={error} />
-          <EmailInput value={email} onChangeText={setEmail} error={error} />
+          <PhoneNumberInput
+            value={mobile}
+            label="Mobile Number"
+            placeholder="e.g. 9876543210"
+            onChangeText={(value) => {
+              setMobile(value);
+              setMobileError('');
+            }}
+            error={mobileError}
+          />
           <AppButton title="Verify mobile & continue" onPress={handleRegisterStart} loading={loading} />
         </>
       );
@@ -253,7 +262,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
               navigation.replace('PersonalInfo', {
                 registrationId,
                 mobile,
-                email,
                 partnerRole: selectedRole,
               })
             }

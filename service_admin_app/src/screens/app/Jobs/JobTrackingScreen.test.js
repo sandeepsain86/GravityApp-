@@ -17,6 +17,7 @@ jest.mock('../../../api/resources', () => ({
   customerApi: {
     serviceCancellationEstimate: jest.fn(),
     cancelServiceRequest: jest.fn(),
+    serviceRequest: jest.fn(),
     serviceLiveLocation: jest.fn(),
   },
   fieldApi: {
@@ -77,6 +78,10 @@ describe('JobTrackingScreen cancellation', () => {
         source: 'quick_service',
       },
     };
+    customerApi.serviceRequest.mockResolvedValue({
+      serviceRequest: mockRouteParams.job,
+    });
+    customerApi.serviceLiveLocation.mockResolvedValue({ location: null, stale: true });
     customerApi.serviceCancellationEstimate.mockResolvedValue({
       cancellationEstimate: {
         amount: 140,

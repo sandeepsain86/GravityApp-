@@ -95,11 +95,7 @@ describe('RegisterScreen existing account handling', () => {
     });
 
     const phoneInput = tree.root.find((node) => node.props.accessibilityLabel === 'Phone number');
-    const firstNameInput = tree.root.find((node) => node.props.accessibilityLabel === 'First name');
-    const lastNameInput = tree.root.find((node) => node.props.accessibilityLabel === 'Last name');
     act(() => phoneInput.props.onChangeText('9876543210'));
-    act(() => firstNameInput.props.onChangeText('Asha'));
-    act(() => lastNameInput.props.onChangeText('Sharma'));
 
     const submit = tree.root.find((node) => node.props.accessibilityLabel === 'Send OTP ›');
     await act(async () => {
@@ -119,7 +115,7 @@ describe('RegisterScreen existing account handling', () => {
     act(() => tree.unmount());
   }, 20000);
 
-  it('requires first and last names and sends the assembled name through OTP signup', async () => {
+  it('requires only a mobile number for OTP signup', async () => {
     mockSendOtp.mockResolvedValueOnce({ expiresIn: 300, cooldownSeconds: 30 });
     let tree;
     await act(async () => {
@@ -129,20 +125,15 @@ describe('RegisterScreen existing account handling', () => {
     await act(async () => submit.props.onPress());
     expect(mockSendOtp).not.toHaveBeenCalled();
 
-    act(() => tree.root.find((node) => node.props.accessibilityLabel === 'First name').props.onChangeText('Asha'));
-    act(() => tree.root.find((node) => node.props.accessibilityLabel === 'Middle name (optional)').props.onChangeText('Devi'));
-    act(() => tree.root.find((node) => node.props.accessibilityLabel === 'Last name').props.onChangeText('Sharma'));
     act(() => tree.root.find((node) => node.props.accessibilityLabel === 'Phone number').props.onChangeText('9876543210'));
     await act(async () => submit.props.onPress());
 
     expect(mockSendOtp).toHaveBeenCalledWith(expect.objectContaining({
       phone: '+919876543210',
-      fullName: 'Asha Devi Sharma',
       purpose: 'signup',
     }));
     expect(mockNavigation.navigate).toHaveBeenCalledWith('OTPVerification', expect.objectContaining({
       phone: '+919876543210',
-      fullName: 'Asha Devi Sharma',
       purpose: 'signup',
     }));
     act(() => tree.unmount());

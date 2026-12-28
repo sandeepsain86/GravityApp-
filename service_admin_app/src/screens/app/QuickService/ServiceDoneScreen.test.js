@@ -20,6 +20,7 @@ jest.mock('../../../api/resources', () => ({
     servicePayment: jest.fn(),
     serviceSignoffOtp: jest.fn(),
     serviceNearbyPartners: jest.fn(),
+    serviceLiveLocation: jest.fn(),
     serviceRating: jest.fn(),
     decideServiceQuote: jest.fn(),
     completeDemoServicePayment: jest.fn(),

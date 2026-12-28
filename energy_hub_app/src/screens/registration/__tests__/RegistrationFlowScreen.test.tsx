@@ -93,6 +93,9 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.getByText('First name')).toBeTruthy();
     expect(screen.getByText('Middle name (optional)')).toBeTruthy();
     expect(screen.getByText('Last name')).toBeTruthy();
+    expect(screen.getByLabelText('First name').props.placeholder).toBe('e.g. Rohit');
+    expect(screen.getByLabelText('Middle name (optional)').props.placeholder).toBe('e.g. Kumar');
+    expect(screen.getByLabelText('Last name').props.placeholder).toBe('e.g. Saini');
     expect(screen.getAllByText(/Professional/).length).toBeGreaterThan(0);
     expect(screen.getByText('Personal Details')).toBeTruthy();
     expect(screen.queryByText('Professional Details 2')).toBeNull();
@@ -104,7 +107,7 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.getByText('Emergency contact')).toBeTruthy();
     expect(screen.getByText('Emergency contact name')).toBeTruthy();
     expect(screen.getByText('Emergency contact number')).toBeTruthy();
-    expect(screen.getByText('Enter a person\'s name and a different mobile number. The name box does not accept numbers.')).toBeTruthy();
+    expect(screen.queryByText('Enter a person\'s name and a different mobile number. The name box does not accept numbers.')).toBeNull();
     expect(screen.getByText('Tell us about yourself')).toBeTruthy();
   });
 
@@ -143,8 +146,8 @@ describe('RegistrationFlowScreen', () => {
     });
     const screen = renderFlow('service_partner', false, false, true);
 
-    expect(await screen.findByText(/You may submit for approval now and complete missing documents/)).toBeTruthy();
-    fireEvent.press(screen.getByText('Save & continue (documents optional)'));
+    const continueButton = await screen.findByText('Save & continue (documents optional)');
+    fireEvent.press(continueButton);
 
     await waitFor(() => expect(screen.getByText('Area Details')).toBeTruthy());
   });

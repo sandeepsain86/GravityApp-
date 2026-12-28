@@ -40,9 +40,9 @@ describe('LoginScreen', () => {
     const navigation = { navigate: jest.fn() };
     const screen = renderLogin(navigation);
 
-    fireEvent.press(screen.getByLabelText('Panel Maker, 9000000097'));
+    fireEvent.press(screen.getByLabelText('Service Partner, 9000000099'));
 
-    expect(screen.getByDisplayValue('9000000097')).toBeTruthy();
+    expect(screen.getByDisplayValue('9000000099')).toBeTruthy();
   });
 
   it('shows register-first when a login number is unregistered', async () => {

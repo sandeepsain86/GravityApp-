@@ -78,14 +78,15 @@ describe('RegisterScreen', () => {
     expect(screen.queryByText('Repairing Partner')).toBeNull();
     expect(screen.queryByText('Panel Maker')).toBeNull();
     expect(screen.queryByText('Supplier')).toBeNull();
+    expect(screen.getByLabelText('Mobile Number').props.placeholder).toBe('e.g. 9876543210');
+    expect(screen.queryByLabelText('Email Address')).toBeNull();
 
     fireEvent.changeText(screen.getByLabelText('Mobile Number'), '+91 63775 95936');
-    fireEvent.changeText(screen.getByLabelText('Email Address'), 'partner@example.com');
     fireEvent.press(screen.getByText('Verify mobile & continue'));
 
     await waitFor(() => expect(screen.getByLabelText('Fill development OTP')).toBeTruthy());
     expect(screen.getByText('Development OTP (Testing Only): 123456 · Tap to fill')).toBeTruthy();
-    expect(mockRegisterStart).toHaveBeenCalledWith('6377595936', 'partner@example.com', 'service_partner');
+    expect(mockRegisterStart).toHaveBeenCalledWith('6377595936', 'service_partner');
     fireEvent.press(screen.getByLabelText('Fill development OTP'));
     expect(screen.getByLabelText('One-time password').props.value).toBe('123456');
     fireEvent.press(screen.getByText('Verify & Continue'));
@@ -98,7 +99,6 @@ describe('RegisterScreen', () => {
         params: {
           registrationId: '6',
           mobile: '6377595936',
-          email: 'partner@example.com',
           partnerRole: 'service_partner',
           resumeFromProfile: true,
         },

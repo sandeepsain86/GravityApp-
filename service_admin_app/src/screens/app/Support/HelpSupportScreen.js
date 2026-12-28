@@ -124,7 +124,7 @@ export function HelpSupportScreen() {
         .catch((err) => setServiceError(getErrorMessage(err)));
     }, 8000);
     return () => clearInterval(timer);
-  }, [cancellationCase?.status, selectedService?.id]);
+  }, [cancellationCase, selectedService]);
 
   async function startCancellationCase() {
     if (!selectedService) return;

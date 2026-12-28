@@ -11,8 +11,8 @@ const { asyncHandler, ok, ApiError } = require('../../utils/energy_provider/apiE
 /** POST /api/v1/registration/start */
 const startRegistration = asyncHandler(async (req, res) => {
   const { mobile, email, role } = req.body || {};
-  if (!mobile || !email) {
-    throw ApiError.badRequest('Mobile and email are required');
+  if (!mobile) {
+    throw ApiError.badRequest('Mobile number is required');
   }
   const registration = await RegistrationService.start({ mobile, email, role });
   return ok(res, 'Registration started', registration);

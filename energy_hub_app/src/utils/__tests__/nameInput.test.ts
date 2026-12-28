@@ -13,7 +13,7 @@ describe('partner name helpers', () => {
     expect(getContactNameError('Ravi Kumar', 'Asha Partner')).toBeUndefined();
   });
 
-  it('splits an existing full name without losing multi-part middle names', () => {
+  it('splits an existing full name without losing middle names', () => {
     expect(splitPersonName('Asha Devi Sharma')).toEqual({
       firstName: 'Asha',
       middleName: 'Devi',

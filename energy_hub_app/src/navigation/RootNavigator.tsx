@@ -36,6 +36,7 @@ import type { SupplierProduct } from '../screens/marketplace/SupplierProductForm
 import { theme } from '../components/theme';
 import { PartnerNavigationBar } from './PartnerNavigationBar';
 import { useUserPreferences } from '../providers/UserPreferencesProvider';
+import { useNewJobPopup } from '../providers/NewJobPopupProvider';
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -48,7 +49,7 @@ export type RootStackParamList = {
   PersonalInfo: {
     registrationId: string;
     mobile: string;
-    email: string;
+    email?: string;
     partnerRole?: UserRole;
     initialSection?: 'personal' | 'professional' | 'documents' | 'serviceArea' | 'review';
     resumeFromProfile?: boolean;
@@ -159,6 +160,10 @@ export const RootNavigator: React.FC = () => {
   const { draft: registrationDraft } = useRegistration();
   const activeRole = previewRole || user?.role;
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const jobPopup = useNewJobPopup();
+  React.useEffect(() => {
+    jobPopup?.setNavigationRef(navigationRef);
+  }, [jobPopup, navigationRef]);
   const [currentRoute, setCurrentRoute] = React.useState<{ name: string; params?: object } | null>(null);
   const wasAuthenticated = React.useRef(isAuthenticated);
   const previousRole = React.useRef(activeRole);

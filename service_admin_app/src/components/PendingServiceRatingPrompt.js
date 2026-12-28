@@ -9,7 +9,7 @@ import { getErrorMessage } from '../utils/errors';
 export function PendingServiceRatingPrompt() {
   const { user } = useAuth();
 
-  const [listening, setListening] = useState(true);
+  const listening = true;
   const [pending, setPending] = useState(null);
   const [jobComplete, setJobComplete] = useState(false);
   const [dismissedId, setDismissedId] = useState(null);

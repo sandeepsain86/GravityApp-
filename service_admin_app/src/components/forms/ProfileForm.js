@@ -96,7 +96,13 @@ export function ProfileForm({
   onBack,
 }) {
   const { colors, radius } = useTheme();
-  const [fullName, setFullName] = useState(initialName);
+  const initialParts = String(initialName || '').trim().split(/\s+/).filter(Boolean);
+  const [firstName, setFirstName] = useState(initialParts[0] || '');
+  const [middleName, setMiddleName] = useState(initialParts.length > 2
+    ? initialParts.slice(1, -1).join(' ')
+    : '');
+  const [lastName, setLastName] = useState(initialParts.length > 1 ? initialParts[initialParts.length - 1] : '');
+  const fullName = [firstName, middleName, lastName].map((part) => part.trim()).filter(Boolean).join(' ');
   const [email, setEmail] = useState(initialEmail);
   const emailChanged = email.trim().toLowerCase() !== String(initialEmail || '').trim().toLowerCase();
   const [secondaryPhone, setSecondaryPhone] = useState(initialSecondaryPhone);
@@ -109,8 +115,14 @@ export function ProfileForm({
 
   async function submit() {
     const nextErrors = {};
-    const nameError = validateName(fullName);
-    if (nameError) nextErrors.fullName = nameError;
+    const firstNameError = validateName(firstName);
+    if (firstNameError) nextErrors.firstName = 'Enter a valid first name.';
+    if (middleName.trim()) {
+      const middleNameError = validateName(middleName);
+      if (middleNameError) nextErrors.middleName = 'Enter a valid middle name.';
+    }
+    const lastNameError = validateName(lastName);
+    if (lastNameError) nextErrors.lastName = 'Enter a valid last name.';
     if (email.trim()) {
       const emailError = validateEmail(email);
       if (emailError) nextErrors.email = emailError;
@@ -143,13 +155,38 @@ export function ProfileForm({
     <View style={styles.form}>
       <Banner message={formError} />
       <TextField
-        label="Your full name"
-        value={fullName}
-        onChangeText={setFullName}
-        error={errors.fullName}
+        label="First name"
+        value={firstName}
+        onChangeText={(value) => {
+          setFirstName(value.replace(/[^\p{L}\p{M}\s.'’-]/gu, ''));
+          setErrors((current) => ({ ...current, firstName: '' }));
+        }}
+        error={errors.firstName}
         autoCapitalize="words"
-        autoComplete="name"
-        textContentType="name"
+        autoComplete="given-name"
+        textContentType="givenName"
+      />
+      <TextField
+        label="Middle name (optional)"
+        value={middleName}
+        onChangeText={(value) => {
+          setMiddleName(value.replace(/[^\p{L}\p{M}\s.'’-]/gu, ''));
+          setErrors((current) => ({ ...current, middleName: '' }));
+        }}
+        error={errors.middleName}
+        autoCapitalize="words"
+      />
+      <TextField
+        label="Last name"
+        value={lastName}
+        onChangeText={(value) => {
+          setLastName(value.replace(/[^\p{L}\p{M}\s.'’-]/gu, ''));
+          setErrors((current) => ({ ...current, lastName: '' }));
+        }}
+        error={errors.lastName}
+        autoCapitalize="words"
+        autoComplete="family-name"
+        textContentType="familyName"
       />
       <TextField
         label="Registered mobile number"

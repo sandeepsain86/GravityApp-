@@ -10,7 +10,7 @@ export type AuthPostLoginRoute =
       params: {
         registrationId: string;
         mobile: string;
-        email: string;
+        email?: string;
         partnerRole?: UserRole;
         resumeFromProfile?: boolean;
       };

@@ -42,7 +42,7 @@ export class ApiService {
   constructor() {
     this.client = axios.create({
       baseURL: API_BASE_URL,
-      timeout: 30000,
+      timeout: 45000,
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -138,8 +138,8 @@ export class ApiService {
     return response.data;
   }
 
-  async registerStart(mobile: string, email: string, role?: string) {
-    const response = await this.client.post('/registration/start', { mobile, email, role });
+  async registerStart(mobile: string, role?: string) {
+    const response = await this.client.post('/registration/start', { mobile, role });
     return response.data;
   }
 

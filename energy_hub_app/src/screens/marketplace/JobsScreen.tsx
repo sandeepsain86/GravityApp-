@@ -1,5 +1,5 @@
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import {
   AppState,
@@ -18,8 +18,7 @@ import { registerThemeStyles, theme } from '../../components/theme';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../providers/AuthProvider';
 import { ScheduleBody } from './ScheduleScreen';
-import { canAcceptJob, firstNewOpenJob } from './jobFeed';
-import { DEMO_MODE_ENABLED } from '../../config/demoBuild';
+import { acceptOpenJob, canAcceptJob } from './jobFeed';
 
 /* Semantic aliases keep urgency-specific styling readable while sourcing every
    value from the shared EnergyHub design system. */
@@ -328,18 +327,7 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [activeSection, setActiveSection] = useState<'active' | 'schedule'>('active');
-  const [incomingJob, setIncomingJob] = useState<Job | null>(null);
-  const previousOpenIds = useRef(new Set<string>());
-  const feedInitialized = useRef(false);
-  const previousFeedMode = useRef<FeedMode | null>(null);
-  const incomingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const loadJobs = async (refresh = false, silent = false) => {
-    if (previousFeedMode.current !== mode) {
-      previousOpenIds.current = new Set();
-      feedInitialized.current = false;
-      previousFeedMode.current = mode;
-    }
     if (!silent) {
       if (refresh) setRefreshing(true);
       else setLoading(true);
@@ -357,24 +345,6 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
       const nextJobs = mode === 'open'
         ? responseJobs.filter((job: Job) => job.status === 'open')
         : responseJobs;
-      if (mode === 'open' && DEMO_MODE_ENABLED && feedInitialized.current) {
-        const nextArrival = firstNewOpenJob<Job>(nextJobs, previousOpenIds.current);
-        if (nextArrival) {
-          setIncomingJob(nextArrival);
-          if (incomingTimer.current) clearTimeout(incomingTimer.current);
-          incomingTimer.current = setTimeout(() => {
-            setIncomingJob(null);
-            incomingTimer.current = null;
-          }, 4500);
-        }
-      }
-      previousOpenIds.current = new Set(
-        nextJobs.filter((job) => job.status === 'open').map((job) => String(job.id)),
-      );
-      setIncomingJob((current) => current && !nextJobs.some((job) => String(job.id) === String(current.id))
-        ? null
-        : current);
-      feedInitialized.current = true;
       setJobs(nextJobs);
       if (mode === 'mine') {
         const earningsResult = await Promise.allSettled([apiService.listEarnings()]);
@@ -416,9 +386,6 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
     return () => {
       subscription.remove();
       clearInterval(timer);
-      if (incomingTimer.current) clearTimeout(incomingTimer.current);
-      incomingTimer.current = null;
-      setIncomingJob(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, screenFocused]);
@@ -426,9 +393,7 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
   const acceptJob = async (job: Job) => {
     setBusyId(job.id);
     try {
-      const response = mode === 'delivery' || job.jobType === 'delivery'
-        ? await apiService.acceptDelivery(job.id)
-        : await apiService.acceptJob(job.id);
+      const response = await acceptOpenJob(job);
       const accepted = { ...job, ...(response.data || {}), status: response.data?.status || 'accepted' };
       setJobs((current) => current.filter((item) => item.id !== job.id));
       if (mode === 'delivery' || job.jobType === 'delivery') {
@@ -527,20 +492,9 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
         title={title}
         subtitle={mode === 'mine'
           ? 'Your current work, progress and activity'
-          : DEMO_MODE_ENABLED && mode === 'open'
-            ? `${openJobs.length} open requests · live matching`
-            : `${openJobs.length} requests matched to your skills`}
+          : `${openJobs.length} requests matched to your skills`}
         onBack={() => goBackOrHome(navigation)}
       />
-      {incomingJob ? (
-        <View accessibilityLiveRegion="polite" style={styles.incomingToast}>
-          <Text style={styles.incomingToastTitle}>New booking received</Text>
-          <Text style={styles.incomingToastCopy} numberOfLines={1}>
-            {incomingJob.title || incomingJob.equipment || incomingJob.referenceId || 'A new service request is ready'}
-          </Text>
-          <Text style={styles.incomingToastCopy}>Added to the New Jobs list</Text>
-        </View>
-      ) : null}
       {isActiveView ? (
         <View style={styles.activeTabs}>
           <Pressable
@@ -783,21 +737,6 @@ const build_styles = () => StyleSheet.create({
   /* Match banner — blue info strip like the mockup */
   matchBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: UI.blueLight, borderColor: UI.blueLine, borderWidth: 1, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12 },
   matchBannerText: { flex: 1, color: UI.blueText, fontSize: 12.5, lineHeight: 18, fontWeight: '700' },
-  incomingToast: {
-    position: 'absolute',
-    top: 72,
-    left: 18,
-    right: 18,
-    zIndex: 20,
-    elevation: 8,
-    backgroundColor: UI.blueText,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  incomingToastTitle: { color: theme.colors.white, fontSize: 13, fontWeight: '800' },
-  incomingToastCopy: { color: theme.colors.white, fontSize: 11, marginTop: 3 },
-
   /* Request card — white card with colored top bar */
   reqCard: { backgroundColor: UI.surface, borderWidth: 1, borderRadius: 14, marginBottom: 14, overflow: 'hidden' },
   reqTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 9 },

@@ -5,6 +5,7 @@ import { AuthProvider } from '../providers/AuthProvider';
 import { RegistrationProvider } from '../providers/RegistrationProvider';
 import { UserPreferencesProvider, useUserPreferences } from '../providers/UserPreferencesProvider';
 import { RootNavigator } from '../navigation/RootNavigator';
+import { NewJobPopupProvider } from '../providers/NewJobPopupProvider';
 
 const AppStatusBar: React.FC = () => {
   const { appearance } = useUserPreferences();
@@ -21,8 +22,10 @@ export default function App() {
       <AuthProvider>
         <RegistrationProvider>
           <UserPreferencesProvider>
-            <AppStatusBar />
-            <RootNavigator />
+            <NewJobPopupProvider>
+              <AppStatusBar />
+              <RootNavigator />
+            </NewJobPopupProvider>
           </UserPreferencesProvider>
         </RegistrationProvider>
       </AuthProvider>

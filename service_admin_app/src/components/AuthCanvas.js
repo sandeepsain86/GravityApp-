@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Image, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { BrandMark } from './BrandMark';
@@ -51,12 +51,13 @@ export function AuthCanvas({
       />
       {welcome ? (
         <View style={[styles.welcomeBackground, { backgroundColor: colors.background }]}>
-          <ImageBackground
-            source={WELCOME_HERO}
-            resizeMode="cover"
-            style={styles.welcomeHero}
-            accessible={false}
-          >
+          <View style={styles.welcomeHero}>
+            <Image
+              source={WELCOME_HERO}
+              resizeMode="cover"
+              style={StyleSheet.absoluteFillObject}
+              accessible={false}
+            />
             <View pointerEvents="none" style={[styles.welcomeVeil, { backgroundColor: colors.overlay }]} />
             <View
               style={[
@@ -110,7 +111,7 @@ export function AuthCanvas({
                 </View>
               </View>
             </View>
-          </ImageBackground>
+          </View>
           <View
             style={[
               styles.welcomeSheet,

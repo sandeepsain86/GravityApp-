@@ -177,35 +177,12 @@ const encodeLocalProfilePhoto = async (profilePhoto: string) => {
   return readFileAsBase64(profilePhoto);
 };
 
-const INFO_BOXES: Record<SectionId, { icon: string; text: string }> = {
-  personal: {
-    icon: '💡',
-    text: 'Keep your details accurate. They will be verified during onboarding.',
-  },
-  professional: {
-    icon: 'ℹ️',
-    text: 'After approval, you will be able to set up your detailed Specializations & Brand matrix in your profile.',
-  },
-  documents: {
-    icon: '📄',
-    text: 'You can submit now and complete documents, payout and verification from the approval popup after approval.',
-  },
-  serviceArea: {
-    icon: '📍',
-    text: 'You can update your service areas later from your profile.',
-  },
-  review: {
-    icon: '✅',
-    text: 'Make sure everything is correct before submitting.',
-  },
-};
-
 interface RegistrationFlowProps {
   route: {
     params: {
       registrationId: string;
       mobile: string;
-      email: string;
+      email?: string;
       partnerRole?: UserRole;
       initialSection?: SectionId;
       resumeFromProfile?: boolean;
@@ -957,12 +934,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
               </View>
             )}
             <Text style={[styles.photoLabel, { color: colors.primary }]}>{personal.profilePhoto ? 'Retake profile photo' : 'Take profile photo'}</Text>
-            <Text style={styles.helper}>Required: take a clear, front-facing photo of yourself.</Text>
             {fieldErrors.profilePhoto ? <Text style={[styles.helper, { color: theme.colors.error }]}>{fieldErrors.profilePhoto}</Text> : null}
           </TouchableOpacity>
           <AppTextInput
             label="First name"
             value={nameParts.firstName}
+            placeholder="e.g. Rohit"
             error={fieldErrors.firstName}
             onChangeText={(value) => updateNamePart('firstName', value)}
             autoCapitalize="words"
@@ -972,6 +949,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Middle name (optional)"
             value={nameParts.middleName}
+            placeholder="e.g. Kumar"
             error={fieldErrors.middleName}
             onChangeText={(value) => updateNamePart('middleName', value)}
             autoCapitalize="words"
@@ -981,6 +959,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Last name"
             value={nameParts.lastName}
+            placeholder="e.g. Saini"
             error={fieldErrors.lastName}
             onChangeText={(value) => updateNamePart('lastName', value)}
             autoCapitalize="words"
@@ -995,7 +974,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
               setPersonal({ ...personal, dateOfBirth: normalizeDateOfBirthInput(value) });
               setFieldError('dateOfBirth');
             }}
-            placeholder="DD/MM/YYYY"
+            placeholder="e.g. 15/08/1992"
             maxLength={10}
             inputRef={(ref) => { fieldRefs.current.dateOfBirth = ref; }}
             onLayout={(event) => { fieldPositions.current.dateOfBirth = event.nativeEvent.layout.y; }}
@@ -1003,6 +982,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Current Address"
             value={personal.address}
+            placeholder="e.g. 24, Pink City, Jaipur"
             error={fieldErrors.address}
             onChangeText={(value) => {
               setPersonal({ ...personal, address: value });
@@ -1013,7 +993,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             onLayout={(event) => { fieldPositions.current.address = event.nativeEvent.layout.y; }}
           />
           <Text style={styles.fieldLabel}>Emergency contact</Text>
-          <Text style={styles.helper}>Enter a person's name and a different mobile number. The name box does not accept numbers.</Text>
           <AppTextInput
             label="Emergency contact name"
             labelStyle={{ fontWeight: '800', color: colors.text }}
@@ -1032,6 +1011,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <PhoneNumberInput
             label="Emergency contact number"
             value={personal.emergencyContact}
+            placeholder="e.g. 9876543210"
             error={fieldErrors.emergencyContact}
             onChangeText={(value) => {
               setPersonal({ ...personal, emergencyContact: normalizeIndianMobileInput(value) });
@@ -1040,11 +1020,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             inputRef={(ref) => { fieldRefs.current.emergencyContact = ref; }}
             onLayout={(event) => { fieldPositions.current.emergencyContact = event.nativeEvent.layout.y; }}
           />
-          <Text style={styles.helper}>Use a 10-digit number that is different from your registered mobile number.</Text>
-          <View style={styles.infoBox}>
-            <Text style={styles.infoIcon}>💡</Text>
-            <Text style={styles.infoText}>Keep your details accurate. They will be verified during onboarding.</Text>
-          </View>
         </>
       );
     }
@@ -1061,7 +1036,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           {partnerType ? (
             <>
               <Text style={styles.fieldLabel}>{CATEGORIES_BY_ROLE[partnerType].title}</Text>
-              <Text style={styles.helper}>Select up to 3 categories that describe your work.</Text>
               <View style={styles.roleGrid}>
                 {CATEGORIES_BY_ROLE[partnerType].options.map((category) => (
                   <SelectionCard
@@ -1095,12 +1069,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Business Name"
             value={businessName}
+            placeholder="e.g. Rohit Electricals"
             error={fieldErrors.businessName}
             onChangeText={(value) => {
               setBusinessName(value);
               setFieldError('businessName');
             }}
-            placeholder="Enter your business name"
             autoCapitalize="words"
           />
           <AppTextInput
@@ -1134,10 +1108,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
             ))}
           </View>
           {fieldErrors.qualification ? <Text style={[styles.helper, { color: theme.colors.error }]}>{fieldErrors.qualification}</Text> : null}
-          <View style={styles.infoBox}>
-            <Text style={styles.infoIcon}>ℹ️</Text>
-            <Text style={styles.infoText}>Complete your expertise from the dashboard before submitting your application for review.</Text>
-          </View>
         </>
       );
     }
@@ -1147,11 +1117,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
-          {!partnerType ? (
-            <Text style={styles.helper}>Select your partner role in Professional details first to see the correct document checklist.</Text>
-          ) : (
+          {partnerType ? (
             <>
-              <Text style={styles.helper}>You may submit for approval now and complete missing documents or payout details from the profile completion popup after approval. Aadhaar ID proof and cancelled cheque must be PNG, JPG or JPEG images; other documents accept PDFs or images.</Text>
               {documentChecklistError ? <ErrorMessage message={documentChecklistError} /> : null}
               {roleDocuments.map((item) => {
                 const document = documents.find((entry) => entry.id === item.id);
@@ -1196,17 +1163,17 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                 </Text>
               ) : null)}
             </>
-          )}
+          ) : null}
           <Text style={styles.fieldLabel}>Bank and payout details</Text>
           <AppTextInput
             label="Bank Name (optional)"
             value={bankDetails.bankName}
+            placeholder="e.g. State Bank of India"
             onChangeText={(value) => {
               setBankDetails((current) => ({ ...current, bankName: value }));
               setBankNameSuggestionsVisible(true);
             }}
             onFocus={() => setBankNameSuggestionsVisible(true)}
-            placeholder="Enter or select your bank"
             autoCapitalize="words"
           />
           {bankNameSuggestionsVisible ? (
@@ -1236,6 +1203,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Account Number"
             value={bankDetails.accountNumber}
+            placeholder="e.g. 123456789012"
             error={fieldErrors.accountNumber}
             onChangeText={(value) => {
               setBankDetails({ ...bankDetails, accountNumber: value.replace(/\D/g, '') });
@@ -1248,6 +1216,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="IFSC Code"
             value={bankDetails.ifscCode}
+            placeholder="e.g. SBIN0001234"
             error={fieldErrors.ifscCode}
             onChangeText={(value) => {
               setBankDetails({ ...bankDetails, ifscCode: value.toUpperCase() });
@@ -1260,17 +1229,13 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <AppTextInput
             label="Account Holder Name (same as profile name)"
             value={personal.fullName}
+            placeholder="e.g. Rohit Saini"
             error={fieldErrors.accountHolderName}
             onChangeText={() => undefined}
             editable={false}
             inputRef={(ref) => { fieldRefs.current.accountHolderName = ref; }}
             onLayout={(event) => { fieldPositions.current.accountHolderName = event.nativeEvent.layout.y; }}
           />
-          <Text style={styles.helper}>This name is filled from your profile and cannot be changed here.</Text>
-          <View style={styles.infoBox}>
-            <Text style={styles.infoIcon}>📄</Text>
-            <Text style={styles.infoText}>Required documents and payout details can be completed later from your dashboard.</Text>
-          </View>
         </>
       );
     }
@@ -1281,7 +1246,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
-          <Text style={styles.helper}>Enter any 6-digit PIN code. Area names load automatically, then tap the area you serve.</Text>
           <AppTextInput
             label="PIN code"
             value={searchQuery}
@@ -1355,10 +1319,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
               <Choice key={option.value} title={option.label} selected={travelRadiusKm === option.value} onPress={() => setTravelRadiusKm(option.value)} />
             ))}
           </View>
-          <View style={styles.infoBox}>
-            <Text style={styles.infoIcon}>📍</Text>
-            <Text style={styles.infoText}>You can update your service areas later from your profile.</Text>
-          </View>
         </>
       );
     }
@@ -1399,10 +1359,6 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           <View style={[styles.checkbox, consent && { backgroundColor: colors.primary, borderColor: colors.primary }]}>{consent ? <Ionicons name="checkmark" size={15} color="#FFFFFF" /> : null}</View>
           <Text style={styles.helper}>I confirm that the information provided is accurate and agree to the terms and conditions.</Text>
         </Pressable>
-        <View style={styles.infoBox}>
-          <Text style={styles.infoIcon}>✅</Text>
-          <Text style={styles.infoText}>Make sure everything is correct before submitting.</Text>
-        </View>
       </>
     );
   };

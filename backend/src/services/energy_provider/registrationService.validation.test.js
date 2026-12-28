@@ -5,6 +5,29 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const { AuditLogModel } = require('../../models/energy_provider/MarketplaceModels');
 const RegistrationService = require('./registrationService');
+const AuthService = require('./authService');
+
+test('partner registration start allows mobile-only registration', async (t) => {
+  t.mock.method(RegistrationModel, 'findUnsubmittedByMobile', async () => ({
+    id: 81,
+    status: 'draft',
+    partner_role: 'service_partner',
+  }));
+  t.mock.method(UserModel, 'findByMobile', async () => null);
+  t.mock.method(RegistrationModel, 'findByMobile', async () => []);
+  t.mock.method(AuthService, 'requestOtp', async () => ({
+    otpSent: true,
+  }));
+
+  const result = await RegistrationService.start({
+    mobile: '9876543210',
+    role: 'service_partner',
+  });
+
+  assert.equal(result.id, 81);
+  assert.equal(result.mobile, '9876543210');
+  assert.equal(result.email, '');
+});
 
 test('personal details reject digits in names and matching emergency names', async (t) => {
   t.mock.method(RegistrationModel, 'findById', async () => ({

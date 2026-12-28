@@ -19,6 +19,12 @@ jest.mock('../../../providers/AuthProvider', () => ({
   useAuth: () => ({ user: null, logout: mockLogout }),
 }));
 
+jest.mock('../../../providers/RegistrationProvider', () => ({
+  useRegistration: () => ({
+    clearDraft: jest.fn(() => Promise.resolve()),
+  }),
+}));
+
 jest.mock('../../../services/api', () => ({
   apiService: {
     getApplicationStatus: (...args: unknown[]) => mockGetApplicationStatus(...args),

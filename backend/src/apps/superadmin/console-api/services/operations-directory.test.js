@@ -4,6 +4,7 @@ const { pool } = require('../../../../config/energy_service/db');
 const {
   cleanFaultDescription,
   createOperationsDirectory,
+  getJobs,
   getPartners,
   getProjects,
   getRepairs,
@@ -217,7 +218,10 @@ test('job reader includes stored quote GST without requiring a GST column', asyn
   const originalQuery = pool.query;
   let jobsQuery = '';
   pool.query = async (sql) => {
-    if (sql.includes('FROM energy_provider.jobs job')) {
+    if (sql.includes('SELECT COUNT(*)::int AS total FROM energy_provider.jobs job')) {
+      return { rows: [{ total: 1 }] };
+    }
+    if (sql.includes('SELECT job.id') && sql.includes('FROM energy_provider.jobs job')) {
       jobsQuery = sql;
       return {
         rows: [{

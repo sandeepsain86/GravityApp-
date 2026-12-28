@@ -37,7 +37,7 @@ function requireManufacturerWrite(req, _res, next) {
   return next(new AppError('You do not have access to add a make or brand.', 403, 'FORBIDDEN'));
 }
 
-router.get('/', requireAuth, requireAccess('marketplace.read'), validate(listSchema), asyncHandler(async (req, res) => {
+router.get('/', requireAuth, validate(listSchema), asyncHandler(async (req, res) => {
   const groups = [...new Set(req.query.groups.split(','))];
   res.set('Cache-Control', 'private, max-age=300');
   sendSuccess(res, await catalogService.list(groups));

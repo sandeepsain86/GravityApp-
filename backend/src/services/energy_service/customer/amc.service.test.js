@@ -13,7 +13,7 @@ const historyModel = require('../../../models/energy_service/customer/history.mo
 const presenters = require('./presenters');
 const support = require('./support');
 
-test('new AMC submission stores the user ID required by the request foreign key', async () => {
+test('new AMC submission stores the customer row ID required by the request foreign key', async () => {
   const record = {};
   const replacements = [
     [support, 'assertIdentity', () => {}],
@@ -58,8 +58,8 @@ test('new AMC submission stores the user ID required by the request foreign key'
       {},
     );
 
-    assert.equal(record.customerId, 'user-1');
-    assert.notEqual(record.customerId, 'customer-row-1');
+    assert.equal(record.customerId, 'customer-row-1');
+    assert.notEqual(record.customerId, 'user-1');
     assert.deepEqual(result.confirmation, {
       referenceId: 'request-1',
       status: 'submitted',

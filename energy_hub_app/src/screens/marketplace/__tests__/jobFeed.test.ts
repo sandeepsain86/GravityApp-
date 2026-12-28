@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { canAcceptJob, firstNewOpenJob } from '../jobFeed';
+import { canAcceptJob, firstNewOpenJob, unseenOpenJobs } from '../jobFeed';
 
 describe('firstNewOpenJob', () => {
   it('finds an open request that arrived since the previous feed refresh', () => {
@@ -40,5 +40,14 @@ describe('firstNewOpenJob', () => {
       { id: 1, status: 'open' },
       { id: 2, status: 'accepted' },
     ], new Set(['1']))).toBeNull();
+  });
+
+  it('returns a job once for popup seen-id tracking', () => {
+    const jobs = [
+      { id: 10, status: 'open', jobType: 'service', offerState: 'available' as const },
+      { id: 11, status: 'open', jobType: 'service', offerState: 'available' as const },
+    ];
+
+    expect(unseenOpenJobs(jobs, new Set(['10']))).toEqual([jobs[1]]);
   });
 });

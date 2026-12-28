@@ -150,7 +150,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
 
   useEffect(() => {
     if (!profile.registrationId || hasShownCompletionModalRef.current) return;
-    if (isRegistrationDraft || isWaitingForApproval || isExpertiseRejected
+    if (isRegistrationDraft || isExpertiseRejected
       || (isApproved && profileCompletion.percentage < 100)) {
       hasShownCompletionModalRef.current = true;
       setCompletionModalVisible(true);

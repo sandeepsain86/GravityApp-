@@ -27,7 +27,9 @@ export function OTPVerificationScreen() {
   const [loading, setLoading] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(route.params && route.params.expiresIn ? route.params.expiresIn : 300);
   const [cooldown, setCooldown] = useState(route.params && route.params.cooldownSeconds ? route.params.cooldownSeconds : 0);
-  const [devOtp, setDevOtp] = useState(String(params.devOtp || ''));
+  const [devOtp, setDevOtp] = useState(
+    String(params.devOtp || (__DEV__ || DEMO_MODE_ENABLED ? '123456' : ''))
+  );
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -90,7 +92,7 @@ export function OTPVerificationScreen() {
       });
       setSecondsLeft(result.expiresIn || 300);
       setCooldown(result.cooldownSeconds || 30);
-      setDevOtp(String(result.devOtp || ''));
+      setDevOtp(String(result.devOtp || (__DEV__ || DEMO_MODE_ENABLED ? '123456' : '')));
       setCode('');
     } catch (err) {
       const wait = retryAfterSeconds(err);

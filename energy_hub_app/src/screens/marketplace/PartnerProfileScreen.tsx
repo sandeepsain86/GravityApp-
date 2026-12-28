@@ -164,6 +164,9 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const [profileError, setProfileError] = useState('');
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [editingPersonal, setEditingPersonal] = useState(false);
+  const [editingBusiness, setEditingBusiness] = useState(false);
+  const [editingBank, setEditingBank] = useState(false);
+  const [editingAreas, setEditingAreas] = useState(false);
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [celebrationVisible, setCelebrationVisible] = useState(false);
   const scrollRef = React.useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -571,13 +574,10 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     setProfileError('');
     try {
       const saved = await apiService.updatePartnerProfile({
-        ...personalDraft,
         fullName: personalDraft.fullName.trim(),
         emergencyContactName: personalDraft.emergencyContactName.trim(),
         dateOfBirth,
         emergencyContact,
-        businessName: personalDraft.businessName.trim(),
-        bankName: personalDraft.bankName.trim(),
       });
       const savedData = saved?.data || {};
       setProfile((current) => ({
@@ -606,6 +606,37 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       }
     } catch (saveError: any) {
       setProfileError(saveError.response?.data?.message || 'Could not save personal details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveBusiness = async () => {
+    if (!personalDraft.businessName.trim()) {
+      setProfileError('Enter a business name.');
+      return;
+    }
+    if (personalDraft.businessName.trim().length > 120) {
+      setProfileError('Business name must be 120 characters or fewer.');
+      return;
+    }
+    setSaving(true);
+    setProfileError('');
+    try {
+      const saved = await apiService.updatePartnerProfile({
+        businessName: personalDraft.businessName.trim(),
+        qualificationDetails: personalDraft.qualificationDetails.trim(),
+      });
+      const savedData = saved?.data || {};
+      setProfile((current) => ({
+        ...(current || {}),
+        ...savedData,
+        businessName: savedData.businessName || personalDraft.businessName.trim(),
+        qualificationDetails: savedData.qualificationDetails ?? personalDraft.qualificationDetails.trim(),
+        qualification: savedData.qualification || personalDraft.qualificationDetails.trim(),
+      }));
+      setEditingBusiness(false);
+    } catch (saveError: any) {
+      setProfileError(saveError.response?.data?.message || 'Could not save business details.');
     } finally {
       setSaving(false);
     }
@@ -642,7 +673,9 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     }
   };
   const openRegistrationSection = (section: 'personal' | 'professional' | 'documents' | 'serviceArea') => {
-    if (!profile?.registrationId || !['draft', 'needs_information'].includes(profile.registrationStatus || '')) {
+    if (!profile?.registrationId
+      || !['draft', 'needs_information', 'under_review', 'approved'].includes(profile.registrationStatus || '')
+      || ['under_review', 'rejected', 'suspended'].includes(profile.registrationStatus || '')) {
       return false;
     }
     navigation.navigate('PersonalInfo', {
@@ -823,10 +856,22 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           </TouchableOpacity>
           {openCard === 'areas' ? (
             <View style={styles.cardBody}>
-              {userServiceAreaDetails.map((area) => (
+              {editingAreas ? userServiceAreaDetails.map((area) => (
                 <View key={area.clientId} style={styles.areaEditRow}>
-                  <AppTextInput label="Area / City" value={area.name} onChangeText={(value) => updateServiceArea(area.clientId, 'name', value)} />
-                  <AppTextInput label="6-digit PIN code" value={area.pincode} onChangeText={(value) => updateServiceArea(area.clientId, 'pincode', value)} keyboardType="numeric" maxLength={6} />
+                  <AppTextInput
+                    label="Area / City"
+                    value={area.name}
+                    placeholder="e.g. Jaipur"
+                    onChangeText={(value) => updateServiceArea(area.clientId, 'name', value)}
+                  />
+                  <AppTextInput
+                    label="6-digit PIN code"
+                    value={area.pincode}
+                    placeholder="e.g. 302022"
+                    onChangeText={(value) => updateServiceArea(area.clientId, 'pincode', value)}
+                    keyboardType="numeric"
+                    maxLength={6}
+                  />
                   {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].loading ? (
                     <Text style={{ color: UI.text3, fontSize: 11 }}>Finding areas for {area.pincode}…</Text>
                   ) : null}
@@ -864,10 +909,31 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                   ) : null}
                   <TouchableOpacity onPress={() => removeServiceArea(area.clientId)}><Text style={styles.removeArea}>Remove area</Text></TouchableOpacity>
                 </View>
-              ))}
-              {!userServiceAreaDetails.length && serviceAreas.map((area, idx) => <Text key={`${area}-${idx}`} style={[styles.emptyCopy, { color: UI.text2 }]}>{area}</Text>)}
-              <TouchableOpacity accessibilityRole="button" onPress={addServiceArea} style={styles.addAreaButton}><Text style={styles.addAreaText}>+ Add PIN-code area</Text></TouchableOpacity>
-              <AppButton title={saving ? 'Saving…' : 'Save service areas'} onPress={saveServiceAreas} loading={saving} disabled={!profileDirty} style={styles.saveProfileButton} />
+              )) : (
+                userServiceAreaDetails.length
+                  ? userServiceAreaDetails.map((area) => (
+                    <DetailRow
+                      key={area.clientId}
+                      icon="location-outline"
+                      label={area.name}
+                      value={area.pincode}
+                    />
+                  ))
+                  : serviceAreas.map((area, idx) => (
+                    <Text key={`${area}-${idx}`} style={[styles.emptyCopy, { color: UI.text2 }]}>{area}</Text>
+                  ))
+              )}
+              {!editingAreas ? (
+                <AppButton title="Edit service areas" onPress={() => setEditingAreas(true)} variant="outline" />
+              ) : (
+                <>
+                  <TouchableOpacity accessibilityRole="button" onPress={addServiceArea} style={styles.addAreaButton}><Text style={styles.addAreaText}>+ Add PIN-code area</Text></TouchableOpacity>
+                  <AppButton title={saving ? 'Saving…' : 'Save service areas'} onPress={async () => {
+                    await saveServiceAreas();
+                    setEditingAreas(false);
+                  }} loading={saving} disabled={!profileDirty} style={styles.saveProfileButton} />
+                </>
+              )}
               {profileError ? <Text style={styles.profileError}>{profileError}</Text> : null}
             </View>
           ) : null}
@@ -1009,10 +1075,8 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                     value={personalDraft.emergencyContact}
                     onChangeText={(value) => setPersonalDraft((current) => ({ ...current, emergencyContact: normalizeIndianMobileInput(value) }))}
                   />
-                  <AppTextInput label="Qualification details" value={personalDraft.qualificationDetails} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, qualificationDetails: value }))} />
-                  <AppTextInput label="Business name" value={personalDraft.businessName} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, businessName: value }))} maxLength={120} />
-                  <AppTextInput label="Bank name" value={personalDraft.bankName} onChangeText={(value) => setPersonalDraft((current) => ({ ...current, bankName: value }))} maxLength={100} />
                   <AppButton title="Save personal details" onPress={savePersonal} loading={saving} />
+                  <AppButton title="Cancel" onPress={() => setEditingPersonal(false)} variant="outline" />
                 </>
               ) : (
                 <>
@@ -1045,11 +1109,39 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           </TouchableOpacity>
           {openCard === 'business' ? (
             <View style={styles.cardBody}>
-                <DetailRow icon="business-outline" label="Business name" value={displayValue(profile?.businessName)} />
-              <DetailRow icon="school-outline" label="Qualification" value={displayValue(profile?.qualification)} />
-              <DetailRow icon="briefcase-outline" label="Experience" value={experience ? `${experience} years` : 'Not provided'} />
-              <DetailRow icon="ribbon-outline" label="Partner status" value={statusLabel} />
-              <DetailRow icon="time-outline" label="Partner since" value={profile?.partnerSince ? new Date(profile.partnerSince).toLocaleDateString('en-IN') : 'Not provided'} last />
+              {editingBusiness ? (
+                <>
+                  <AppTextInput
+                    label="Business name"
+                    value={personalDraft.businessName}
+                    onChangeText={(value) => setPersonalDraft((current) => ({ ...current, businessName: value }))}
+                    maxLength={120}
+                  />
+                  <AppTextInput
+                    label="Qualification details"
+                    value={personalDraft.qualificationDetails}
+                    onChangeText={(value) => setPersonalDraft((current) => ({ ...current, qualificationDetails: value }))}
+                  />
+                  <AppButton title="Save business details" onPress={saveBusiness} loading={saving} />
+                  <AppButton title="Cancel" onPress={() => setEditingBusiness(false)} variant="outline" />
+                </>
+              ) : (
+                <>
+                  <DetailRow icon="business-outline" label="Business name" value={displayValue(profile?.businessName)} />
+                  <DetailRow icon="school-outline" label="Qualification" value={displayValue(profile?.qualification)} />
+                  <DetailRow icon="briefcase-outline" label="Experience" value={experience ? `${experience} years` : 'Not provided'} />
+                  <DetailRow icon="ribbon-outline" label="Partner status" value={statusLabel} />
+                  <DetailRow icon="time-outline" label="Partner since" value={profile?.partnerSince ? new Date(profile.partnerSince).toLocaleDateString('en-IN') : 'Not provided'} last />
+                  <AppButton title="Edit business details" onPress={() => {
+                    setPersonalDraft((current) => ({
+                      ...current,
+                      businessName: profile?.businessName || '',
+                      qualificationDetails: profile?.qualificationDetails || profile?.qualification || '',
+                    }));
+                    setEditingBusiness(true);
+                  }} variant="outline" />
+                </>
+              )}
             </View>
           ) : null}
         </View>
@@ -1071,34 +1163,47 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             <View style={styles.cardBody}>
               <DetailRow icon="person-outline" label="Account holder (same as profile name)" value={displayValue(bank.accountHolderName || profile?.fullName)} />
               {bank.accountNumberMasked ? (
-                <>
-                  <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
-                  <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
-                  <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
-                  <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number and IFSC cannot be changed after they are added.</Text>
-                  <AppTextInput
-                    label="Bank name"
-                    value={bankDraft.bankName}
-                    onChangeText={(value) => setBankDraft((current) => ({ ...current, bankName: value }))}
-                  />
-                  <AppButton
-                    title={saving ? 'Saving…' : 'Save bank name'}
-                    loading={saving}
-                    onPress={async () => {
-                      setSaving(true);
-                      setProfileError('');
-                      try {
-                        const saved = await apiService.updatePartnerProfile({ bankName: bankDraft.bankName.trim() });
-                        setProfile((current) => ({ ...(current || {}), ...saved.data, bankDetails: saved.data?.bankDetails || current?.bankDetails }));
-                        setOpenCard('bank');
-                      } catch (saveError: any) {
-                        setProfileError(saveError.response?.data?.message || 'Could not save bank name.');
-                      } finally {
-                        setSaving(false);
-                      }
-                    }}
-                  />
-                </>
+                editingBank ? (
+                  <>
+                    <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
+                    <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
+                    <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
+                    <Text style={[styles.privacyNote, { color: UI.text3 }]}>Account number and IFSC cannot be changed after they are added.</Text>
+                    <AppTextInput
+                      label="Bank name"
+                      value={bankDraft.bankName}
+                      onChangeText={(value) => setBankDraft((current) => ({ ...current, bankName: value }))}
+                    />
+                    <AppButton
+                      title={saving ? 'Saving…' : 'Save bank name'}
+                      loading={saving}
+                      onPress={async () => {
+                        setSaving(true);
+                        setProfileError('');
+                        try {
+                          const saved = await apiService.updatePartnerProfile({ bankName: bankDraft.bankName.trim() });
+                          setProfile((current) => ({ ...(current || {}), ...saved.data, bankDetails: saved.data?.bankDetails || current?.bankDetails }));
+                          setEditingBank(false);
+                        } catch (saveError: any) {
+                          setProfileError(saveError.response?.data?.message || 'Could not save bank name.');
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                    />
+                    <AppButton title="Cancel" onPress={() => setEditingBank(false)} variant="outline" />
+                  </>
+                ) : (
+                  <>
+                    <DetailRow icon="card-outline" label="Account number" value={displayValue(bank.accountNumberMasked)} />
+                    <DetailRow icon="business-outline" label="Bank" value={displayValue(bank.bankName)} />
+                    <DetailRow icon="keypad-outline" label="IFSC" value={displayValue(bank.ifscCode)} last />
+                    <AppButton title="Edit bank name" onPress={() => {
+                      setBankDraft((current) => ({ ...current, bankName: bank.bankName || '' }));
+                      setEditingBank(true);
+                    }} variant="outline" />
+                  </>
+                )
               ) : (
                 <>
                   <AppTextInput
@@ -1188,6 +1293,15 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
               )) : (
                 <Text style={[styles.emptyCopy, { color: UI.text3 }]}>No documents are available on your profile yet.</Text>
               )}
+              <AppButton
+                title="Edit documents"
+                onPress={() => {
+                  if (!openRegistrationSection('documents')) {
+                    setProfileError('Document editing will open after your registration is available.');
+                  }
+                }}
+                variant="outline"
+              />
             </View>
           ) : null}
         </TouchableOpacity>
@@ -1207,13 +1321,6 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             label="Help & Support"
             sub="FAQs, contacts, payout queries and policies"
             onPress={() => navigation.navigate('HelpSupport')}
-          />
-          <MenuRow
-            emoji="✏️"
-            bg={UI.amberLight}
-            label="Edit personal details"
-            sub="Update personal, business and bank names"
-            onPress={beginPersonalEdit}
           />
           <MenuRow
             emoji="🔒"

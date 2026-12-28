@@ -172,6 +172,21 @@ export function refreshAccessToken() {
   return refreshPromise;
 }
 
+async function fetchApi(url, method, body, auth, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      method,
+      headers: buildHeaders(auth),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function request(path, options = {}) {
   const {
     method = 'GET',
@@ -181,7 +196,7 @@ export async function request(path, options = {}) {
   } = options;
 
   // Fail fast instead of hanging the UI: big uploads get a longer window.
-  const timeoutMs = path.includes('attachments') ? 120000 : 20000;
+  const timeoutMs = path.includes('attachments') ? 120000 : 45000;
 
   const primaryUrl = buildApiUrl(config.apiBaseUrl, path);
   let response;
@@ -190,21 +205,13 @@ export async function request(path, options = {}) {
 
   // 1) Pehle primary URL try karein.
   apiLog(method, primaryUrl, 'REQUEST');
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  for (let attempt = 0; attempt < 2 && !response; attempt += 1) {
     try {
-      response = await fetch(primaryUrl, {
-        method,
-        headers: buildHeaders(auth),
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
+      response = await fetchApi(primaryUrl, method, body, auth, timeoutMs);
+    } catch (_error) {
+      lastError = _error;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 750));
     }
-  } catch (_error) {
-    lastError = _error;
   }
 
   // 2) Agar primary fail hua aur fallback URLs configured hain, toh unhein try karein.

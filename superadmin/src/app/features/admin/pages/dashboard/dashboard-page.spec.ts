@@ -57,16 +57,31 @@ describe('DashboardPage', () => {
     getOperations: vi.fn(),
     getCompanyPortfolio: vi.fn(),
   };
+  const operations = {
+    companies: [] as Company[],
+    slaRiskJobs: () => [],
+    liveJobs: () => [],
+    invoices: () => [],
+    pendingPayouts: () => [],
+    pendingApprovals: () => 0,
+    openDisputes: () => [],
+    lowStockItems: () => [],
+    pendingPayoutTotal: () => 0,
+    expiringAmcContracts: () => [],
+    unassignedJobs: () => [],
+  };
 
   beforeEach(async () => {
     auth.canAccess.mockReset().mockReturnValue(false);
     api.getOperations.mockReset();
     api.getCompanyPortfolio.mockReset();
+    operations.companies = [];
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
         { provide: AdminApiService, useValue: api },
         { provide: AuthService, useValue: auth },
+        { provide: OperationsService, useValue: operations },
         provideRouter([]),
       ],
     }).compileComponents();
@@ -149,13 +164,9 @@ describe('DashboardPage', () => {
       items: domain === 'companies' ? companies : [],
       sourceStatus: 'connected',
     }));
-    api.getCompanyPortfolio.mockResolvedValue({
-      items: companies,
-      sourceStatus: 'connected',
-    });
+    operations.companies = companies;
 
-    TestBed.inject(OperationsService).loadAuthorizedData();
-    await vi.waitFor(() => expect(page.portfolioCompanies().length).toBe(2));
+    expect(page.portfolioCompanies()).toHaveLength(2);
 
     expect(page.portfolioCompanies().map((company) => company.name)).toEqual(['Acme', 'Beta']);
     expect(page.customerSummary().churnRisk).toBe(1);

@@ -10,7 +10,7 @@ Write-Host "  Gravity Hub Service Admin — App Fix" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
 
-$appDir = "e:/energy_Service_Apps/Service_admin_App"
+$appDir = Split-Path -Parent $PSScriptRoot
 Set-Location $appDir
 
 Write-Host "[1/5] बिल्ड कैश साफ कर रहा हूं..." -ForegroundColor Yellow
