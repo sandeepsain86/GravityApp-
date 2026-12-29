@@ -5,6 +5,7 @@ project.ext.envConfigFiles = [
     debug: ".env",
     release: ".env",
     demo: ".env.demo",
+    dev: ".env.dev",
 ]
 apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.gradle"
 project.ext.vectoricons = [iconFontNames: ['Ionicons.ttf']]
@@ -95,11 +96,6 @@ android {
         versionCode 7
         versionName "0.7"
 
-        // Tiny / old-device friendly build: only 32-bit ARM (armeabi-v7a) native libs.
-        ndk {
-            abiFilters 'armeabi-v7a'
-        }
-
         externalNativeBuild {
             cmake {
                 arguments "-DCMAKE_OBJECT_PATH_MAX=220"
@@ -134,6 +130,11 @@ android {
             versionNameSuffix '-demo'
             matchingFallbacks = ['release']
         }
+        dev {
+            initWith release
+            versionNameSuffix '-dev'
+            matchingFallbacks = ['release']
+        }
     }
     externalNativeBuild {
         cmake {
@@ -143,6 +144,19 @@ android {
     }
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a'
+            universalApk false
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            excludes += ['**/arm64-v8a/**', '**/x86/**', '**/x86_64/**']
+        }
     }
 }
 
@@ -174,5 +188,9 @@ dependencies {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
+    }
+
+    if (file('google-services.json').exists()) {
+        apply plugin: "com.google.gms.google-services"
     }
 }

@@ -1,8 +1,9 @@
 import React from 'react';
+import messaging from '@react-native-firebase/messaging';
 import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { useAuth } from '../providers/AuthProvider';
-import { getRegistrationSection, useRegistration } from '../providers/RegistrationProvider';
+import { useRegistration } from '../providers/RegistrationProvider';
 import { SplashScreen } from '../screens/splash/SplashScreen';
 import { RoleBasedDashboard } from '../screens/dashboard/RoleBasedDashboard';
 import { GetStartedScreen } from '../screens/auth/GetStartedScreen';
@@ -11,7 +12,8 @@ import { OtpScreen } from '../screens/auth/OtpScreen';
 import { RoleSelectScreen } from '../screens/auth/RoleSelectScreen';
 import { ApplicationStatus, UserRole } from '../types';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
-import { RegistrationFlowScreen } from '../screens/registration/RegistrationFlowScreen';
+import { UserProfileSetupScreen } from '../screens/auth/UserProfileSetupScreen';
+import { RegistrationRedirectScreen } from '../screens/auth/RegistrationRedirectScreen';
 import { StatusScreen } from '../screens/dashboard/StatusScreen';
 import { JobsScreen } from '../screens/marketplace/JobsScreen';
 import { HelpSupportScreen } from '../screens/marketplace/HelpSupportScreen';
@@ -37,6 +39,8 @@ import { theme } from '../components/theme';
 import { PartnerNavigationBar } from './PartnerNavigationBar';
 import { useUserPreferences } from '../providers/UserPreferencesProvider';
 import { useNewJobPopup } from '../providers/NewJobPopupProvider';
+import { apiService } from '../services/api';
+import { initializePush } from '../services/push';
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -46,6 +50,11 @@ export type RootStackParamList = {
   Otp: { mobile: string; purpose: 'login' | 'registration'; devOtp?: string };
   RoleSelect: { mobile: string; roleSelectionToken: string; roles: Array<{ userId: number; role: UserRole; status: string; registrationId?: number | null }> };
   Register: undefined;
+  UserProfileSetup: {
+    registrationId: string;
+    mobile: string;
+    partnerRole?: UserRole;
+  };
   PersonalInfo: {
     registrationId: string;
     mobile: string;
@@ -107,7 +116,8 @@ const AuthenticatedScreens = (
     <Stack.Screen name="Home" component={RoleBasedDashboard} />
     {/* Registration flow - always available so a partner can
         (re)start or resume onboarding from the dashboard. */}
-    <Stack.Screen name="PersonalInfo" component={RegistrationFlowScreen} />
+    <Stack.Screen name="PersonalInfo" component={RegistrationRedirectScreen} />
+    <Stack.Screen name="UserProfileSetup" component={UserProfileSetupScreen} />
     {/* Post-registration screens */}
     <Stack.Screen name="Status" component={StatusScreen} />
     <Stack.Screen name="Jobs" component={JobsScreen} />
@@ -160,6 +170,32 @@ export const RootNavigator: React.FC = () => {
   const { draft: registrationDraft } = useRegistration();
   const activeRole = previewRole || user?.role;
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const pendingFcmRef = React.useRef<any>(null);
+  const openFcmChat = React.useCallback(async (remote: any) => {
+    const data = remote && remote.data;
+    if (data?.type !== 'job_message' || !data.jobId) return;
+    if (!navigationRef.isReady()) {
+      pendingFcmRef.current = remote;
+      return;
+    }
+    const response = await apiService.getJob(data.jobId);
+    navigationRef.navigate('JobMessages', { jobId: Number(data.jobId), job: response.data });
+  }, [navigationRef]);
+  React.useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let unsubscribePush: (() => void) | undefined;
+    void initializePush((token) => apiService.registerPushToken(token)).then((unsubscribe) => {
+      unsubscribePush = unsubscribe;
+    }).catch((error) => console.error('Partner push setup failed:', error));
+    const unsubscribeOpened = messaging().onNotificationOpenedApp(openFcmChat);
+    void messaging().getInitialNotification().then((remote) => {
+      if (remote) void openFcmChat(remote);
+    });
+    return () => {
+      unsubscribeOpened();
+      unsubscribePush?.();
+    };
+  }, [isAuthenticated, navigationRef, openFcmChat]);
   const jobPopup = useNewJobPopup();
   React.useEffect(() => {
     jobPopup?.setNavigationRef(navigationRef);
@@ -171,6 +207,11 @@ export const RootNavigator: React.FC = () => {
   const updateCurrentRoute = () => {
     const route = navigationRef.getCurrentRoute();
     setCurrentRoute(route ? { name: route.name, params: route.params } : null);
+    if (pendingFcmRef.current) {
+      const pending = pendingFcmRef.current;
+      pendingFcmRef.current = null;
+      void openFcmChat(pending);
+    }
   };
 
   const roleLandingRoute = () => {
@@ -191,10 +232,6 @@ export const RootNavigator: React.FC = () => {
       && user?.role !== 'admin'
       && (!registrationDraft.partnerRole || registrationDraft.partnerRole === user?.role)
     );
-    const resumeSection = getRegistrationSection(
-      registrationDraft?.currentStep || 1,
-      registrationDraft?.partnerRole
-    );
     const currentIsAdmin = currentRoute?.name === 'AdminSchedule';
     const roleChanged = previousRole.current !== activeRole;
     if (navigationRef.isReady() && (!wasAuthenticated.current || roleChanged || currentIsAdmin !== shouldOpenAdmin)) {
@@ -202,15 +239,7 @@ export const RootNavigator: React.FC = () => {
         ? { name: 'AdminSchedule' as const }
         : shouldResumeRegistration
           ? {
-            name: 'PersonalInfo' as const,
-            params: {
-              registrationId: registrationDraft.registrationId,
-              mobile: registrationDraft.mobile || user?.mobile || '',
-              email: registrationDraft.email || user?.email || '',
-              partnerRole: registrationDraft.partnerRole,
-              initialSection: resumeSection,
-              resumeFromProfile: true,
-            },
+            name: 'Home' as const,
           }
           : user?.status === 'under_review'
             ? {

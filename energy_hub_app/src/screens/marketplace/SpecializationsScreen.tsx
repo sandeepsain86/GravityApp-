@@ -116,7 +116,7 @@ const DEFAULT_SELECTED_SKILLS: Record<string, string[]> = {
   complianceAudit: [skillSelectionKey('Compliance & audit', 'IS 5216 Electrical Safety')],
 };
 
-export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+export const SpecializationsScreen: React.FC<{ navigation: any; embedded?: boolean }> = ({ navigation, embedded = false }) => {
   const { colors } = useUserPreferences();
   const accentColors = {
     primaryLight: colors.primaryLight,
@@ -413,7 +413,7 @@ export const SpecializationsScreen: React.FC<{ navigation: any }> = ({ navigatio
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: colors.background }]}>
-      <AppHeader title="Specializations & Brands" onBack={() => goBackOrHome(navigation)} />
+      {!embedded ? <AppHeader title="Specializations & Brands" onBack={() => goBackOrHome(navigation)} /> : null}
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {accountRole !== 'supplier' ? (
           <View style={[styles.infoCard, { backgroundColor: colors.primaryLight, borderColor: accentColors.border }]}>

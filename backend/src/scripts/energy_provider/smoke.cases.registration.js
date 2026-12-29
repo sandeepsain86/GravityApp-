@@ -151,7 +151,15 @@ module.exports = async function registrationCases() {
   check('approved expertise returns its selected-brand job', matchedJobs.some((item) => item.referenceId === matchedJob.reference_id));
   const wrongSkillJob = await JobModel.create({ referenceId: 'EXPERTISE-MATCH-03', jobType: 'service', targetRole: 'service_partner', title: 'Delta drive inspection', category: 'VFD / Drives', equipment: 'Delta VFD', brand: 'Delta', siteArea: 'Jaipur', equipmentModel: 'test model', description: 'Unselected brand skills test', issueTags: ['Delta drive inspection'] });
   const afterWrongSkillJob = await JobService.listEligibleOpenJobs(expertisePartner);
-  check('approved expertise omits unselected skills within the same category', afterWrongSkillJob.length === roleJobCountBeforeWrongSkill && !afterWrongSkillJob.some((item) => item.referenceId === wrongSkillJob.reference_id));
+  check(
+    'approved expertise omits unselected skills within the same category',
+    afterWrongSkillJob.length === roleJobCountBeforeWrongSkill && !afterWrongSkillJob.some((item) => item.referenceId === wrongSkillJob.reference_id),
+    {
+      before: roleJobCountBeforeWrongSkill,
+      after: afterWrongSkillJob.map((item) => item.referenceId),
+      wrongSkill: wrongSkillJob.reference_id,
+    },
+  );
   await JobModel.updateById(matchedJob.id, { status: 'cancelled' });
   await JobModel.updateById(unmatchedJob.id, { status: 'cancelled' });
   await JobModel.updateById(wrongSkillJob.id, { status: 'cancelled' });

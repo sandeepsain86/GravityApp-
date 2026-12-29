@@ -115,12 +115,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ route, navigatio
       }
       const nextRoute = requiresRegistration
         ? {
-            name: 'PersonalInfo' as const,
+            name: 'UserProfileSetup' as const,
             params: {
               registrationId: String(resolvedRegistrationId),
               mobile,
               partnerRole: selectedRole,
-              resumeFromProfile: true,
             },
           }
         : user.role !== 'admin' && user.status !== 'approved'

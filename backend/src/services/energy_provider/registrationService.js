@@ -24,6 +24,17 @@ const {
   TRAVEL_RADII,
 } = require('../../utils/energy_provider/constants');
 
+function decodeObject(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (_error) {
+    return {};
+  }
+}
+
 const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_SELECTED_CATEGORIES = 3;
 const PERSON_NAME_PATTERN = /^[\p{L}\p{M}\s.'’-]+$/u;
@@ -248,7 +259,6 @@ const RegistrationService = {
       personal_details: personalDetails,
       current_step: Math.max(application.current_step, 1),
     });
-
     if (application.user_id) {
       const userUpdates = {
         full_name: personalDetails.fullName,
@@ -652,7 +662,7 @@ const RegistrationService = {
     }
     const current = RegistrationModel.toApi(application).specializations || {};
     const hasNestedCategories = !!specializations.categories;
-    const currentCategories = specializations.categories || specializations;
+    const currentCategories = decodeObject(specializations.categories || specializations);
     const previousCategories = current.approvedCategories || current.categories || current;
     const previousCategoriesApproved = current.approvalStatus === 'approved';
     const normalized = {
@@ -697,9 +707,9 @@ const RegistrationService = {
       throw ApiError.conflict('No expertise selection is awaiting review');
     }
     const hasNestedCategories = !!current.categories;
-    const currentCategories = current.categories || current;
+    const currentCategories = decodeObject(current.categories || current);
     const previousCategories = current.approvedCategories || null;
-    const reviewCategories = current.categories || current;
+    const reviewCategories = decodeObject(current.categories || current);
     const savedExplicitSkillSnapshot = Object.entries(reviewCategories).some(([key, value]) =>
       !['approvedCategories', 'approvedProfileCategories', 'approvedSkillsExplicit', 'approvalStatus', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewReason'].includes(key)
       && value && typeof value === 'object' && ((Array.isArray(value.skills) && value.skills.length > 0) || value.groups && Object.values(value.groups).some((skills) => Array.isArray(skills) && skills.length > 0))
@@ -720,6 +730,12 @@ const RegistrationService = {
       specializations: updatedSpecializations,
       specialization_status: decision,
     });
+    if (application.user_id) {
+      await UserModel.updateById(application.user_id, {
+        specializationStatus: decision,
+        specializationDetails: decision === 'approved' ? currentCategories : {},
+      });
+    }
     await AuditLogModel.create({
       actorId: admin.id,
       entity: 'partner_application',

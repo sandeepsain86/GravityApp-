@@ -14,6 +14,7 @@ interface Notification {
   isRead?: boolean;
   createdAt?: string;
   jobId?: number | string;
+  type?: string;
 }
 
 interface NotificationsScreenProps {
@@ -79,7 +80,14 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
       }
       if (item.jobId) {
         const response = await apiService.getJob(item.jobId);
-        if (response.data) openJob(response.data);
+        if (response.data && item.type === 'job_message') {
+          navigation.navigate('JobMessages', {
+            jobId: item.jobId,
+            job: response.data,
+          });
+        } else if (response.data) {
+          openJob(response.data);
+        }
       }
     } catch (openError: any) {
       setError(openError.response?.data?.message || 'Could not open this notification. Please try again.');

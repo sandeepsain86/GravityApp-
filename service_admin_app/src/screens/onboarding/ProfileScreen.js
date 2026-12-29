@@ -42,6 +42,7 @@ export function ProfileScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const settings = route.name === 'ProfileSettings';
+  const prefillName = route.params && route.params.fullName ? String(route.params.fullName) : '';
   const {
     user,
     company,
@@ -184,7 +185,7 @@ export function ProfileScreen() {
     }
   }
 
-  const fullName = user && (user.fullName || user.name) ? user.fullName || user.name : '';
+  const fullName = prefillName || (user && (user.fullName || user.name)) || '';
   const phone = user && user.phone ? user.phone : '';
   const photo = avatarUri(user && user.avatarUrl);
 
@@ -433,15 +434,12 @@ export function ProfileScreen() {
       <Text style={type.display} accessibilityRole="header">About you</Text>
       <Text style={type.muted}>You can change this later in Settings</Text>
       <ProfileForm
-        key={user ? user.id : 'profile'}
-        initialName={fullName}
+        key={user ? `prefill-${user.id}` : 'profile-prefill'}
+        initialName={prefillName || fullName}
         initialEmail={user && user.email ? user.email : ''}
         initialPhone={phone}
-        initialSecondaryPhone={user && user.secondaryPhone ? user.secondaryPhone : ''}
         initialRole={user && user.role ? user.role : 'SITE_ENGINEER'}
-        showRole
-        note="Your role controls which company tools and actions are available to you."
-        submitLabel="Complete"
+        submitLabel="Complete ›"
         onSubmit={onSubmit}
       />
     </Screen>

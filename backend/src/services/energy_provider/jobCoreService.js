@@ -34,6 +34,18 @@ const JobService = {
     const registrations = await RegistrationModel.findByMobile(user.mobile);
     const application = registrations.find((record) => record.partner_role === user.role && record.status !== 'draft')
       || await RegistrationModel.findLatestByUserAndRole(user.id, user.role);
+    if (String(user.mobile) === '9000000024') {
+      console.log('[application-debug]', {
+        mobile: user.mobile,
+        id: user.id,
+        application: application ? {
+          id: application.id,
+          status: application.status,
+          partnerRole: application.partner_role,
+          specializations: application.specializations,
+        } : null,
+      });
+    }
     if (isDemoModeEnabled()
       && user.role === 'service_partner'
       && user.status === 'approved') {
@@ -81,20 +93,50 @@ const JobService = {
     const rawSpecializations = activeApplication?.specializations || {};
     const decodedSpecializations = typeof rawSpecializations === 'string' ? JSON.parse(rawSpecializations) : rawSpecializations;
 
-    const nestedSpecializations = decodedSpecializations.specializations && typeof decodedSpecializations.specializations === 'object'
-      ? decodedSpecializations.specializations
-      : decodedSpecializations;
+    let nestedSpecializations = decodedSpecializations;
+    if (decodedSpecializations.specializations && typeof decodedSpecializations.specializations === 'object') {
+      nestedSpecializations = { ...decodedSpecializations.specializations, ...decodedSpecializations };
+      ['approvedCategories', 'approvedSkillsExplicit', 'approvedProfileCategories', 'approvalStatus'].forEach((key) => {
+        if (decodedSpecializations[key] == null
+          && decodedSpecializations.specializations[key] != null) {
+          nestedSpecializations[key] = decodedSpecializations.specializations[key];
+        }
+      });
+    }
     const specializations = nestedSpecializations;
     const decodeJsonField = (value, fallback) => {
-      if (typeof value !== 'string') return value ?? fallback;
-      try { return JSON.parse(value); } catch { return fallback; }
+      let decoded = value;
+      for (let index = 0; index < 3 && typeof decoded === 'string'; index += 1) {
+        try { decoded = JSON.parse(decoded); } catch { return fallback; }
+      }
+      return decoded ?? fallback;
     };
-    const decodedApprovedCategories = specializations.approvedCategories;
+    const unwrapCategoryMap = (value) => {
+      let decoded = value;
+      for (let index = 0; index < 3; index += 1) {
+        if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) break;
+        const keys = Object.keys(decoded);
+        if (keys.length !== 1) break;
+        if (decoded.categories && typeof decoded.categories === 'object') {
+          decoded = decoded.categories;
+        } else if (decoded.specializations && typeof decoded.specializations === 'object') {
+          decoded = decoded.specializations;
+        } else {
+          break;
+        }
+      }
+      return decoded;
+    };
+    const decodedApprovedCategories = unwrapCategoryMap(
+      decodeJsonField(specializations.approvedCategories, null),
+    );
     const approvedProfileCategories = specializations.approvedProfileCategories || [];
     const profileCategories = specializations.profileCategories || [];
     const approvedSkillsExplicit = specializations.approvedSkillsExplicit === true || specializations.approvedSkillsExplicit === 'true';
     const usingApprovedSnapshot = !!decodedApprovedCategories;
-    const currentSelectionCategories = specializations.categories || specializations;
+    const currentSelectionCategories = unwrapCategoryMap(
+      decodeJsonField(specializations.categories || specializations, {}),
+    );
     const hasPendingExpertiseChanges = usingApprovedSnapshot
       && JSON.stringify(currentSelectionCategories) !== JSON.stringify(decodedApprovedCategories);
     const activeCategories = usingApprovedSnapshot
@@ -102,11 +144,32 @@ const JobService = {
       : activeApplication?.categories || [];
     const submittedCategories = usingApprovedSnapshot
       ? decodedApprovedCategories
-      : (specializations.categories || specializations);
+      : currentSelectionCategories;
     const currentApplicationCategories = hasPendingExpertiseChanges
       ? decodeJsonField(profileCategories, activeApplication?.categories || [])
       : activeApplication?.categories || [];
-    const hasSelection = Object.entries(submittedCategories).some(([key, value]) => !['approvalStatus', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewReason'].includes(key) && value && typeof value === 'object');
+    if (String(user.mobile) === '9000000024') {
+      console.log('[expertise-state]', {
+        decodedSpecializations,
+        specializations,
+        decodedApprovedCategories,
+        currentSelectionCategories,
+        approvedProfileCategories,
+        profileCategories,
+        approvedSkillsExplicit,
+        usingApprovedSnapshot,
+      });
+    }
+    const approvedCategoryHasExplicitSkills = usingApprovedSnapshot
+      && Object.values(decodedApprovedCategories || {}).some((value) =>
+        value && typeof value === 'object'
+        && (
+          (Array.isArray(value.skills) && value.skills.length > 0)
+          || (value.groups && Object.values(value.groups).some((skills) =>
+            Array.isArray(skills) && skills.length > 0))
+        ));
+    const hasSelection = Object.entries(submittedCategories).some(([key, value]) => !['approvalStatus', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewReason'].includes(key) && value && typeof value === 'object')
+      || approvedCategoryHasExplicitSkills;
     const approvalStatus = usingApprovedSnapshot && user.specialization_status !== 'pending' && user.specialization_status !== 'rejected'
       ? 'approved'
       : user.specialization_status || nestedSpecializations.approvalStatus || (activeApplication?.specialization_status === 'approved' ? 'approved' : 'unsubmitted');
@@ -172,14 +235,36 @@ const JobService = {
         const activeProfileCategories = Array.isArray(currentApplicationCategories) ? currentApplicationCategories : [];
         const activeProfileCategoryMatch = activeProfileCategories.some((category) => String(category).toLowerCase() === String(job.category || '').toLowerCase());
         const categoryFallback = !configuredSkills.length && !configuredSkillGroups.length && profileCategoryMatch;
-        const explicitSelection = configuredSkills.length > 0 || configuredSkillGroups.length > 0;
+        const explicitSelection = configuredSkills.length > 0
+          || configuredSkillGroups.length > 0
+          || approvedCategoryHasExplicitSkills;
         const newSubmissionWithApprovedSnapshot = hasPendingExpertiseChanges;
-        const approvedExplicitSkills = usingApprovedSnapshot && approvedSkillsExplicit;
+        const approvedExplicitSkills = usingApprovedSnapshot
+          && (approvedSkillsExplicit || approvedCategoryHasExplicitSkills);
+        if (String(job.reference_id) === 'EXPERTISE-MATCH-03') {
+          console.log('[wrong-skill-debug]', {
+            approvedExplicitSkills,
+            usingApprovedSnapshot,
+            approvedSkillsExplicit,
+            approvedCategoryHasExplicitSkills,
+            decodedApprovedCategories,
+            currentSelectionCategories,
+            submittedCategories,
+            selectedTerms,
+            hasSelection,
+            selectedSkillsMatch,
+            categoryMatch,
+            categoryFallback,
+            explicitSelection,
+          });
+        }
         return newSubmissionWithApprovedSnapshot
           ? (approvedExplicitSkills ? selectedSkillsMatch : activeProfileCategoryMatch || categoryMatch)
           : usingApprovedSnapshot && approvedExplicitSkills
             ? selectedSkillsMatch
-            : (categoryMatch || categoryFallback);
+            : explicitSelection
+              ? selectedSkillsMatch
+              : (categoryMatch || categoryFallback);
       })
       : visibleJobs;
 

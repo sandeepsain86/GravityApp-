@@ -8,6 +8,7 @@ import {
   shouldShowSetupReminder,
 } from '../constants/onboarding';
 import { Modal } from '../components/ui/Modal';
+import { ProfilePendingDialog } from '../components/ProfilePendingDialog';
 import { useAuth } from '../hooks/useAuth';
 import { SplashScreen } from '../screens/Splash/SplashScreen';
 import { AppNavigator } from './AppNavigator';
@@ -22,6 +23,7 @@ export function RootNavigator() {
   } = useAuth();
   const navigationTheme = useNavigationTheme();
   const [setupReminderVisible, setSetupReminderVisible] = useState(false);
+  const [profilePendingVisible, setProfilePendingVisible] = useState(false);
   const setupReminderShown = useRef(false);
 
   const complete = isOnboardingComplete(onboardingStatus, onboarding);
@@ -34,6 +36,16 @@ export function RootNavigator() {
     : celebrate
     ? 'OnboardingComplete'
     : onboardingRouteForStatus(onboardingStatus);
+
+  const profilePendingSetup = status === 'authenticated'
+    && showOnboarding
+    && pendingDetails.length > 0;
+
+  // Personal details are collected on their own screen before the dashboard;
+  // every remaining pending step (company, sites, full profile) is filled in
+  // the profile-pending popup over the dashboard instead of separate screens.
+  const personalDetailsPending = profilePendingSetup && pendingDetails.includes('Personal profile');
+  const shouldShowOnboardingScreens = Boolean(showOnboarding && personalDetailsPending);
 
   useEffect(() => {
     if (!hasPendingSetup) {
@@ -48,6 +60,12 @@ export function RootNavigator() {
     }
   }, [hasPendingSetup, status, showOnboarding, pendingDetails.length, sessionRestored]);
 
+  useEffect(() => {
+    if (profilePendingSetup && status === 'authenticated' && !personalDetailsPending) {
+      setProfilePendingVisible(true);
+    }
+  }, [profilePendingSetup, personalDetailsPending, status]);
+
   if (status === 'loading') {
     return <SplashScreen />;
   }
@@ -60,11 +78,11 @@ export function RootNavigator() {
     <>
       <NavigationContainer theme={navigationTheme}>
         {status !== 'authenticated' ? <AuthNavigator /> : null}
-        {showOnboarding ? <OnboardingNavigator initialRoute={initialRoute} /> : null}
-        {status === 'authenticated' && !showOnboarding ? <AppNavigator initialRouteName={postAuthRoute || 'Dashboard'} /> : null}
+        {shouldShowOnboardingScreens ? <OnboardingNavigator initialRoute={initialRoute} /> : null}
+        {status === 'authenticated' && !shouldShowOnboardingScreens ? <AppNavigator initialRouteName={postAuthRoute || 'Dashboard'} /> : null}
       </NavigationContainer>
       <Modal
-        visible={setupReminderVisible}
+        visible={setupReminderVisible && !profilePendingSetup}
         title="Your setup is not finished"
         description="Complete your required details to unlock the full app and enjoy the complete Energy Hub journey."
         onClose={() => setSetupReminderVisible(false)}
@@ -77,6 +95,12 @@ export function RootNavigator() {
           <Text>{`Pending: ${pendingDetails.join(' • ')}`}</Text>
         ) : null}
       </Modal>
+      {profilePendingSetup ? (
+        <ProfilePendingDialog
+          visible={profilePendingVisible}
+          onClose={() => setProfilePendingVisible(false)}
+        />
+      ) : null}
     </>
   );
 }

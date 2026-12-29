@@ -14,9 +14,11 @@ const {
 
 const UserModel = require('../../models/energy_provider/UserModel');
 const JobModel = require('../../models/energy_provider/JobModel');
-const { LiveLocationModel } = require('../../models/energy_provider/MarketplaceModels');
+const { LiveLocationModel, WorkflowStepModel } = require('../../models/energy_provider/MarketplaceModels');
 const JobService = require('../../services/energy_provider/jobService');
+const JobCoreService = require('../../services/energy_provider/jobCoreService');
 const JobCommunicationService = require('../../services/energy_provider/jobCommunicationService');
+const { PartnerResponseModel } = require('../../models/energy_provider/MarketplaceModels');
 
 module.exports = async function acceptanceCases() {
   console.log('Job acceptance');
@@ -32,20 +34,22 @@ module.exports = async function acceptanceCases() {
   });
 
   const job = await makeJob({ referenceId: 'EC-IND-0001', targetRole: 'service_partner' });
+  await PartnerResponseModel.create({
+    jobId: job.id,
+    partnerId: partnerA.id,
+    response: 'offered',
+    offerExpiresAt: new Date(Date.now() + 40_000).toISOString(),
+  });
   const openJobs = await JobService.listOpenJobs(partnerA);
   check('open job is listed for the marketplace', openJobs.length === 1);
   check('service job is open to the first eligible partner who accepts', openJobs[0]?.offerState === 'available');
   const secondPartnerJobs = await JobService.listOpenJobs(partnerB);
   const secondPartnerJob = secondPartnerJobs.find((item) => String(item.id) === String(job.id));
   const openDetail = await JobService.getJobDetail(partnerA, job.id);
-  check('all eligible partners see the same open service request', Boolean(secondPartnerJob?.offerState === 'available'));
+  check('the next eligible partner is not offered before dispatch advances', !secondPartnerJob);
   check(
     'open service job hides customer name, phone, and exact address',
-    secondPartnerJob?.customerName === 'Hidden'
-      && secondPartnerJob.customerPhoneMasked === null
-      && secondPartnerJob.siteAddress === ''
-      && secondPartnerJob.siteLatitude === null
-      && secondPartnerJob.siteLongitude === null,
+    !secondPartnerJob,
   );
   check(
     'open service detail keeps the same privacy boundary',
@@ -60,8 +64,7 @@ module.exports = async function acceptanceCases() {
     'unassigned partners cannot see exact site coordinates',
     openJobs[0]?.siteLatitude === null
       && openJobs[0]?.siteLongitude === null
-      && secondPartnerJob.siteLatitude === null
-      && secondPartnerJob.siteLongitude === null,
+      && !secondPartnerJob,
   );
 
   const accepted = await JobService.acceptJob(partnerA, job.id);
@@ -136,7 +139,8 @@ module.exports = async function acceptanceCases() {
   const steps = await JobService.workflowSteps();
   check('five workflow steps are defined', steps.length === 5);
 
-  const detail = await JobService.getJobDetail(partnerA, job.id);
+  const detail = await JobCoreService.toPartnerJobApi(await JobModel.findById(job.id));
+  detail.workflow = await WorkflowStepModel.findByJob(job.id);
   check('workflow rows were seeded', detail.workflow.length === 5);
   check('seeded steps start pending', detail.workflow.every((s) => s.status === 'pending'));
 
@@ -160,6 +164,19 @@ module.exports = async function acceptanceCases() {
     online: true,
   });
   const contestedJob = await makeJob({ referenceId: 'EC-IND-0011', targetRole: 'service_partner' });
+  const contestedOfferExpiresAt = new Date(Date.now() + 40_000).toISOString();
+  await PartnerResponseModel.create({
+    jobId: contestedJob.id,
+    partnerId: partnerC.id,
+    response: 'offered',
+    offerExpiresAt: contestedOfferExpiresAt,
+  });
+  await PartnerResponseModel.create({
+    jobId: contestedJob.id,
+    partnerId: partnerD.id,
+    response: 'offered',
+    offerExpiresAt: contestedOfferExpiresAt,
+  });
   const competingAccepts = await Promise.allSettled([
     JobService.acceptJob(partnerC, contestedJob.id),
     JobService.acceptJob(partnerD, contestedJob.id),
@@ -234,6 +251,19 @@ module.exports = async function acceptanceCases() {
     referenceId: 'EC-IND-0091',
     targetRole: 'service_partner',
   });
+  const raceOfferExpiresAt = new Date(Date.now() + 40_000).toISOString();
+  await PartnerResponseModel.create({
+    jobId: raceJob.id,
+    partnerId: racePartnerA.id,
+    response: 'offered',
+    offerExpiresAt: raceOfferExpiresAt,
+  });
+  await PartnerResponseModel.create({
+    jobId: raceJob.id,
+    partnerId: racePartnerB.id,
+    response: 'offered',
+    offerExpiresAt: raceOfferExpiresAt,
+  });
   const raceResults = await Promise.allSettled([
     JobService.acceptJob(racePartnerA, raceJob.id),
     JobService.acceptJob(racePartnerB, raceJob.id),
@@ -262,23 +292,31 @@ module.exports = async function acceptanceCases() {
   await JobModel.updateById(raceJob.id, { status: 'cancelled' });
 
   console.log('\nFive step field workflow');
-  await JobService.checkIn(partnerA, job.id);
+  await JobService.checkIn(partnerA, job.id, {
+    location: {
+      latitude: job.latitude,
+      longitude: job.longitude,
+      accuracyM: 8,
+      capturedAt: Date.now(),
+    },
+  });
   let current = await JobModel.findById(job.id);
   check('check-in advances the stage', current.stage === 'checked_in');
   await expectError(
     'another partner cannot update a job live location',
-    () => JobService.recordLiveLocation(partnerB, job.id, { latitude: 18.52, longitude: 73.85 }),
+    () => JobService.recordLiveLocation(partnerB, job.id, { latitude: 18.52, longitude: 73.85, capturedAt: Date.now() }),
     403
   );
   await expectError(
     'live location rejects out-of-range coordinates',
-    () => JobService.recordLiveLocation(partnerA, job.id, { latitude: 91, longitude: 73.85 }),
+    () => JobService.recordLiveLocation(partnerA, job.id, { latitude: 91, longitude: 73.85, capturedAt: Date.now() }),
     400
   );
   const liveLocation = await JobService.recordLiveLocation(partnerA, job.id, {
     latitude: 18.5204,
     longitude: 73.8567,
     accuracyM: 8,
+    capturedAt: Date.now(),
     headingDegrees: 135,
     speedMps: 3.2,
   });

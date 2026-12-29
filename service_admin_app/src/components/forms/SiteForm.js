@@ -18,6 +18,7 @@ const EMPTY = {
   city: '',
   latitude: '',
   longitude: '',
+  landmark: '',
   siteType: 'plant',
   isPrimary: false,
 };
@@ -66,11 +67,11 @@ export function SiteForm({
         return;
       }
       if (result.status === 'denied') {
-        setLocationNote('Location permission denied. Enter the coordinates below.');
+        setLocationNote('Location permission denied. Add a landmark or enter coordinates.');
         setManualCoordinates(true);
         return;
       }
-      setLocationNote(result.message || 'Location is unavailable right now.');
+      setLocationNote(result.message || 'Location is unavailable right now. Add a landmark.');
       setManualCoordinates(true);
     } catch (error) {
       setFormError(getErrorMessage(error));
@@ -132,6 +133,13 @@ export function SiteForm({
         actionLabel={locationReady ? 'Update GPS' : 'Use GPS'}
         onPress={pinLocation}
       />
+      <TextField
+        label="Nearby landmark"
+        value={values.landmark}
+        onChangeText={(value) => setField('landmark', value)}
+        error={errors.landmark}
+        hint="Example: Opposite City Hospital, near Railway Gate, behind Main Market."
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: manualCoordinates }}
@@ -139,7 +147,7 @@ export function SiteForm({
         style={styles.coordinateToggle}
       >
         <Text style={[type.small, { color: colors.accentText, fontWeight: '700' }]}>
-          {manualCoordinates ? 'Hide manual coordinates' : 'Enter coordinates manually'}
+          {manualCoordinates ? 'Hide manual coordinates' : 'Enter coordinates manually (optional)'}
         </Text>
       </Pressable>
       {manualCoordinates ? (

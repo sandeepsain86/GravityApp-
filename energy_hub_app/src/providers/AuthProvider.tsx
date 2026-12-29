@@ -6,6 +6,14 @@ import { AuthUser, ApplicationStatus, UserRole } from '../types';
 export type AuthPostLoginRoute =
   | { name: 'Home' | 'AdminSchedule' }
   | {
+      name: 'UserProfileSetup';
+      params: {
+        registrationId: string;
+        mobile: string;
+        partnerRole?: UserRole;
+      };
+    }
+  | {
       name: 'PersonalInfo';
       params: {
         registrationId: string;

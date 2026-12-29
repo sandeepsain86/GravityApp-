@@ -2,6 +2,11 @@ const { db, nowIso } = require('../../db/energy_provider/index');
 const JobModel = require('../../models/energy_provider/JobModel');
 const { NotificationModel, AuditLogModel } = require('../../models/energy_provider/MarketplaceModels');
 const { ApiError } = require('../../utils/energy_provider/apiError');
+const auditModel = require('../../models/energy_service/audit.model');
+const serviceModel = require('../../models/energy_service/customer/service.model');
+const userModel = require('../../models/energy_service/user.model');
+const UserModel = require('../../models/energy_provider/UserModel');
+const { sendPush } = require('../../config/firebase');
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_MESSAGES_PER_MINUTE = 20;
@@ -43,6 +48,11 @@ function createJobCommunicationService(dependencies = {}) {
   const jobs = dependencies.JobModel || JobModel;
   const notifications = dependencies.NotificationModel || NotificationModel;
   const auditLogs = dependencies.AuditLogModel || AuditLogModel;
+  const customerAudit = dependencies.auditModel || auditModel;
+  const customerService = dependencies.serviceModel || serviceModel;
+  const customerUsers = dependencies.customerUserModel || userModel;
+  const partnerUsers = dependencies.partnerUserModel || UserModel;
+  const pushSender = dependencies.sendPush || sendPush;
   const ErrorType = dependencies.ApiError || ApiError;
 
   async function assertJobAccess(jobId, actor) {
@@ -128,13 +138,42 @@ function createJobCommunicationService(dependencies = {}) {
       throw ErrorType.conflict('Messages can only be sent while the job is active');
     }
 
-    const result = await database.transaction(async (handle) => {
+    let customerNotificationCreated = false;
+    let customerNotificationEntityId = null;
+    let customerNotificationUserId = null;
+    if (actor.type === 'partner') {
+      const request = await customerService.findMarketplaceJob(job.reference_id);
+      customerNotificationEntityId = request ? String(request.request_id) : null;
+      customerNotificationUserId = job.customer_user_id ? String(job.customer_user_id) : null;
+      if (customerNotificationEntityId && customerNotificationUserId) {
+        await customerAudit.create({
+          userId: customerNotificationUserId,
+          action: 'customer.job_message.new',
+          entityType: 'service_request',
+          entityId: customerNotificationEntityId,
+          description: `New partner message for job ${job.reference_id}.`,
+          metadata: {
+            jobId: String(job.id),
+            referenceId: job.reference_id,
+            requestId: customerNotificationEntityId,
+            messagePreview: body.slice(0, 120),
+          },
+        });
+        customerNotificationCreated = true;
+      }
+    }
+
+    let result;
+    let pushJob;
+    try {
+      result = await database.transaction(async (handle) => {
       if (database.driver !== 'sqlite') {
         await handle.query('SELECT id FROM jobs WHERE id = ? FOR UPDATE', [job.id]);
       } else {
         await handle.get('SELECT id FROM jobs WHERE id = ?', [job.id]);
       }
       const currentJob = await jobs.findById(job.id, handle);
+      pushJob = currentJob;
       if (!currentJob || String(currentJob.assigned_partner_id) !== String(job.assigned_partner_id) ||
           !['accepted', 'in_progress'].includes(currentJob.status)) {
         throw ErrorType.conflict('Messages can only be sent while the assigned job is active');
@@ -171,14 +210,50 @@ function createJobCommunicationService(dependencies = {}) {
           body: `A new message was sent for job ${currentJob.reference_id}.`,
         }, handle);
       }
-      return message;
-    });
+        return message;
+      });
+    } catch (error) {
+      if (customerNotificationCreated) {
+        try {
+          await customerAudit.removeByActionEntity(
+            customerNotificationUserId,
+            'customer.job_message.new',
+            'service_request',
+            customerNotificationEntityId,
+          );
+        } catch (cleanupError) {
+          console.error('Customer chat notification cleanup failed:', cleanupError);
+        }
+      }
+      throw error;
+    }
+
+    if (actor.type === 'customer') {
+      void partnerUsers.findById(pushJob.assigned_partner_id).then(async (partner) => {
+        await pushSender({
+          token: partner && partner.push_token,
+          title: 'New customer message',
+          body: `A new message arrived for job ${pushJob.reference_id}.`,
+          data: { type: 'job_message', jobId: pushJob.id, requestId: pushJob.reference_id, route: 'JobMessages' },
+        });
+      }).catch((error) => console.error('Customer push lookup failed:', error));
+    } else {
+      void customerUsers.findById(job.customer_user_id).then(async (customer) => {
+        await pushSender({
+          token: customer && customer.push_token,
+          title: 'New partner message',
+          body: `A new message arrived for job ${job.reference_id}.`,
+          data: { type: 'job_message', jobId: job.id, requestId: customerNotificationEntityId, route: 'JobMessages' },
+        });
+      }).catch((error) => console.error('Partner push lookup failed:', error));
+    }
 
     return {
       id: result.id,
       senderType: result.sender_type,
       body: result.body,
       createdAt: result.created_at,
+      customerNotificationCreated,
     };
   }
 

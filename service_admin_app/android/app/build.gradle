@@ -5,6 +5,7 @@ project.ext.envConfigFiles = [
     debug: ".env",
     release: ".env.release",
     demo: ".env.demo",
+    dev: ".env.dev",
 ]
 apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.gradle"
 project.ext.vectoricons = [iconFontNames: ['Ionicons.ttf']]
@@ -105,11 +106,6 @@ android {
         versionCode 7
         versionName "0.7"
 
-        // Keep the ARM build small while also supporting modern x86_64 emulators.
-        ndk {
-            abiFilters 'armeabi-v7a'
-        }
-
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     signingConfigs {
@@ -140,11 +136,25 @@ android {
             versionNameSuffix '-demo'
             matchingFallbacks = ['release']
         }
+        dev {
+            initWith release
+            versionNameSuffix '-dev'
+            matchingFallbacks = ['release']
+        }
     }
     packagingOptions {
         jniLibs {
             def enableLegacyPackaging = findProperty('android.useLegacyPackaging') ?: 'false'
             useLegacyPackaging enableLegacyPackaging.toBoolean()
+            excludes += ['**/arm64-v8a/**', '**/x86/**', '**/x86_64/**']
+        }
+    }
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a'
+            universalApk false
         }
     }
     androidResources {
@@ -180,5 +190,9 @@ dependencies {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
+    }
+
+    if (file('google-services.json').exists()) {
+        apply plugin: "com.google.gms.google-services"
     }
 }

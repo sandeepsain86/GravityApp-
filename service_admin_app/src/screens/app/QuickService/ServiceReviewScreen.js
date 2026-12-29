@@ -83,7 +83,7 @@ export function ServiceReviewScreen() {
     && site.longitude !== null && site.longitude !== undefined && site.longitude !== ''
     && Number.isFinite(Number(site.latitude)) && Number(site.latitude) >= -90 && Number(site.latitude) <= 90
     && Number.isFinite(Number(site.longitude)) && Number(site.longitude) >= -180 && Number(site.longitude) <= 180;
-  const needsSitePin = /map pin/i.test(formError);
+  const needsSitePin = /map pin|landmark|GPS/i.test(formError);
   const activeSites = sites.filter((item) => !item.status || item.status === 'active');
   const standard = standardTaskCharge(draft);
   const priorityLevel = ['critical', 'urgent', 'standard'].includes(draft.priorityLevel)
@@ -102,7 +102,9 @@ export function ServiceReviewScreen() {
       address: draft.siteAddress,
       siteType: draft.siteType,
     }),
-    { label: 'Site map pin', value: siteHasPin ? 'Pinned' : 'Missing — required for partner matching' },
+    { label: 'Site location', value: siteHasPin
+      ? 'GPS pinned'
+      : (site && site.landmark ? `Landmark: ${site.landmark}` : 'Address only') },
   ];
 
   useFocusEffect(useCallback(() => {
@@ -182,8 +184,8 @@ export function ServiceReviewScreen() {
       setFormError(pathProblem || siteProblem.siteId);
       return;
     }
-    if (site && !siteHasPin) {
-      setFormError('Add a map pin to this site before requesting an Energy Hub specialist.');
+    if (site && !siteHasPin && !String(site.landmark || '').trim()) {
+      setFormError('Add a nearby landmark or GPS pin to this site before requesting an Energy Hub specialist.');
       return;
     }
     setFormError('');
@@ -368,7 +370,7 @@ export function ServiceReviewScreen() {
           </View>
           {priorityExtra > 0 ? (
             <View style={styles.chargeRow}>
-              <Text style={[type.body, { color: colors.text, flex: 1 }]}>Service priority extra</Text>
+              <Text style={[type.body, { color: colors.text, flex: 1 }]}>Priority response service</Text>
               <Text style={[type.body, styles.billValue]}>{formatCharge(priorityExtra)}</Text>
             </View>
           ) : null}

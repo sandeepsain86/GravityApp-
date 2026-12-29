@@ -13,6 +13,7 @@ export interface AuthUser {
   id: string;
   mobile: string;
   email: string;
+  fullName?: string;
   role?: AccountRole;
   status: ApplicationStatus;
   token: string;

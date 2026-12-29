@@ -189,9 +189,10 @@ interface RegistrationFlowProps {
     };
   };
   navigation: any;
+  embedded?: boolean;
 }
 
-export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route, navigation }) => {
+export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route, navigation, embedded = false }) => {
   const { registrationId, mobile, email, partnerRole, initialSection, resumeFromProfile } = route.params;
   const { logout } = useAuth();
   const { draft, saveDraft } = useRegistration();
@@ -1420,8 +1421,8 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
   });
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <AppHeader title="Partner registration" subtitle="Complete each section to submit your application" onBack={handleBack} />
+    <SafeAreaView style={styles.container} edges={embedded ? [] : ['bottom']}>
+      {!embedded ? <AppHeader title="Partner registration" subtitle="Complete each section to submit your application" onBack={handleBack} /> : null}
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           ref={scrollRef}
@@ -1429,16 +1430,18 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.introCard}>
-            <View style={styles.introTop}>
-              <Text style={styles.introTitle}>Your application, one step at a time</Text>
-              <Text style={styles.progressLabel}>{completedSections.length}/{sections.length} complete</Text>
+          {!embedded ? (
+            <View style={styles.introCard}>
+              <View style={styles.introTop}>
+                <Text style={styles.introTitle}>Your application, one step at a time</Text>
+                <Text style={styles.progressLabel}>{completedSections.length}/{sections.length} complete</Text>
+              </View>
+              <Text style={styles.introCopy}>Complete a section and it will save before the next one opens. You can reopen saved sections to make changes.</Text>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${(completedSections.length / sections.length) * 100}%` }]} />
+              </View>
             </View>
-            <Text style={styles.introCopy}>Complete a section and it will save before the next one opens. You can reopen saved sections to make changes.</Text>
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${(completedSections.length / sections.length) * 100}%` }]} />
-            </View>
-          </View>
+          ) : null}
           {error ? <ErrorMessage message={error} /> : null}
           {visibleSections.map((section) => {
             const index = sections.indexOf(section);

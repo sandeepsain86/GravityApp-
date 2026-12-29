@@ -6,7 +6,7 @@ function db(client) {
 
 const COLUMNS = `
   u.id, u.company_id, u.role_id, u.name, u.email, u.phone, u.secondary_phone, u.password_hash,
-  u.email_verified, u.phone_verified, u.status, u.avatar_url, u.last_login_at,
+  u.email_verified, u.phone_verified, u.status, u.avatar_url, u.push_token, u.last_login_at,
   ARRAY(SELECT cm.company_id FROM company_members cm WHERE cm.user_id = u.id) AS company_ids,
   (SELECT c.approval_status FROM companies c WHERE c.id = u.company_id) AS company_approval_status,
   (SELECT c.approval_reason FROM companies c WHERE c.id = u.company_id) AS company_approval_reason,
@@ -110,6 +110,13 @@ async function updatePassword(id, passwordHash, client) {
   );
 }
 
+async function updatePushToken(id, pushToken, client) {
+  await db(client).query(
+    `UPDATE users SET push_token = $2, updated_at = NOW() WHERE id = $1`,
+    [id, pushToken],
+  );
+}
+
 async function setEmailVerified(id, verified, client) {
   await db(client).query(
     `UPDATE users SET email_verified = $2 WHERE id = $1`,
@@ -183,6 +190,7 @@ module.exports = {
   create,
   updateProfile,
   updatePassword,
+  updatePushToken,
   setEmailVerified,
   setPhoneVerified,
   setCompany,

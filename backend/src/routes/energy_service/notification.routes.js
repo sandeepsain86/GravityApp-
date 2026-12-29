@@ -16,5 +16,6 @@ router.post(
   validate(notificationIdSchema),
   asyncHandler(notificationController.markRead),
 );
+router.post('/device-token', asyncHandler(notificationController.registerPushToken));
 
 module.exports = router;

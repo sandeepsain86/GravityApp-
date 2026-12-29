@@ -152,6 +152,10 @@ const UserModel = {
       payload.service_area_details = updates.serviceAreaDetails;
       delete payload.serviceAreaDetails;
     }
+    if ('pushToken' in updates) {
+      payload.push_token = updates.pushToken;
+      delete payload.pushToken;
+    }
     Object.assign(payload, touch());
     await updateTable(TABLE, id, payload, handle);
     return UserModel.findById(id, handle);

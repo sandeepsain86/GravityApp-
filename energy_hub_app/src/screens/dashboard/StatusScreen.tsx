@@ -1,12 +1,10 @@
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { Modal, StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../providers/AuthProvider';
 import { apiService } from '../../services/api';
 import { theme } from '../../components/theme';
-import { AppHeader } from '../../components/AppHeader';
 import { ApplicationStatusCard } from '../../components/ApplicationStatusCard';
 import { AppButton } from '../../components/AppButton';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -27,7 +25,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
   const [partnerName, setPartnerName] = useState(initialPartnerName || '');
   const [loading, setLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const { clearDraft } = useRegistration();
   const statusRef = useRef(initialStatus);
   const statusRequestInFlight = useRef(false);
@@ -118,6 +116,35 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
       flex: 1,
       backgroundColor: theme.colors.primaryBackground,
     },
+    backdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.55)',
+      justifyContent: 'center',
+      padding: theme.spacing.md,
+    },
+    popup: {
+      width: '100%',
+      maxWidth: 520,
+      maxHeight: '90%',
+      alignSelf: 'center',
+      backgroundColor: theme.colors.mainCard,
+      borderRadius: theme.borderRadius.xl,
+      overflow: 'hidden',
+      ...theme.elevation.card,
+    },
+    popupScroll: {
+      padding: theme.spacing.lg,
+      alignItems: 'center',
+    },
+    clock: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.primaryLight,
+      marginBottom: theme.spacing.sm,
+    },
     scrollContent: {
       flexGrow: 1,
       paddingHorizontal: theme.spacing.md,
@@ -163,16 +190,21 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
   });
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <AppHeader title="Application Status" subtitle="Track your EnergyHub Partner application" />
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Text style={styles.heading}>Your application is in safe hands</Text>
+    <Modal visible transparent animationType="fade" onRequestClose={() => undefined}>
+      <View style={styles.backdrop}>
+        <View style={styles.popup}>
+          <ScrollView contentContainerStyle={styles.popupScroll} showsVerticalScrollIndicator={false}>
+          <View style={styles.clock}>
+            <Ionicons name="time-outline" size={42} color={theme.colors.primary} />
+          </View>
+          <Text style={styles.heading}>Application Under Review</Text>
+          <Text style={styles.subheading}>Approval may take 24 to 48 hours. Please wait; we will notify you when your application is approved.</Text>
         {partnerName ? (
           <Text style={[styles.subheading, { color: theme.colors.brandInk, fontSize: 16, fontWeight: '800', marginTop: 8 }]}>
             {partnerName}
           </Text>
         ) : null}
-        <Text style={styles.subheading}>Our team is carefully reviewing your partner details and documents. We’ll keep you updated here.</Text>
+          <Text style={styles.subheading}>Our team is carefully reviewing your partner details and documents.</Text>
         <View style={styles.statusSurface}>
           <ApplicationStatusCard status={status} message={message} reason={reason} />
         </View>
@@ -192,25 +224,23 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
             <Text style={styles.refreshText}>{loading ? 'Refreshing status…' : 'Refresh status'}</Text>
           </TouchableOpacity>
         </View>
-        <View style={styles.buttonContainer}>
+          <View style={styles.buttonContainer}>
           {status === 'approved' && (
             <AppButton title="Go to Dashboard" onPress={() => navigation.navigate('Home')} />
           )}
           {status === 'needs_information' && (
             <AppButton
               title="Update & Resubmit"
-              onPress={() => navigation.navigate('PersonalInfo', {
-                registrationId,
-                mobile: user?.mobile || '',
-                email: user?.email || '',
-              })}
+              onPress={() => navigation.replace('Home')}
             />
           )}
           <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
             <Text style={styles.logoutText}>Logout</Text>
           </TouchableOpacity>
+          </View>
+          </ScrollView>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </Modal>
   );
 };

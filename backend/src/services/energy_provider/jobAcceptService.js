@@ -95,15 +95,14 @@ const JobAcceptService = {
           )
           : null;
         if (job.job_type === 'service') {
-          if (!validCoordinate(job.latitude, job.longitude)) {
-            throw ApiError.conflict('This job does not have a valid service address pin.');
-          }
+          const hasValidJobCoordinate = validCoordinate(job.latitude, job.longitude);
           const updatedAt = new Date(partnerLocation && partnerLocation.location_updated_at).getTime();
           const age = Date.now() - updatedAt;
           const accuracy = Number(partnerLocation && partnerLocation.location_accuracy_m);
-          const freshEnough = Number.isFinite(age) && age >= 0 && age <= LOCATION_FRESHNESS_MS
+          const freshEnough = hasValidJobCoordinate
+            && Number.isFinite(age) && age >= 0 && age <= LOCATION_FRESHNESS_MS
             && (Number.isNaN(accuracy) || accuracy <= 200);
-          const distance = partnerLocation
+          const distance = hasValidJobCoordinate && partnerLocation
             ? distanceKm(
               Number(job.latitude),
               Number(job.longitude),
@@ -121,13 +120,13 @@ const JobAcceptService = {
             distanceKm: distance == null || !Number.isFinite(distance) ? null : Math.round(distance * 10) / 10,
             status: job.status,
           });
-          if (!freshEnough || !isWithinDispatchRadius({
+          if (hasValidJobCoordinate && (!freshEnough || !isWithinDispatchRadius({
             ...partnerLocation,
             travel_radius_km: partnerLocation.travel_radius_km != null
               ? partnerLocation.travel_radius_km
               : user.travel_radius_km,
             service_areas: user.service_areas,
-          }, job)) {
+          }, job))) {
             throw ApiError.conflict('You are too far from the service address, or your GPS is not recent enough, to accept this job.');
           }
         }

@@ -58,6 +58,7 @@ const tables = {
       current_longitude: { type: 'real' },
       location_accuracy_m: { type: 'real' },
       location_updated_at: { type: 'datetime' },
+      push_token: { type: 'text' },
       partner_since: { type: 'datetime' },
       reference_id: { type: 'text' },
       created_at: { type: 'datetime' },

@@ -590,6 +590,10 @@ export class ApiService {
     const response = await this.client.post(`/marketplace/notifications/${notificationId}/read`);
     return response.data;
   }
+  async registerPushToken(token: string) {
+    const response = await this.client.post('/marketplace/device-token', { token });
+    return response.data;
+  }
 
   async logout() {
     try {

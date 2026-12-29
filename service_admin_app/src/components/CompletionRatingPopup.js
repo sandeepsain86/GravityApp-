@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
 import { useTheme } from '../theme/ThemeContext';
@@ -22,22 +21,7 @@ export function CompletionRatingPopup({
   onCancel,
 }) {
   const { colors, type } = useTheme();
-  const [confirmCancel, setConfirmCancel] = useState(false);
-  const confirm = () => {
-    if (submitted) setConfirmCancel(false);
-    else setConfirmCancel(true);
-  };
-  const handleCancel = () => {
-    if (loading) return;
-    confirm();
-  };
-  const close = () => {
-    setConfirmCancel(false);
-    if (onDiscard) onDiscard();
-    else onCancel();
-  };
   const acknowledge = () => {
-    setConfirmCancel(false);
     if (onAcknowledge) onAcknowledge();
     else onCancel();
   };
@@ -47,21 +31,19 @@ export function CompletionRatingPopup({
 
   if (!visible) return null;
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!loading) confirm(); }}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} pointerEvents="auto" />
         <View style={styles.center} pointerEvents="box-none">
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 16, maxHeight: '92%' }]} accessibilityViewIsModal>
             <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
               <Text style={[type.display, styles.title, { color: colors.text }]} accessibilityRole="header">
-                {submitted ? 'Job complete' : confirmCancel ? 'Cancel rating?' : 'How was your service?'}
+                {submitted ? 'Job complete' : 'How was your service?'}
               </Text>
               <Text style={[type.muted, styles.copy, { color: colors.textSecondary }]}>
-                {confirmCancel && submitted
+                {submitted
                   ? 'The rating was saved. Close this prompt to continue.'
-                  : confirmCancel
-                    ? 'No rating saved yet. The job can still be rated later from its details.'
-                    : `${partnerName || 'Your specialist'} completed the job. Rate the service before leaving.`}
+                  : `${partnerName || 'Your specialist'} completed the job. Select stars and submit your rating.`}
               </Text>
 
               {submitted ? (
@@ -72,7 +54,7 @@ export function CompletionRatingPopup({
                 </View>
               ) : null}
 
-              {!submitted && !confirmCancel ? (
+              {!submitted ? (
                 <>
                   <Text style={[type.muted, { color: colors.textSecondary }]}>Partner rating: {averageText}</Text>
                   <View style={styles.stars} accessibilityRole="radiogroup" accessibilityLabel="Choose a star rating">
@@ -108,31 +90,14 @@ export function CompletionRatingPopup({
               ) : null}
 
               {error ? <Text style={[type.small, { color: colors.danger }]} accessibilityRole="alert">{error}</Text> : null}
-              {confirmCancel && !submitted ? (
-                <Text style={[type.muted, { color: colors.danger }]}>
-                  Press Cancel again to exit without saving a rating.
-                </Text>
-              ) : null}
-
               {submitted ? (
-                confirmCancel ? (
-                  <Button title="Close" disabled={loading} onPress={acknowledge} />
-                ) : (
-                  <>
-                    <Button title="Cancel" variant="secondary" onPress={handleCancel} />
-                    <Button title="Close" disabled={loading} onPress={acknowledge} />
-                  </>
-                )
-              ) : confirmCancel ? (
-                <>
-                  <Button title="Keep rating" variant="secondary" onPress={() => setConfirmCancel(false)} />
-                  <Button title="Cancel" variant="danger" loading={loading} onPress={close} />
-                </>
+                <Button title="Close" disabled={loading} onPress={acknowledge} />
+              ) : selectedRating ? (
+                <Button title="Submit rating" loading={loading} disabled={loading} onPress={onSubmit} />
               ) : (
-                <>
-                  <Button title="Submit rating" loading={loading} disabled={!selectedRating || loading} onPress={onSubmit} />
-                  <Button title="Cancel" variant="secondary" onPress={handleCancel} />
-                </>
+                <Text style={[type.muted, { textAlign: 'center', color: colors.textSecondary }]}>
+                  Select 1 to 5 stars to enable Submit rating.
+                </Text>
               )}
             </ScrollView>
           </View>

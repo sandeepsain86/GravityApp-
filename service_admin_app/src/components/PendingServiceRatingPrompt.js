@@ -12,7 +12,6 @@ export function PendingServiceRatingPrompt() {
   const listening = true;
   const [pending, setPending] = useState(null);
   const [jobComplete, setJobComplete] = useState(false);
-  const [dismissedId, setDismissedId] = useState(null);
   const [stars, setStars] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [loading, setLoading] = useState(false);
@@ -47,11 +46,6 @@ export function PendingServiceRatingPrompt() {
     setFeedback('');
     setError('');
   };
-  const close = () => {
-    if (pending?.id) setDismissedId(String(pending.id));
-    finish();
-  };
-
   const submit = async () => {
     if (!pending?.id || !stars) {
       setError('Select a star rating before submitting.');
@@ -70,7 +64,7 @@ export function PendingServiceRatingPrompt() {
     }
   };
 
-  const visible = Boolean(pending?.id && !submitted && String(pending.id) !== dismissedId);
+  const visible = Boolean(pending?.id && !submitted);
   return (
     <CompletionRatingPopup
       visible={visible}
@@ -86,8 +80,8 @@ export function PendingServiceRatingPrompt() {
       onFeedback={setFeedback}
       onSubmit={submit}
       onAcknowledge={finish}
-      onDiscard={close}
-      onCancel={close}
+      onDiscard={finish}
+      onCancel={finish}
     />
   );
 }

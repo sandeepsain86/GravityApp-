@@ -58,4 +58,12 @@ async function listRecentByCompany(companyId, actions, limit = 12, client) {
   return result.rows;
 }
 
-module.exports = { create, countRecentFailures, listRecentByCompany };
+async function removeByActionEntity(userId, action, entityType, entityId, client) {
+  await db(client).query(
+    `DELETE FROM audit_logs
+     WHERE user_id = $1 AND action = $2 AND entity_type = $3 AND entity_id = $4`,
+    [userId, action, entityType, entityId],
+  );
+}
+
+module.exports = { create, countRecentFailures, listRecentByCompany, removeByActionEntity };

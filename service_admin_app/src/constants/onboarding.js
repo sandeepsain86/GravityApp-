@@ -87,7 +87,7 @@ export function onboardingRouteForStatus(status) {
     case ONBOARDING.PHONE_VERIFIED:
     case ONBOARDING.OTP_PENDING:
     default:
-      return 'Profile';
+      return 'PersonalDetails';
   }
 }
 

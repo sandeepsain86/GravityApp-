@@ -5,6 +5,23 @@ const repairModel = require('../../models/energy_service/customer/repair.model')
 const emailService = require('./email.service');
 
 function present(row) {
+  if (row.action === 'customer.job_message.new') {
+    const metadata = row.metadata || {};
+    return {
+      id: row.id,
+      action: row.action,
+      title: 'New partner message',
+      message: metadata.messagePreview
+        ? `${metadata.messagePreview}${metadata.messagePreview.length >= 120 ? '…' : ''}`
+        : 'Your partner sent a new job message. Open the chat to reply.',
+      entityType: row.entity_type || 'service_request',
+      entityId: row.entity_id || null,
+      createdAt: row.created_at,
+      isRead: Boolean(row.read_at),
+      jobId: metadata.jobId || null,
+      requestId: metadata.requestId || row.entity_id || null,
+    };
+  }
   if (row.action === 'customer.service.signoff_otp') {
     return {
       id: row.id,

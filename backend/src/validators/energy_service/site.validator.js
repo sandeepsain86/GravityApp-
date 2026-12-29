@@ -15,8 +15,17 @@ const latitudeSchema = z.coerce.number().gte(-90, 'Latitude must be between -90 
   .lte(90, 'Latitude must be between -90 and 90.');
 const longitudeSchema = z.coerce.number().gte(-180, 'Longitude must be between -180 and 180.')
   .lte(180, 'Longitude must be between -180 and 180.');
+const optionalLatitudeSchema = z.preprocess(
+  (value) => value === null || value === '' ? undefined : value,
+  latitudeSchema.optional(),
+);
+const optionalLongitudeSchema = z.preprocess(
+  (value) => value === null || value === '' ? undefined : value,
+  longitudeSchema.optional(),
+);
 
 const addressSchema = z.string().trim().min(5).max(500);
+const landmarkSchema = z.string().trim().min(2).max(160).optional();
 const pincodeSchema = z.string().trim().regex(/^[A-Za-z0-9 -]{4,12}$/, 'Enter a valid pincode.').optional();
 
 const createSiteSchema = requestSchema(
@@ -28,14 +37,21 @@ const createSiteSchema = requestSchema(
     state: z.string().trim().min(2).max(80).optional(),
     country: z.string().trim().min(2).max(80).optional(),
     pincode: pincodeSchema,
-    latitude: latitudeSchema,
-    longitude: longitudeSchema,
+    latitude: optionalLatitudeSchema,
+    longitude: optionalLongitudeSchema,
+    landmark: landmarkSchema,
     siteType: siteTypeSchema,
     isPrimary: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),
   }).strict().refine((data) => data.address || data.fullAddress, {
     message: 'Address is required.',
     path: ['address'],
+  }).refine((data) => (
+    (data.latitude !== undefined && data.longitude !== undefined)
+    || data.landmark
+  ), {
+    message: 'Use GPS coordinates or add a nearby landmark.',
+    path: ['landmark'],
   }),
   uuidParam('companyId'),
 );
@@ -53,8 +69,9 @@ const updateSiteSchema = requestSchema(
     state: z.string().trim().min(2).max(80).optional(),
     country: z.string().trim().min(2).max(80).optional(),
     pincode: pincodeSchema,
-    latitude: latitudeSchema.optional(),
-    longitude: longitudeSchema.optional(),
+    latitude: optionalLatitudeSchema,
+    longitude: optionalLongitudeSchema,
+    landmark: landmarkSchema,
     siteType: siteTypeSchema.optional(),
     isPrimary: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),

@@ -325,7 +325,7 @@ describe('LivemonitorPage', () => {
 
     await page.refreshLiveJobs();
 
-    expect(api.getOperations).toHaveBeenCalledWith('jobs');
+    expect(api.getOperations).toHaveBeenCalledWith('jobs', { page: 1, pageSize: 50 });
     expect(operations.jobsLastSyncedAt()).not.toBeNull();
   });
 

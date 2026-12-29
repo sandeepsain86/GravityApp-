@@ -62,3 +62,4 @@ backend/uploads/
 /service_admin_app/android/app/debug.keystore
 
 /service_admin_app/android/app/debug.keystore
+google-services.json

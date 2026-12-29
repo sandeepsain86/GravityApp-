@@ -10,7 +10,7 @@ import {
 
 describe('registration onboarding order', () => {
   it('routes verified users through personal info, company, and sites', () => {
-    expect(onboardingRouteForStatus(ONBOARDING.PROFILE_PENDING)).toBe('Profile');
+    expect(onboardingRouteForStatus(ONBOARDING.PROFILE_PENDING)).toBe('PersonalDetails');
     expect(onboardingRouteForStatus(ONBOARDING.COMPANY_PENDING)).toBe('CompanyDetails');
     expect(onboardingRouteForStatus(ONBOARDING.SITES_PENDING)).toBe('Sites');
   });

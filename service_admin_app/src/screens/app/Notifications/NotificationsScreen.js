@@ -77,6 +77,23 @@ export function NotificationsScreen() {
     setError('');
     setQuoteRequest(null);
     setRepairEstimate(null);
+    if (item.action === 'customer.job_message.new') {
+      setOpening(true);
+      try {
+        if (!item.isRead) await notificationApi.markRead(item.id);
+        const requestId = item.requestId || item.entityId;
+        if (!requestId) throw new Error('The chat request could not be found.');
+        navigation.navigate('Jobs', {
+          screen: 'JobTracking',
+          params: { jobId: `qs:${requestId}`, openChat: true },
+        });
+      } catch (err) {
+        setError(getErrorMessage(err));
+      } finally {
+        setOpening(false);
+      }
+      return;
+    }
     if (item.action === 'customer.service.quote.pending') {
       setQuoteLoading(true);
       try {

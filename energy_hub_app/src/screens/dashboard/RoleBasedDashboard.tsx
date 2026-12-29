@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { registerThemeStyles, theme } from '../../components/theme';
@@ -14,6 +14,9 @@ import { captureJobLocation, watchPartnerAvailabilityLocation } from '../../serv
 import { saveManualAvailabilityPreference, shouldAutoEnableAvailability } from './availabilityPreference';
 import { AvailabilityPopup } from './AvailabilityPopup';
 import { calculateProfileCompletion, ProfileCompletionItem } from '../../utils/profileCompletion';
+import { RegistrationFlowScreen } from '../registration/RegistrationFlowScreen';
+import { SpecializationsScreen } from '../marketplace/SpecializationsScreen';
+import { UserRole } from '../../types';
 
 interface RoleBasedDashboardProps {
   navigation: any;
@@ -42,6 +45,9 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [pendingAvailabilityPreference, setPendingAvailabilityPreference] = useState<boolean | null>(null);
   const [activityTickerIndex, setActivityTickerIndex] = useState(0);
   const availabilityInitializationRef = useRef<string | null>(null);
+  const notificationInitializedRef = useRef(false);
+  const seenNotificationIdsRef = useRef(new Set<string>());
+  const alertedNotificationIdsRef = useRef(new Set<string>());
   const hasShownCompletionModalRef = useRef(false);
 
   const loadDashboard = useCallback(async (refresh = false) => {
@@ -103,6 +109,8 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   useFocusEffect(useCallback(() => {
     void loadDashboard();
     void loadNotifications();
+    const timer = setInterval(() => { void loadNotifications(); }, 5000);
+    return () => clearInterval(timer);
   }, [loadDashboard, loadNotifications]));
 
   const role = previewRole || dashboard?.role || user?.role || 'service_partner';
@@ -150,7 +158,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
 
   useEffect(() => {
     if (!profile.registrationId || hasShownCompletionModalRef.current) return;
-    if (isRegistrationDraft || isExpertiseRejected
+    if (isRegistrationDraft || isExpertiseRejected || isWaitingForApproval
       || (isApproved && profileCompletion.percentage < 100)) {
       hasShownCompletionModalRef.current = true;
       setCompletionModalVisible(true);
@@ -379,7 +387,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     : Number(stats.unreadNotifications || 0);
   const activeJobsCount = activeJobs.length;
   const greeting = 'Good day,';
-  const partnerName = profile.fullName || profile.name || profile.businessName || user?.mobile || 'Partner';
+  const partnerName = profile.fullName || profile.name || profile.businessName || user?.fullName || user?.mobile || 'Partner';
 
   useEffect(() => {
     if (role !== 'service_partner') return undefined;
@@ -416,6 +424,42 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       });
     }
   };
+
+  useEffect(() => {
+    const messages = notifications.filter((item: any) => item.type === 'job_message');
+    if (!notificationInitializedRef.current) {
+      messages.forEach((item: any) => seenNotificationIdsRef.current.add(String(item.id)));
+      notificationInitializedRef.current = true;
+      return;
+    }
+    const latest = messages.find((item: any) => !seenNotificationIdsRef.current.has(String(item.id)));
+    if (!latest || alertedNotificationIdsRef.current.has(String(latest.id))) return;
+    seenNotificationIdsRef.current.add(String(latest.id));
+    alertedNotificationIdsRef.current.add(String(latest.id));
+    Alert.alert(
+      'New customer message',
+      latest.body || 'A customer sent a new job message.',
+      [
+        { text: 'Later', style: 'cancel' },
+        {
+          text: 'Open chat',
+          onPress: async () => {
+            if (!latest.jobId) return;
+            try {
+              const response = await apiService.getJob(latest.jobId);
+              const job = response.data;
+              navigation.navigate('JobMessages', {
+                jobId: latest.jobId,
+                job,
+              });
+            } catch (_error) {
+              Alert.alert('Could not open chat', 'The job could not be loaded. Open Notifications and try again.');
+            }
+          },
+        },
+      ],
+    );
+  }, [navigation, notifications]);
 
   const openRecommendations = () => {
     if (role === 'panel_maker' || role === 'repairing_partner') {
@@ -504,6 +548,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         allItems={profileCompletion.items}
         percentage={profileCompletion.percentage}
         isUnderReview={isWaitingForApproval}
+        isFixed={isRegistrationDraft || isWaitingForApproval}
         isApprovedIncomplete={isApproved && !allProfileSectionsComplete}
         canEdit={canEditProfileCompletion}
         canSubmit={isRegistrationDraft || (isApproved && allProfileSectionsComplete)}
@@ -512,6 +557,10 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         onSelectTab={setSelectedCompletionTab}
         onEdit={openCompletionTab}
         onSubmit={() => openRegistrationSection('review')}
+        registrationId={String(profile.registrationId || '')}
+        mobile={profile.mobile || user?.mobile || ''}
+        email={profile.email || user?.email || ''}
+        partnerRole={role as UserRole}
       />
       <ScrollView
         style={styles.scroll}
@@ -733,8 +782,8 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
                 </View>
                 <Text style={styles.activityTickerText} numberOfLines={1}>
                   {activityTickerIndex === 0
-                    ? `Aaj aapne ${completedJobsToday} ${completedJobsToday === 1 ? 'job' : 'jobs'} complete ki hai`
-                    : `Aapne aaj ${missedJobs} ${missedJobs === 1 ? 'job' : 'jobs'} miss ki hain`}
+                    ? `Today, you completed ${completedJobsToday} ${completedJobsToday === 1 ? 'job' : 'jobs'}`
+                    : `Today, you missed ${missedJobs} ${missedJobs === 1 ? 'job' : 'jobs'}`}
                 </Text>
               </View>
             ) : null}
@@ -821,6 +870,7 @@ const ProfileCompletionModal: React.FC<{
   allItems: ProfileCompletionItem[];
   percentage: number;
   isUnderReview: boolean;
+  isFixed: boolean;
   isApprovedIncomplete: boolean;
   canEdit: boolean;
   allComplete: boolean;
@@ -829,6 +879,10 @@ const ProfileCompletionModal: React.FC<{
   onSelectTab: (tab: string) => void;
   onEdit: () => void;
   onSubmit: () => void;
+  registrationId: string;
+  mobile: string;
+  email: string;
+  partnerRole: UserRole;
 }> = ({
   visible,
   tabs,
@@ -836,6 +890,7 @@ const ProfileCompletionModal: React.FC<{
   allItems,
   percentage,
   isUnderReview,
+  isFixed,
   isApprovedIncomplete,
   canEdit,
   allComplete,
@@ -844,6 +899,10 @@ const ProfileCompletionModal: React.FC<{
   onSelectTab,
   onEdit,
   onSubmit,
+  registrationId,
+  mobile,
+  email,
+  partnerRole,
 }) => {
   const { colors } = useUserPreferences();
   const selectedTab = tabs.find((tab) => tab.id === activeTab) || tabs[0];
@@ -851,11 +910,29 @@ const ProfileCompletionModal: React.FC<{
     ? allItems.filter((item) => selectedTab.itemIds.includes(item.id))
     : [];
   const selectedItemsComplete = selectedItems.every((item) => item.complete);
+  const embeddedSection = selectedTab?.section || null;
+  const embeddedExpertise = selectedTab?.id === 'expertise';
+  const embeddedNavigation = {
+    canGoBack: () => true,
+    goBack: onClose,
+    replace: () => onClose(),
+    navigate: () => undefined,
+  };
+  const embeddedRoute = embeddedSection ? {
+    params: {
+      registrationId,
+      mobile,
+      email,
+      partnerRole,
+      initialSection: embeddedSection,
+      resumeFromProfile: true,
+    },
+  } : null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={isFixed ? () => undefined : onClose}>
       <View style={styles.profileModalBackdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={isFixed ? undefined : onClose} />
         <View style={[styles.profileModalCard, { backgroundColor: colors.surface }]}>
           <View style={styles.profileModalHeader}>
             <View style={styles.profileModalHeading}>
@@ -870,9 +947,11 @@ const ProfileCompletionModal: React.FC<{
                     : `${percentage}% complete · Finish these sections before submitting.`}
               </Text>
             </View>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close profile completion" onPress={onClose} style={styles.profileModalClose}>
-              <Ionicons name="close" size={20} color={colors.secondaryText} />
-            </TouchableOpacity>
+            {!isUnderReview && !isFixed ? (
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close profile completion" onPress={onClose} style={styles.profileModalClose}>
+                <Ionicons name="close" size={20} color={colors.secondaryText} />
+              </TouchableOpacity>
+            ) : null}
           </View>
           {!isUnderReview ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.profileTabRow}>
@@ -905,6 +984,11 @@ const ProfileCompletionModal: React.FC<{
               })}
             </ScrollView>
           ) : null}
+          {!isUnderReview ? (
+            <View style={styles.profileModalGauge}>
+              <View style={[styles.profileModalGaugeFill, { width: `${percentage}%`, backgroundColor: colors.primary }]} />
+            </View>
+          ) : null}
           <View style={styles.profileModalBody}>
             {isUnderReview ? (
               <>
@@ -916,6 +1000,19 @@ const ProfileCompletionModal: React.FC<{
                   Your partner application, uploaded documents, and expertise are waiting for administrator review. Jobs remain unavailable until approval is complete.
                 </Text>
               </>
+            ) : embeddedExpertise ? (
+              <View style={styles.profileModalEmbedded}>
+                <SpecializationsScreen embedded navigation={embeddedNavigation} />
+              </View>
+            ) : embeddedSection && embeddedRoute ? (
+              <View style={styles.profileModalEmbedded}>
+                <RegistrationFlowScreen
+                  key={`${embeddedSection}-${registrationId}`}
+                  route={embeddedRoute as any}
+                  navigation={embeddedNavigation}
+                  embedded
+                />
+              </View>
             ) : (
               <>
                 {selectedItems.map((item) => (
@@ -936,7 +1033,7 @@ const ProfileCompletionModal: React.FC<{
               </>
             )}
           </View>
-          {!isUnderReview && canEdit ? (
+          {!isUnderReview && canEdit && !embeddedSection && !embeddedExpertise ? (
             <>
               {!selectedItemsComplete ? (
                 <TouchableOpacity accessibilityRole="button" onPress={onEdit} style={[styles.profileModalPrimary, { backgroundColor: colors.primary }]}>
@@ -954,11 +1051,11 @@ const ProfileCompletionModal: React.FC<{
               ) : null}
             </>
           ) : null}
-          <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.profileModalSecondary}>
-            <Text style={[styles.profileModalSecondaryText, { color: colors.secondaryText }]}>
-              {isUnderReview ? 'Close' : 'I’ll finish this later'}
-            </Text>
-          </TouchableOpacity>
+          {!isUnderReview && !isFixed ? (
+            <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.profileModalSecondary}>
+              <Text style={[styles.profileModalSecondaryText, { color: colors.secondaryText }]}>I’ll finish this later</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -1107,7 +1204,7 @@ const build_styles = () => StyleSheet.create({
   emptyTitle: { color: theme.colors.mainText, fontSize: 14, fontWeight: '700' },
   emptyCopy: { color: theme.colors.secondaryText, fontSize: 13, lineHeight: 19, marginTop: 4 },
   profileModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: theme.spacing.md },
-  profileModalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: theme.borderRadius.lg, padding: theme.spacing.md, maxHeight: '86%', ...theme.elevation.high },
+  profileModalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: theme.borderRadius.lg, padding: theme.spacing.md, maxHeight: '86%', flex: 1, ...theme.elevation.high },
   profileModalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm },
   profileModalHeading: { flex: 1 },
   profileModalTitle: { fontSize: 18, fontWeight: '800' },
@@ -1116,7 +1213,10 @@ const build_styles = () => StyleSheet.create({
   profileTabRow: { gap: 7, paddingVertical: theme.spacing.md },
   profileTab: { minHeight: 38, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
   profileTabText: { fontSize: 11, fontWeight: '700' },
+  profileModalGauge: { height: 8, borderRadius: 999, backgroundColor: theme.colors.border, overflow: 'hidden', marginTop: theme.spacing.sm },
+  profileModalGaugeFill: { height: '100%', borderRadius: 999 },
   profileModalBody: { paddingVertical: theme.spacing.sm },
+  profileModalEmbedded: { flex: 1, minHeight: 420, overflow: 'hidden', borderRadius: theme.borderRadius.md },
   profileCompletionRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 9, borderBottomWidth: 1 },
   profileCompletionRowText: { fontSize: 12, fontWeight: '700' },
   profileModalCopy: { fontSize: 12, lineHeight: 18, marginTop: theme.spacing.sm },

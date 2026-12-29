@@ -39,6 +39,7 @@ export const sessionApi = {
 export const notificationApi = {
   list: () => request('/api/notifications'),
   markRead: (id) => request(`/api/notifications/${id}/read`, { method: 'POST', body: {} }),
+  registerPushToken: (token) => request('/api/notifications/device-token', { method: 'POST', body: { token } }),
 };
 
 export const supportApi = {

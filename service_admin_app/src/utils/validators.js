@@ -102,13 +102,19 @@ export function validateSite(values) {
 
   const latitudeText = String(values.latitude ?? '').trim();
   const longitudeText = String(values.longitude ?? '').trim();
+  const landmark = String(values.landmark || '').trim();
   const latitude = Number(latitudeText);
   const longitude = Number(longitudeText);
-  if (!latitudeText || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+  if (latitudeText && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
     errors.latitude = 'Latitude must be between -90 and 90.';
   }
-  if (!longitudeText || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+  if (longitudeText && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
     errors.longitude = 'Longitude must be between -180 and 180.';
+  }
+  if (latitudeText && !longitudeText) errors.longitude = 'Enter longitude with latitude.';
+  if (longitudeText && !latitudeText) errors.latitude = 'Enter latitude with longitude.';
+  if (!latitudeText && !longitudeText && !landmark) {
+    errors.landmark = 'Add a nearby landmark or use GPS.';
   }
   return errors;
 }
@@ -118,8 +124,9 @@ export function sitePayload(values) {
     siteName: String(values.siteName || '').trim(),
     fullAddress: String(values.fullAddress || '').trim(),
     city: String(values.city || '').trim(),
-    latitude: Number(values.latitude),
-    longitude: Number(values.longitude),
+    landmark: String(values.landmark || '').trim(),
+    latitude: String(values.latitude ?? '').trim() ? Number(values.latitude) : null,
+    longitude: String(values.longitude ?? '').trim() ? Number(values.longitude) : null,
     siteType: values.siteType,
     isPrimary: Boolean(values.isPrimary),
   };

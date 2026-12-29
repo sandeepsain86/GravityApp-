@@ -95,12 +95,11 @@ describe('RegisterScreen', () => {
       'partner-token',
       expect.objectContaining({ id: '12', role: 'service_partner' }),
       {
-        name: 'PersonalInfo',
+        name: 'UserProfileSetup',
         params: {
           registrationId: '6',
           mobile: '6377595936',
           partnerRole: 'service_partner',
-          resumeFromProfile: true,
         },
       },
     ));

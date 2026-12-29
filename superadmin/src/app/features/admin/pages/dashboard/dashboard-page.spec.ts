@@ -68,6 +68,7 @@ describe('DashboardPage', () => {
     lowStockItems: () => [],
     pendingPayoutTotal: () => 0,
     expiringAmcContracts: () => [],
+    expiringAmcs: vi.fn(() => []),
     unassignedJobs: () => [],
   };
 
@@ -76,6 +77,7 @@ describe('DashboardPage', () => {
     api.getOperations.mockReset();
     api.getCompanyPortfolio.mockReset();
     operations.companies = [];
+    operations.expiringAmcs.mockReset().mockReturnValue([]);
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [

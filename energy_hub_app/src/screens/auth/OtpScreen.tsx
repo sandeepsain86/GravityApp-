@@ -108,14 +108,11 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
         ? { name: 'Home' as const }
         : requiresRegistration
         ? {
-            name: 'PersonalInfo' as const,
+            name: 'UserProfileSetup' as const,
             params: {
               registrationId: String(registrationId),
               mobile,
-              email: user.email || '',
               partnerRole: registrationDraft?.partnerRole,
-              initialSection,
-              resumeFromProfile: true,
             },
           }
         : user.role !== 'admin' && user.status !== 'approved'

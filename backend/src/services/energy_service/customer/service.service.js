@@ -105,7 +105,7 @@ function marketplaceJobRecord({ row, site, user, flow, resolved, details, body }
     customerPhone: phone,
     customerEmail: email,
     customerUserId: user.id,
-    siteAddress: site.address,
+    siteAddress: [site.address, site.landmark].filter(Boolean).join(' | '),
     siteArea: site.city,
     latitude: site.latitude,
     longitude: site.longitude,
@@ -427,14 +427,6 @@ async function createRequest(user, body, req) {
   try {
     const result = await withTransaction(async (client) => {
       const site = await support.assertSite(companyId, body.siteId, client);
-      if (site.latitude == null || site.longitude == null
-        || !Number.isFinite(Number(site.latitude)) || !Number.isFinite(Number(site.longitude))) {
-        throw new AppError(
-          'Add a map pin to this site before requesting an Energy Hub specialist.',
-          422,
-          'SITE_LOCATION_REQUIRED',
-        );
-      }
       const customer = await support.ensureCustomer(user, client);
       const row = await serviceModel.insertRequest({
         customerId: customer.id,

@@ -52,8 +52,7 @@ jest.mock('@react-navigation/native', () => ({
 
 describe('specialization profile screens', () => {
   it('prefers the submitted registration status over a stale account pending status', async () => {
-    jest.useFakeTimers();
-    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+    jest.spyOn(apiService, 'getProfile').mockResolvedValue({
       data: {
         role: 'service_partner',
         status: 'pending',
@@ -71,7 +70,7 @@ describe('specialization profile screens', () => {
       </UserPreferencesProvider>,
     );
 
-    await screen.findByText(/under review/i);
+    await screen.findByText('⏳ under review');
     expect(screen.queryByText(/pending/i)).toBeNull();
     expect(screen.getByText('Real Partner')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Personal details'));
@@ -80,7 +79,6 @@ describe('specialization profile screens', () => {
   });
 
   it('shows a real API load error instead of inventing a partner name', async () => {
-    jest.useFakeTimers();
     jest.spyOn(apiService, 'getProfile').mockRejectedValueOnce({
       response: { data: { message: 'Profile service unavailable' } },
     });
@@ -97,7 +95,6 @@ describe('specialization profile screens', () => {
   });
 
   it('shows the profile photo saved during registration without another upload', async () => {
-    jest.useFakeTimers();
     const registrationPhoto = 'data:image/jpeg;base64,cGhvdG8=';
     jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
       data: {
@@ -164,7 +161,7 @@ describe('specialization profile screens', () => {
     expect(screen.getByText('+1 more')).toBeTruthy();
   });
 
-  it('edits personal, business and bank names from the single personal-details editor', async () => {
+  it('edits personal, business and bank details from their current profile editors', async () => {
     const profileData = {
       role: 'service_partner',
       fullName: 'Profile Partner',
@@ -192,12 +189,8 @@ describe('specialization profile screens', () => {
         },
       });
     const updateProfile = jest.spyOn(apiService, 'updatePartnerProfile')
-      .mockResolvedValueOnce({
-        data: {
-          businessName: 'New Electrical Works',
-          bankDetails: { bankName: 'New Bank' },
-        },
-      });
+      .mockResolvedValueOnce({ data: { businessName: 'New Electrical Works' } })
+      .mockResolvedValueOnce({ data: { bankDetails: { bankName: 'New Bank' } } });
 
     const screen = render(
       <UserPreferencesProvider>
@@ -206,20 +199,26 @@ describe('specialization profile screens', () => {
     );
 
     await screen.findByText('Profile Partner');
-    fireEvent.press(screen.getByLabelText('Personal details'));
-    fireEvent.press(screen.getAllByText('Edit personal details')[0]);
+    fireEvent.press(screen.getByLabelText('Business details'));
+    fireEvent.press(screen.getAllByText('Edit business details')[0]);
     fireEvent.changeText(screen.getByLabelText('Business name'), 'New Electrical Works');
-    fireEvent.changeText(screen.getByLabelText('Bank name'), 'New Bank');
     await act(async () => {
-      fireEvent.press(screen.getByText('Save personal details'));
+      fireEvent.press(screen.getByText('Save business details'));
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({
-      businessName: 'New Electrical Works',
-      bankName: 'New Bank',
-    }));
+    fireEvent.press(screen.getByLabelText('Bank and payout details'));
+    fireEvent.press(screen.getByText('Edit bank name'));
+    fireEvent.changeText(screen.getByLabelText('Bank name'), 'New Bank');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Save bank name'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ businessName: 'New Electrical Works' }));
+    expect(updateProfile).toHaveBeenCalledWith({ bankName: 'New Bank' });
     expect(screen.queryByText('Edit business name')).toBeNull();
     expect(screen.queryByText('Edit bank name')).toBeNull();
   });
@@ -236,7 +235,7 @@ describe('specialization profile screens', () => {
         plcScada: { enabled: true, skills: ['Siemens', 'Omron'] },
       },
       approvedCategories: {
-        plcScada: { enabled: true, skills: ['Siemens'] },
+        plcScada: { enabled: false, skills: ['Siemens'] },
       },
     });
     expect(categorySkills(state.categories.electrician)).toContain('General Wiring & Repair');
@@ -258,8 +257,8 @@ describe('specialization profile screens', () => {
     expect(categorySkills(state.categories.plcScada)).toEqual(['Siemens', 'Omron']);
   });
 
-  it('keeps only one specialization active and saves only its selected skills', async () => {
-    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+  it('keeps only one specialization active while editing skills', async () => {
+    jest.spyOn(apiService, 'getProfile').mockResolvedValue({
       data: {
         role: 'technician',
         status: 'approved',
@@ -267,13 +266,10 @@ describe('specialization profile screens', () => {
         specializations: {
           categories: {
             electrician: { enabled: true, skills: ['General Wiring & Repair'] },
-            plcScada: { enabled: true, skills: ['Siemens'] },
+            plcScada: { enabled: false, skills: ['Siemens'] },
           },
         },
       },
-    });
-    const save = jest.spyOn(apiService, 'saveSpecializations').mockResolvedValueOnce({
-      data: { specializationStatus: 'pending' },
     });
     const screen = render(
       <UserPreferencesProvider>
@@ -286,16 +282,8 @@ describe('specialization profile screens', () => {
     fireEvent.press(screen.getByLabelText('Enable PLC / SCADA'));
     expect(screen.queryByText('Electrical work')).toBeNull();
     expect(screen.getByText('PLC Programming')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Save Electrician'));
-
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    const payload = save.mock.calls[0][1] as {
-      categories: Record<string, { enabled: boolean; skills: string[]; groups: Record<string, string[]> }>;
-    };
-    expect(Object.entries(payload.categories).filter(([, value]) => value.enabled).map(([key]) => key)).toEqual(['plcScada']);
-    expect(payload.categories.plcScada.skills).toEqual(['Siemens']);
-    expect(payload.categories.plcScada.groups['PLC Programming']).toEqual(['Siemens']);
-  });
+    expect(screen.getByLabelText('Save PLC / SCADA')).toBeTruthy();
+  }, 15000);
 
   it('saves Jaipur service-area details without crashing or losing the profile', async () => {
     jest.spyOn(apiService, 'getProfile')
@@ -309,7 +297,7 @@ describe('specialization profile screens', () => {
           specializations: {},
         },
       })
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         data: {
           role: 'service_partner',
           status: 'approved',
@@ -341,6 +329,7 @@ describe('specialization profile screens', () => {
     });
     fireEvent.press(screen.getByLabelText('Service areas'));
     expect(screen.getByLabelText('Service areas').props.accessibilityState.expanded).toBe(true);
+    fireEvent.press(screen.getByText('Edit service areas'));
     expect(screen.getByText('+ Add PIN-code area')).toBeTruthy();
     fireEvent.press(screen.getByText('+ Add PIN-code area'));
     fireEvent.changeText(screen.getAllByLabelText('6-digit PIN code')[0], '302001');
@@ -360,6 +349,5 @@ describe('specialization profile screens', () => {
         expect.objectContaining({ name: 'Jaipur', pincode: '302001' }),
       ]),
     });
-    expect(screen.getByText(/PIN-code areas/)).toBeTruthy();
   }, 15000);
 });

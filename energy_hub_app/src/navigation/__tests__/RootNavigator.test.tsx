@@ -2,6 +2,18 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RootNavigator } from '../RootNavigator';
+
+jest.mock('@react-native-firebase/messaging', () => ({
+  __esModule: true,
+  default: () => ({
+    onNotificationOpenedApp: jest.fn(() => jest.fn()),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
+  }),
+}));
+
+jest.mock('../../services/push', () => ({
+  initializePush: jest.fn(() => Promise.resolve(jest.fn())),
+}));
 import { UserPreferencesProvider } from '../../providers/UserPreferencesProvider';
 import { apiService } from '../../services/api';
 
@@ -204,7 +216,7 @@ describe('RootNavigator', () => {
       mockAuthState.isAuthenticated = true;
       mockAuthState.user = { id: '12', mobile: '6377595936', role: 'service_partner', status: 'pending' };
       mockAuthState.postLoginRoute = {
-        name: 'PersonalInfo',
+        name: 'UserProfileSetup',
         params: {
           registrationId: '6',
           mobile: '6377595936',
@@ -219,7 +231,7 @@ describe('RootNavigator', () => {
       );
     });
 
-    expect(await screen.findByText('Current Address')).toBeTruthy();
+    expect(await screen.findByText('Your profile')).toBeTruthy();
     expect(mockAuthState.clearPostLoginRoute).toHaveBeenCalledTimes(1);
     expect(mockAuthState.postLoginRoute).toBeNull();
   });

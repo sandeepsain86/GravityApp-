@@ -21,7 +21,7 @@ function unavailable(message) {
 
 async function requestAndroidPermission() {
   try {
-    const result = await PermissionsAndroid.request(
+    const fine = await PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
       {
         title: 'Location for this site',
@@ -30,7 +30,17 @@ async function requestAndroidPermission() {
         buttonNegative: 'Not now',
       },
     );
-    return result === PermissionsAndroid.RESULTS.GRANTED;
+    if (fine === PermissionsAndroid.RESULTS.GRANTED) return true;
+    const coarse = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+      {
+        title: 'Approximate location for this site',
+        message: 'Service Admin can use approximate location if exact GPS is unavailable.',
+        buttonPositive: 'Allow',
+        buttonNegative: 'Not now',
+      },
+    );
+    return coarse === PermissionsAndroid.RESULTS.GRANTED;
   } catch (_error) {
     return false;
   }
@@ -79,9 +89,10 @@ export async function captureCurrentLocation() {
         if (timeout) clearTimeout(timeout);
         resolve(value);
       };
-      timeout = setTimeout(() => done(unavailable('GPS timed out. Enter the coordinates instead.')), 20000);
+      timeout = setTimeout(() => done(unavailable('GPS timed out. Add a landmark or enter coordinates.')), 40000);
       try {
-        geo.getCurrentPosition(
+        const readPosition = (highAccuracy, timeoutMs, maximumAge) => {
+          geo.getCurrentPosition(
           (position) => {
             const latitude = position && position.coords ? position.coords.latitude : undefined;
             const longitude = position && position.coords ? position.coords.longitude : undefined;
@@ -96,10 +107,16 @@ export async function captureCurrentLocation() {
               done({ status: 'denied' });
               return;
             }
+            if (highAccuracy) {
+              readPosition(false, 20000, 60000);
+              return;
+            }
             done(unavailable());
           },
-          { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
-        );
+          { enableHighAccuracy: highAccuracy, timeout: timeoutMs, maximumAge },
+          );
+        };
+        readPosition(true, 15000, 10000);
       } catch (_error) {
         done(unavailable());
       }

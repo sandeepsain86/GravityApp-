@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { customerApi, fieldApi } from '../../../api/resources';
@@ -62,6 +62,10 @@ export function JobTrackingScreen() {
   const requestId = typeof jobId === 'string' && jobId.startsWith('qs:')
     ? jobId.slice(3)
     : null;
+
+  useEffect(() => {
+    if (route.params && route.params.openChat && requestId) setChatOpen(true);
+  }, [requestId, route.params]);
 
   const load = useCallback(async () => {
     if (!jobId) {

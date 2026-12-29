@@ -7,7 +7,9 @@ const SupplierService = require('../../services/energy_provider/supplierService'
 const EarningsService = require('../../services/energy_provider/earningsService');
 const DashboardService = require('../../services/energy_provider/dashboardService');
 const DisputesService = require('../../services/energy_provider/disputesService');
+const UserModel = require('../../models/energy_provider/UserModel');
 const { asyncHandler, ok } = require('../../utils/energy_provider/apiError');
+const { ApiError } = require('../../utils/energy_provider/apiError');
 
 // ---- supplier catalogue -------------------------------------------------
 
@@ -107,6 +109,13 @@ const markNotificationRead = asyncHandler(async (req, res) =>
   ok(res, 'Notification marked as read', await DashboardService.markNotificationRead(req.user, req.params.id))
 );
 
+const registerPushToken = asyncHandler(async (req, res) => {
+  const token = String(req.body && req.body.token || '').trim();
+  if (!token) throw ApiError.badRequest('Push token is required');
+  await UserModel.updateById(req.user.id, { pushToken: token });
+  ok(res, 'Push token registered', { registered: true });
+});
+
 module.exports = {
   listProducts,
   listMyProducts,
@@ -126,4 +135,5 @@ module.exports = {
   raiseDispute,
   listNotifications,
   markNotificationRead,
+  registerPushToken,
 };

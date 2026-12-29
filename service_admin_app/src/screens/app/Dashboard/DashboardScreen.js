@@ -24,6 +24,18 @@ import { labelStatus } from '../../../flows/customerFlow';
 
 
 
+function greetingLabel() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function firstNameOf(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.length ? parts[0] : '';
+}
+
 export function DashboardScreen() {
   const navigation = useNavigation();
   const { user, refreshAccount } = useAuth();
@@ -241,7 +253,9 @@ export function DashboardScreen() {
               style={[styles.headerHeading, { color: colors.onAccent }]}
               accessibilityRole="header"
             >
-              Hello, {user && (user.fullName || user.name) ? user.fullName || user.name : 'Welcome'}
+              {user && firstNameOf(user.fullName || user.name)
+                ? `${greetingLabel()}, ${firstNameOf(user.fullName || user.name)}`
+                : `${greetingLabel()}, Welcome`}
             </Text>
             <Text style={[styles.headerSubheading, { color: colors.onAccent }]}>
               Your operations at a glance

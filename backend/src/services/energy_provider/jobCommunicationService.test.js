@@ -133,6 +133,29 @@ function createCommunicationRig(overrides = {}) {
         state.audits.push(record);
       },
     },
+    auditModel: {
+      async create(record) {
+        state.customerNotifications = state.customerNotifications || [];
+        state.customerNotifications.push(record);
+      },
+      async removeByActionEntity() {},
+    },
+    serviceModel: {
+      async findMarketplaceJob() {
+        return { request_id: 'request-31' };
+      },
+    },
+    customerUserModel: {
+      async findById() {
+        return { push_token: null };
+      },
+    },
+    partnerUserModel: {
+      async findById() {
+        return { push_token: null };
+      },
+    },
+    sendPush: async () => ({ sent: false, reason: 'FCM_NOT_CONFIGURED' }),
     ApiError,
   });
 
