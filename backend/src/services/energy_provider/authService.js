@@ -112,7 +112,9 @@ const AuthService = {
         throw ApiError.badRequest(`Please wait ${waitSeconds}s before requesting a new OTP`);
       }
 
-      const devOtpEnabled = config.NODE_ENV === 'development' && config.ENABLE_DEV_OTP;
+      const devOtpEnabled = config.ENABLE_DEV_OTP
+        && (config.NODE_ENV === 'development'
+          || (config.NODE_ENV === 'production' && config.ALLOW_LIVE_DEV_OTP));
       if (config.NODE_ENV === 'development' && !devOtpEnabled) {
         throw ApiError.serviceUnavailable(
           'Development OTP mode is disabled. Set ENABLE_DEV_OTP=true for local testing.',

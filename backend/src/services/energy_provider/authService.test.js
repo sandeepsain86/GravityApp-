@@ -116,6 +116,7 @@ test('partner OTP is returned only in explicit development mode and production a
   const originalConfig = {
     nodeEnv: config.NODE_ENV,
     enableDevOtp: config.ENABLE_DEV_OTP,
+    allowLiveDevOtp: config.ALLOW_LIVE_DEV_OTP,
     demoModeEnabled: config.DEMO_MODE_ENABLED,
     smsProviderUrl: config.SMS_PROVIDER_URL,
     smsProviderToken: config.SMS_PROVIDER_TOKEN,
@@ -148,6 +149,7 @@ test('partner OTP is returned only in explicit development mode and production a
   try {
     config.NODE_ENV = 'development';
     config.ENABLE_DEV_OTP = true;
+    config.ALLOW_LIVE_DEV_OTP = false;
     config.DEMO_MODE_ENABLED = false;
     identityRoleGuard.assertMobileNotCustomer = async () => {};
     UserModel.findByMobile = async () => testUser;
@@ -193,7 +195,7 @@ test('partner OTP is returned only in explicit development mode and production a
     assert.equal(verifiedDevelopmentOtp.token, 'test-access-token');
     assert.equal(otpRecords.get('9000000001').consumed_at !== null, true);
 
-    config.ENABLE_DEV_OTP = false;
+    config.ENABLE_DEV_OTP = true;
     await assert.rejects(
       AuthService.requestOtp({ mobile: '9000000002', purpose: 'login' }),
       (error) => error.status === 503 && /ENABLE_DEV_OTP=true/.test(error.message),
@@ -213,10 +215,22 @@ test('partner OTP is returned only in explicit development mode and production a
     assert.equal(Object.prototype.hasOwnProperty.call(production, 'devOtp'), false);
     assert.equal(otpRecordsCreated, 2);
     assert.equal(providerCalls, 1);
+
+    config.ENABLE_DEV_OTP = true;
+    config.ALLOW_LIVE_DEV_OTP = true;
+    const liveDevelopment = await AuthService.requestOtp({
+      mobile: '9000000003',
+      purpose: 'login',
+    });
+    assert.match(liveDevelopment.devOtp, /^\d{6}$/);
+    assert.equal(otpRecords.get('9000000003').code, liveDevelopment.devOtp);
+    assert.equal(otpRecordsCreated, 3);
+    assert.equal(providerCalls, 1);
   } finally {
     Object.assign(config, {
       NODE_ENV: originalConfig.nodeEnv,
       ENABLE_DEV_OTP: originalConfig.enableDevOtp,
+      ALLOW_LIVE_DEV_OTP: originalConfig.allowLiveDevOtp,
       DEMO_MODE_ENABLED: originalConfig.demoModeEnabled,
       SMS_PROVIDER_URL: originalConfig.smsProviderUrl,
       SMS_PROVIDER_TOKEN: originalConfig.smsProviderToken,

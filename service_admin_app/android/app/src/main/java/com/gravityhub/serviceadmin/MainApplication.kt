@@ -16,7 +16,11 @@ class MainApplication : Application(), ReactApplication {
 
   override val reactNativeHost: ReactNativeHost =
     object : DefaultReactNativeHost(this@MainApplication) {
-      override fun getPackages() = PackageList(this).packages
+      override fun getPackages() =
+        PackageList(this).packages.apply {
+          // Explicitly register RNCConfigPackage (react-native-config) because autolinking missed it.
+          add(com.lugg.RNCConfig.RNCConfigPackage())
+        }
 
       override fun getJSMainModuleName() = "index"
 

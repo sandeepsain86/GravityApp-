@@ -16,11 +16,9 @@ export function ProfilePendingDialog({ visible, onClose }) {
   const insets = useSafeAreaInsets();
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
-  const [submitted, setSubmitted] = useState(false);
 
   const handleClose = () => {
-    if (submitted || submitting) return;
-    onClose();
+    if (submitting) return;
   };
 
   return (
@@ -43,27 +41,13 @@ export function ProfilePendingDialog({ visible, onClose }) {
             },
           ]}
         >
-          {submitted ? (
-            <View style={styles.reviewBody}>
-              <View style={[styles.reviewIcon, { backgroundColor: colors.primaryLight }]}>
-                <Glyph name="pulse" color={colors.primary} size={30} />
-              </View>
-              <Text style={[styles.reviewTitle, { color: colors.text }]}>Application Under Review</Text>
-              <Text style={[styles.reviewCopy, { color: colors.textSecondary }]}>
-                Approval may take 24 to 48 hours.{'\n'}
-                Please wait — we will notify you as soon as your profile is approved.
-              </Text>
-              <Button title="Close" variant="secondary" onPress={onClose} />
-            </View>
-          ) : (
-            <ProfilePendingForm
-              onSubmitted={() => setSubmitted(true)}
-              submitting={submitting}
-              setSubmitting={setSubmitting}
-              formError={formError}
-              setFormError={setFormError}
-            />
-          )}
+          <ProfilePendingForm
+            onSubmitted={onClose}
+            submitting={submitting}
+            setSubmitting={setSubmitting}
+            formError={formError}
+            setFormError={setFormError}
+          />
         </Pressable>
       </Pressable>
     </RNModal>

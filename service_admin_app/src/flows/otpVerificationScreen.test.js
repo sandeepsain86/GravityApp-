@@ -69,7 +69,7 @@ describe('OTPVerificationScreen server-provided OTP', () => {
     act(() => tree.unmount());
   });
 
-  it('uses the demo OTP when the backend response omits one in a demo build', () => {
+  it('does not use a fixed demo OTP when the backend response omits one', () => {
     const originalDevOtp = mockRouteParams.devOtp;
     mockRouteParams.devOtp = '';
     try {
@@ -78,7 +78,7 @@ describe('OTPVerificationScreen server-provided OTP', () => {
         tree = create(<OTPVerificationScreen />);
       });
 
-      expect(tree.root.findByProps({ accessibilityLabel: 'Fill development OTP' })).toBeTruthy();
+      expect(tree.root.findAllByProps({ accessibilityLabel: 'Fill development OTP' })).toHaveLength(0);
       act(() => tree.unmount());
     } finally {
       mockRouteParams.devOtp = originalDevOtp;

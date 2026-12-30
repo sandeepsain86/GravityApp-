@@ -28,7 +28,7 @@ const baseEnvironment = {
   TWILIO_AUTH_TOKEN: 'audit-twilio-auth-token',
   TWILIO_FROM_NUMBER: '+14155552671',
   ENABLE_DEV_MAILBOX: 'false',
-  ENABLE_DEV_OTP: 'false',
+  ENABLE_DEV_OTP: 'true',
   DEMO_MODE_ENABLED: 'false',
 };
 
@@ -158,11 +158,11 @@ test('production demo configuration does not enable OTP development mode', () =>
 
   const devOtp = loadProductionConfig({ ENABLE_DEV_OTP: 'true' });
   assert.notEqual(devOtp.status, 0);
-  assert.match(devOtp.stderr, /ENABLE_DEV_OTP can only be enabled when NODE_ENV=development/);
+  assert.match(devOtp.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true/);
 
   const environmentMissing = loadProductionConfig({ NODE_ENV: '', ENABLE_DEV_OTP: 'true' });
   assert.notEqual(environmentMissing.status, 0);
-  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP can only be enabled when NODE_ENV=development/);
+  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true/);
 
   const localOtp = loadProductionConfig({
     NODE_ENV: 'development',
@@ -172,6 +172,13 @@ test('production demo configuration does not enable OTP development mode', () =>
   });
   assert.equal(localOtp.status, 0, localOtp.stderr);
   assert.deepEqual(JSON.parse(localOtp.stdout), { smsProvider: 'dev', devOtpEnabled: true });
+
+  const liveOtp = loadProductionConfig({
+    ENABLE_DEV_OTP: 'true',
+    ALLOW_LIVE_DEV_OTP: 'true',
+  });
+  assert.equal(liveOtp.status, 0, liveOtp.stderr);
+  assert.deepEqual(JSON.parse(liveOtp.stdout), { smsProvider: 'twilio', devOtpEnabled: true });
 });
 
 test('production configuration rejects a missing or reused OTP hash secret', () => {

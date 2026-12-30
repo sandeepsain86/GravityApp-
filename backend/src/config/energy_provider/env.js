@@ -17,8 +17,9 @@ if (devOtpRaw !== undefined && devOtpRaw !== '' && !['true', 'false'].includes(d
   throw new Error('ENABLE_DEV_OTP must be true or false.');
 }
 const ENABLE_DEV_OTP = devOtpRaw === 'true';
-if (ENABLE_DEV_OTP && process.env.NODE_ENV !== 'development') {
-  throw new Error('ENABLE_DEV_OTP can only be enabled when NODE_ENV=development.');
+const ALLOW_LIVE_DEV_OTP = process.env.ALLOW_LIVE_DEV_OTP === 'true';
+if (ENABLE_DEV_OTP && process.env.NODE_ENV !== 'development' && !ALLOW_LIVE_DEV_OTP) {
+  throw new Error('ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true.');
 }
 
 /**
@@ -34,6 +35,7 @@ module.exports = {
   NODE_ENV,
   DEMO_MODE_ENABLED: process.env.DEMO_MODE_ENABLED === 'true',
   ENABLE_DEV_OTP,
+  ALLOW_LIVE_DEV_OTP,
   JWT_SECRET: process.env.JWT_SECRET || '',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   REFRESH_TOKEN_EXPIRES_IN: process.env.REFRESH_TOKEN_EXPIRES_IN || '30d',

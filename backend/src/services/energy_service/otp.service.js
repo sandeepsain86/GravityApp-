@@ -64,7 +64,9 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
 
   const otp = generateOtp(identifier);
   const expiresAt = new Date(Date.now() + env.otpTtlSeconds * 1000);
-  const devOtpEnabled = env.nodeEnv === 'development' && env.devOtpEnabled;
+  const devOtpEnabled = env.devOtpEnabled
+    && (env.nodeEnv === 'development'
+      || (env.nodeEnv === 'production' && env.allowLiveDevOtp));
   if (
     env.nodeEnv === 'development'
     && env.smsProvider === 'dev'

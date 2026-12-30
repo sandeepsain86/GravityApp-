@@ -20,7 +20,7 @@ const DB_FILE = process.env.SMOKE_TEST_DB_FILE
 const relativeDbFile = path.relative(BACKEND_ROOT, DB_FILE).replace(/\\/g, '/');
 process.env.DATABASE_URL = `sqlite://./${relativeDbFile}`;
 process.env.NODE_ENV = 'test';
-process.env.ENABLE_DEV_OTP = 'false';
+process.env.ENABLE_DEV_OTP = 'true';
 process.env.HOST = '127.0.0.1';
 process.env.PORT = '5098';
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });

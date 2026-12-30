@@ -12,6 +12,8 @@ import { useAuth } from '../../providers/AuthProvider';
 import { useRegistration } from '../../providers/RegistrationProvider';
 import { useUserPreferences } from '../../providers/UserPreferencesProvider';
 import { launchCameraAsync } from '../../services/imagePicker';
+import { readFileAsBase64 } from '../../services/fileStorage';
+import { apiService } from '../../services/api';
 import { sanitizeNameInput } from '../../utils/nameInput';
 
 interface UserProfileSetupScreenProps {
@@ -40,7 +42,7 @@ export const UserProfileSetupScreen: React.FC<UserProfileSetupScreenProps> = ({ 
   const choosePhoto = async () => {
     setError('');
     try {
-      const result = await launchCameraAsync({ quality: 0.7 });
+      const result = await launchCameraAsync({ quality: 0.7, includeBase64: true });
       const asset = result.assets?.[0];
       if (!result.canceled && asset?.uri) {
         setProfilePhoto(asset.uri);
@@ -54,6 +56,10 @@ export const UserProfileSetupScreen: React.FC<UserProfileSetupScreenProps> = ({ 
     const first = sanitizeNameInput(firstName).trim();
     const middle = sanitizeNameInput(middleName).trim();
     const last = sanitizeNameInput(lastName).trim();
+    if (!profilePhoto) {
+      setError('Take a profile photo to continue.');
+      return;
+    }
     if (!first || !last) {
       setError('First name and last name are required.');
       return;
@@ -62,6 +68,13 @@ export const UserProfileSetupScreen: React.FC<UserProfileSetupScreenProps> = ({ 
     setError('');
     try {
       const fullName = [first, middle, last].filter(Boolean).join(' ');
+      const encodedPhoto = await readFileAsBase64(profilePhoto);
+      if (!encodedPhoto) throw new Error('Could not read your profile photo. Take it again.');
+      const profilePhotoDataUrl = `data:image/jpeg;base64,${encodedPhoto}`;
+      await apiService.updatePartnerProfile({
+        fullName,
+        profilePhoto: profilePhotoDataUrl,
+      });
       await saveDraft({
         registrationId,
         mobile,
@@ -75,7 +88,7 @@ export const UserProfileSetupScreen: React.FC<UserProfileSetupScreenProps> = ({ 
           emergencyContact: '',
         },
       });
-      if (profilePhoto) await setAvatarUri(profilePhoto);
+      await setAvatarUri(profilePhotoDataUrl);
       await login(user?.token || '', {
         id: user?.id || '',
         mobile: user?.mobile || mobile,

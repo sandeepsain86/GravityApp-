@@ -11,7 +11,6 @@ import { OtpInput } from '../../components/OtpInput';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingOverlay } from '../../components/LoadingOverlay';
 import { AuthBackButton } from '../../components/AuthBackButton';
-import { DEMO_MODE_ENABLED, DEMO_OTP } from '../../config/demoBuild';
 import { getRegistrationSection, useRegistration } from '../../providers/RegistrationProvider';
 
 interface OtpScreenProps {
@@ -24,9 +23,7 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
 
   const { mobile, purpose } = route.params;
   const [otp, setOtp] = useState('');
-  const [devOtp, setDevOtp] = useState(
-    route.params.devOtp || (DEMO_MODE_ENABLED ? DEMO_OTP : '')
-  );
+  const [devOtp, setDevOtp] = useState(route.params.devOtp || '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

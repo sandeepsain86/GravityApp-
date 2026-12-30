@@ -11,6 +11,7 @@ test('returns OTP only when the explicit development flag is enabled', async () 
   const originalEnv = {
     nodeEnv: env.nodeEnv,
     devOtpEnabled: env.devOtpEnabled,
+    allowLiveDevOtp: env.allowLiveDevOtp,
     devMailbox: env.devMailbox,
     smsProvider: env.smsProvider,
     demoModeEnabled: env.demoModeEnabled,
@@ -42,6 +43,7 @@ test('returns OTP only when the explicit development flag is enabled', async () 
   try {
     env.nodeEnv = 'development';
     env.devOtpEnabled = true;
+    env.allowLiveDevOtp = false;
     env.devMailbox = true;
     const development = await otpService.sendOtp({
       identifier: 'dev@example.test',
@@ -92,6 +94,7 @@ test('returns OTP only when the explicit development flag is enabled', async () 
 
     env.nodeEnv = 'production';
     env.devOtpEnabled = false;
+    env.allowLiveDevOtp = false;
     env.devMailbox = false;
     env.demoModeEnabled = true;
     const deliveriesBeforeProduction = smsDeliveries;
@@ -103,6 +106,17 @@ test('returns OTP only when the explicit development flag is enabled', async () 
     assert.equal(production.devOtp, undefined);
     assert.equal(smsDeliveries, deliveriesBeforeProduction + 1);
     assert.deepEqual(otpLogs, []);
+
+    env.nodeEnv = 'production';
+    env.devOtpEnabled = true;
+    env.allowLiveDevOtp = true;
+    const liveDevelopment = await otpService.sendOtp({
+      identifier: '9000000001',
+      channel: 'sms',
+      purpose: 'login',
+    });
+    assert.match(liveDevelopment.devOtp, /^\d{6}$/);
+    assert.equal(smsDeliveries, deliveriesBeforeProduction + 1);
   } finally {
     Object.assign(env, originalEnv);
     console.info = originalConsoleInfo;

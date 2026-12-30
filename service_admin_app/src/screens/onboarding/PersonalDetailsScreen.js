@@ -80,7 +80,6 @@ export function PersonalDetailsScreen() {
         'A profile photo is required so our team can verify your account. Take a photo with your camera to continue.',
         [
           { text: 'Take photo', onPress: onTakePhoto },
-          { text: 'Later', style: 'cancel' },
         ],
       );
       return;
@@ -102,7 +101,6 @@ export function PersonalDetailsScreen() {
         refreshAccount,
         applyAccount,
       });
-      navigation.navigate('Dashboard');
       return account;
     } catch (err) {
       setError(err && err.message ? err.message : 'Could not save your profile. Try again.');

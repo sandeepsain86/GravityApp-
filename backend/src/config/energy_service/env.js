@@ -31,8 +31,9 @@ function boolEnv(name, fallback) {
 const nodeEnv = process.env.NODE_ENV || 'development';
 const demoModeEnabled = boolEnv('DEMO_MODE_ENABLED', false);
 const devOtpEnabled = boolEnv('ENABLE_DEV_OTP', false);
-if (devOtpEnabled && process.env.NODE_ENV !== 'development') {
-  throw new Error('ENABLE_DEV_OTP can only be enabled when NODE_ENV=development.');
+const allowLiveDevOtp = process.env.ALLOW_LIVE_DEV_OTP === 'true';
+if (devOtpEnabled && process.env.NODE_ENV !== 'development' && !allowLiveDevOtp) {
+  throw new Error('ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true.');
 }
 const accessTokenSecret = required('ACCESS_TOKEN_SECRET');
 const placeholderSecret = 'replace-with-at-least-32-random-characters';
@@ -78,6 +79,7 @@ const env = {
   nodeEnv,
   demoModeEnabled,
   devOtpEnabled,
+  allowLiveDevOtp,
   port: intEnv('PORT', Number(required('PORT')), 1, 65535),
   host: required('HOST'),
   corsOrigin: required('CORS_ORIGIN'),
