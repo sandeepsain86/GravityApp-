@@ -30,6 +30,32 @@ test('health probe confirms the database is reachable', async () => {
   assert.equal(response.payload.message, 'Service Admin Backend and database are running');
 });
 
+test('refresh rotates the session and logout revokes access and refresh', async () => {
+  const session = await onboardingUser();
+  const refreshed = await api(harness.base, '/api/auth/refresh', {
+    method: 'POST',
+    body: { refreshToken: session.refreshToken },
+  });
+  assert.equal(refreshed.status, 200, refreshed.text);
+  const nextAccess = refreshed.payload.data.accessToken;
+  const nextRefresh = refreshed.payload.data.refreshToken;
+  assert.ok(nextAccess && nextRefresh);
+  const oldAccess = await api(harness.base, '/api/auth/me', { token: session.token });
+  assert.equal(oldAccess.status, 401, oldAccess.text);
+  const logout = await api(harness.base, '/api/auth/logout', {
+    method: 'POST',
+    body: { refreshToken: nextRefresh },
+  });
+  assert.equal(logout.status, 200, logout.text);
+  const revokedAccess = await api(harness.base, '/api/auth/me', { token: nextAccess });
+  assert.equal(revokedAccess.status, 401, revokedAccess.text);
+  const revokedRefresh = await api(harness.base, '/api/auth/refresh', {
+    method: 'POST',
+    body: { refreshToken: nextRefresh },
+  });
+  assert.equal(revokedRefresh.status, 401, revokedRefresh.text);
+});
+
 async function onboardingUser() {
   const phone = uniquePhone();
   const send = await api(harness.base, '/api/auth/send-otp', {
@@ -58,7 +84,7 @@ async function onboardingUser() {
 test('OTP send never returns the code and verify creates a session', async () => {
   const session = await onboardingUser();
   assert.ok(session.token);
-  assert.ok(!String(session.refreshToken).includes('.'));
+  assert.ok(String(session.refreshToken).includes('.'));
   const me = await api(harness.base, '/api/auth/me', { token: session.token });
   assert.equal(me.status, 200);
   assert.equal(me.payload.data.onboardingStatus, 'COMPANY_PENDING');
@@ -169,7 +195,7 @@ test('wrong OTP is rejected and attempt limit is enforced', async () => {
     body: { phone, otp: '000000', purpose: 'signup', fullName: 'Test User' },
   });
   assert.equal(limited.status, 429);
-  assert.equal(limited.payload.error.code, 'OTP_ATTEMPT_LIMIT');
+  assert.equal(limited.payload.error.code, 'OTP_BLOCKED');
 });
 
 test('OTP cooldown rejects an immediate resend', async () => {

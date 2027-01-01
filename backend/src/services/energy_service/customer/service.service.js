@@ -914,6 +914,7 @@ module.exports = {
   sendJobMessage,
   setJobConversationBlock,
   reportJobConversation,
+  customerConversationJob,
   getPendingServiceRating: serviceRatings.getPendingRating,
   getServiceRating,
   submitServiceRating,

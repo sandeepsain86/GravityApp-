@@ -9,6 +9,10 @@ const { AuditLogModel } = require('../../models/energy_provider/MarketplaceModel
 const config = require('../../config/energy_provider/env');
 const identityRoleGuard = require('../identityRoleGuard');
 const jwt = require('../../utils/energy_provider/jwt');
+const crypto = require('crypto');
+const otpGuard = require('./otpGuardService');
+const partnerAuthSession = require('./partnerAuthSessionService');
+const inflight = require('../energy_service/otpInflight.service');
 
 const originalJwt = {
   signAccessToken: jwt.signAccessToken,
@@ -16,13 +20,29 @@ const originalJwt = {
 };
 jwt.signAccessToken = () => 'test-access-token';
 jwt.signRefreshToken = () => 'test-refresh-token';
+const originalGuard = {
+  checkSend: otpGuard.checkSend,
+  checkBlocked: otpGuard.checkBlocked,
+  recordWrong: otpGuard.recordWrong,
+};
+otpGuard.checkSend = async () => {};
+otpGuard.checkBlocked = async () => {};
+otpGuard.recordWrong = async () => {};
+const originalIssueSession = partnerAuthSession.issue;
+partnerAuthSession.issue = async (user) => ({
+  token: 'test-access-token',
+  refreshToken: 'test-refresh-token',
+  user,
+});
 const AuthService = require('./authService');
 Object.assign(jwt, originalJwt);
 
 test('login continues to a pending application when no partner role is approved', async () => {
   const originals = {
     query: db.query,
+    assertMobileNotCustomer: identityRoleGuard.assertMobileNotCustomer,
     findLatestForMobile: OtpModel.findLatestForMobile,
+    invalidateActive: OtpModel.invalidateActive,
     consume: OtpModel.consume,
     findByMobile: UserModel.findByMobile,
     findRoleAccounts: UserModel.findRoleAccounts,
@@ -52,13 +72,14 @@ test('login continues to a pending application when no partner role is approved'
 
   try {
     db.query = async () => accounts;
+    identityRoleGuard.assertMobileNotCustomer = async () => {};
     OtpModel.findLatestForMobile = async () => ({
       id: 9,
       purpose: 'login',
       consumed_at: null,
       expires_at: new Date(Date.now() + 60_000).toISOString(),
       attempts: 0,
-      code: '482910',
+      code: crypto.createHmac('sha256', config.JWT_SECRET).update(`9000000015:login:482910`).digest('hex'),
     });
 
     OtpModel.consume = async () => {};
@@ -82,6 +103,7 @@ test('login continues to a pending application when no partner role is approved'
     assert.equal(result.user.role, user.role);
   } finally {
     db.query = originals.query;
+    identityRoleGuard.assertMobileNotCustomer = originals.assertMobileNotCustomer;
     OtpModel.findLatestForMobile = originals.findLatestForMobile;
     OtpModel.consume = originals.consume;
     UserModel.findByMobile = originals.findByMobile;
@@ -133,6 +155,8 @@ test('partner OTP is returned only in explicit development mode and production a
     findUnsubmittedByMobile: RegistrationModel.findUnsubmittedByMobile,
     findLatestByUser: RegistrationModel.findLatestByUser,
     createAudit: AuditLogModel.create,
+    countRecentSends: OtpModel.countRecentSends,
+    invalidateActive: OtpModel.invalidateActive,
   };
   const originalFetch = global.fetch;
   let otpRecordsCreated = 0;
@@ -155,6 +179,9 @@ test('partner OTP is returned only in explicit development mode and production a
     UserModel.findByMobile = async () => testUser;
     UserModel.findRoleAccounts = async () => [testUser];
     OtpModel.findLatestForMobile = async (mobile) => otpRecords.get(mobile) || null;
+    OtpModel.invalidateActive = async () => {};
+    OtpModel.countRecentSends = async () => 0;
+    OtpModel.invalidateActive = async () => {};
     OtpModel.create = async (mobile, otpData) => {
       otpRecordsCreated += 1;
       const record = {
@@ -183,8 +210,10 @@ test('partner OTP is returned only in explicit development mode and production a
       mobile: '9000000001',
       purpose: 'login',
     });
+
     assert.match(development.devOtp, /^\d{6}$/);
-    assert.equal(otpRecords.get('9000000001').code, development.devOtp);
+    assert.notEqual(otpRecords.get('9000000001').code, development.devOtp);
+    assert.match(otpRecords.get('9000000001').code, /^[a-f0-9]{64}$/);
     assert.equal(otpRecordsCreated, 1);
     assert.equal(providerCalls, 0);
     const verifiedDevelopmentOtp = await AuthService.verifyOtp({
@@ -192,10 +221,11 @@ test('partner OTP is returned only in explicit development mode and production a
       otp: development.devOtp,
       purpose: 'login',
     });
+
     assert.equal(verifiedDevelopmentOtp.token, 'test-access-token');
     assert.equal(otpRecords.get('9000000001').consumed_at !== null, true);
 
-    config.ENABLE_DEV_OTP = true;
+    config.ENABLE_DEV_OTP = false;
     await assert.rejects(
       AuthService.requestOtp({ mobile: '9000000002', purpose: 'login' }),
       (error) => error.status === 503 && /ENABLE_DEV_OTP=true/.test(error.message),
@@ -212,6 +242,7 @@ test('partner OTP is returned only in explicit development mode and production a
       mobile: '9000000001',
       purpose: 'login',
     });
+
     assert.equal(Object.prototype.hasOwnProperty.call(production, 'devOtp'), false);
     assert.equal(otpRecordsCreated, 2);
     assert.equal(providerCalls, 1);
@@ -222,10 +253,9 @@ test('partner OTP is returned only in explicit development mode and production a
       mobile: '9000000003',
       purpose: 'login',
     });
-    assert.match(liveDevelopment.devOtp, /^\d{6}$/);
-    assert.equal(otpRecords.get('9000000003').code, liveDevelopment.devOtp);
+    assert.equal(Object.prototype.hasOwnProperty.call(liveDevelopment, 'devOtp'), false);
     assert.equal(otpRecordsCreated, 3);
-    assert.equal(providerCalls, 1);
+    assert.equal(providerCalls, 2);
   } finally {
     Object.assign(config, {
       NODE_ENV: originalConfig.nodeEnv,
@@ -236,6 +266,10 @@ test('partner OTP is returned only in explicit development mode and production a
       SMS_PROVIDER_TOKEN: originalConfig.smsProviderToken,
       SMS_SENDER_ID: originalConfig.smsSenderId,
     });
+    OtpModel.countRecentSends = originalMethods.countRecentSends;
+    OtpModel.invalidateActive = originalMethods.invalidateActive;
+    partnerAuthSession.issue = originalIssueSession;
+    Object.assign(otpGuard, originalGuard);
     Object.assign(OtpModel, {
       findLatestForMobile: originalMethods.findLatestForMobile,
       create: originalMethods.create,
@@ -252,4 +286,14 @@ test('partner OTP is returned only in explicit development mode and production a
     identityRoleGuard.assertMobileNotCustomer = originalMethods.assertMobileNotCustomer;
     global.fetch = originalFetch;
   }
+});
+
+test('shared OTP inflight lock rejects a second concurrent key', () => {
+  const release = inflight.begin('partner:9000000040');
+  assert.throws(
+    () => inflight.begin('partner:9000000040'),
+    (error) => error.status === 429,
+  );
+  release();
+  assert.doesNotThrow(() => inflight.begin('partner:9000000040')());
 });

@@ -60,6 +60,7 @@ app.use('/api/v1/delivery', require('../../routes/energy_provider/delivery'));
 app.use('/api/v1/marketplace', require('../../routes/energy_provider/marketplace'));
 app.use('/api/v1/partner', require('../../routes/energy_provider/partner'));
 app.use('/api/v1/admin', require('../../routes/energy_provider/admin'));
+app.use('/api/v1/chats', require('../../routes/energy_provider/chat.routes'));
 
 // 404 handler
 app.use(notFound);

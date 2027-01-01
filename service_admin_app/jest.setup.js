@@ -1,6 +1,14 @@
 /* eslint-env jest */
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(async () => null),
+    setItem: jest.fn(async () => undefined),
+  },
+}));
+
 jest.mock('react-native-vector-icons/Ionicons', () => {
   const React = require('react');
   const { Text } = require('react-native');

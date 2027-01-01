@@ -44,7 +44,7 @@ const refreshLimiter = buildLimiter({
 
 const otpLimiter = buildLimiter({
   windowMs: env.authRateLimitWindowMs,
-  max: env.otpRateLimitMax,
+  max: 100,
 });
 
 module.exports = { apiLimiter, authLimiter, refreshLimiter, otpLimiter, setSkipRateLimit, buildLimiter };

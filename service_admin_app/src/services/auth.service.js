@@ -1,4 +1,5 @@
 import { authApi } from '../api/auth.api';
+import { notificationApi } from '../api/resources';
 import { setAccessToken } from '../api/client';
 import { getDeviceMeta } from '../storage/preferences';
 import { secureStorage } from '../storage/secureStorage';
@@ -27,8 +28,8 @@ async function clearLocalSession() {
 }
 
 export const authService = {
-  sendOtp(body) {
-    return authApi.sendOtp(body);
+  async sendOtp(body) {
+    return authApi.sendOtp(await withDevice(body));
   },
   async verifyOtp(body) {
     return persist(await authApi.verifyOtp(await withDevice(body)));
@@ -36,6 +37,11 @@ export const authService = {
   async logout() {
     const stored = await secureStorage.get();
     try {
+      try {
+        await notificationApi.deletePushToken();
+      } catch (error) {
+        console.error('FCM token delete failed:', error);
+      }
       if (stored && stored.refreshToken) {
         await authApi.logout(stored.refreshToken);
       }
@@ -44,6 +50,11 @@ export const authService = {
     }
   },
   async logoutAll() {
+    try {
+      await notificationApi.deletePushToken();
+    } catch (error) {
+      console.error('FCM token delete failed:', error);
+    }
     await authApi.logoutAll();
     await clearLocalSession();
   },

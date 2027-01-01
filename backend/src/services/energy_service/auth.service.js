@@ -118,6 +118,7 @@ async function register(input, req) {
     });
     session = await tokenService.createSession({
       userId: user.id,
+      role: user.role,
       ...tokenService.requestMeta(req),
     }, client);
     await userModel.touchLastLogin(user.id, client);
@@ -203,6 +204,7 @@ async function login(input, req) {
   await userModel.touchLastLogin(user.id);
   const session = await tokenService.createSession({
     userId: user.id,
+    role: user.role,
     ...tokenService.requestMeta(req),
   });
   await auditService.createAuditLog({
@@ -221,7 +223,7 @@ async function sendOtp(input, req) {
   const isEmail = Boolean(input.email);
   const identifier = isEmail ? input.email : input.phone;
   const purpose = input.purpose || 'login';
-  if (!isEmail && purpose === 'signup') {
+  if (!isEmail) {
     try {
       await identityRoleGuard.assertMobileNotPartner(identifier);
     } catch (error) {
@@ -259,6 +261,14 @@ async function verifyOtp(input, req) {
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
     if (fullName.length < 2 || !SIGNUP_NAME_PATTERN.test(fullName)) {
       throw new AppError('Enter a valid full name using letters only.', 400, 'INVALID_NAME');
+    }
+  }
+  if (!isEmail) {
+    try {
+      await identityRoleGuard.assertMobileNotPartner(identifier);
+    } catch (error) {
+      if (error.code === 'PARTNER_ROLE_ACCOUNT') throw new AppError(error.message, 409, error.code);
+      throw error;
     }
   }
   await otpService.verifyOtp({
@@ -316,6 +326,7 @@ async function verifyOtp(input, req) {
     const extras = await withOnboarding(user, client);
     const session = await tokenService.createSession({
       userId: user.id,
+      role: user.role,
       ...tokenService.requestMeta(req),
     }, client);
     await auditService.createAuditLog({

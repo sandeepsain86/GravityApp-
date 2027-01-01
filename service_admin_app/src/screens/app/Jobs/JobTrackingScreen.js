@@ -8,7 +8,7 @@ import { Banner } from '../../../components/Banner';
 import { Screen } from '../../../components/Screen';
 import { SkeletonStack } from '../../../components/Skeleton';
 import { LiveTrackCard, personFrom } from '../../../components/tracking/LiveTrackCard';
-import { JobMessagesPanel } from '../../../components/tracking/JobMessagesPanel';
+import { ChatScreen } from '../Chat/ChatScreen';
 import { CustomerSchedulePanel } from '../../../components/tracking/CustomerSchedulePanel';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { useTheme } from '../../../theme/ThemeContext';
@@ -287,7 +287,7 @@ export function JobTrackingScreen() {
               <Text style={[styles.helpButtonText, { color: colors.primary }]}>Need help with this service?</Text>
             </Pressable>
           ) : null}
-          {chatOpen && requestId ? <JobMessagesPanel requestId={requestId} /> : null}
+          {chatOpen && requestId ? <ChatScreen route={{ params: { type: 'job', jobId: requestId } }} /> : null}
           {requestId ? <CustomerSchedulePanel requestId={requestId} /> : null}
           <Modal
             visible={Boolean(cancelSheet)}

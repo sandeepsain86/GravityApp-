@@ -14,6 +14,7 @@ const notificationRoutes = require('./notification.routes');
 const supportRoutes = require('./support.routes');
 const marketplaceRoutes = require('./marketplace.routes');
 const catalogRoutes = require('./catalog.routes');
+const chatRoutes = require('./chat.routes');
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/support', supportRoutes);
 router.use('/marketplace', marketplaceRoutes);
 router.use('/catalog', catalogRoutes);
+router.use('/chats', chatRoutes);
 
 module.exports = router;

@@ -1,4 +1,5 @@
 import express, { Router, type Response } from 'express5';
+import { createRequire } from 'node:module';
 import {
   isRole,
   PAGES,
@@ -383,6 +384,13 @@ function sendServiceError(response: Response, error: unknown): void {
 }
 
 export function createApiRouter(dependencies: ApiDependencies): Router {
+  const require = createRequire(import.meta.url);
+  const supportChat = require('../support-chat.cjs') as {
+    list(req: any, res: any): Promise<void>;
+    open(req: any, res: any): Promise<void>;
+    messages(req: any, res: any): Promise<void>;
+    send(req: any, res: any): Promise<void>;
+  };
   const {
     store,
     access,
@@ -395,6 +403,10 @@ export function createApiRouter(dependencies: ApiDependencies): Router {
   } = dependencies;
   const router = Router();
   const authenticate = requireAuth(store, sessions, access);
+  router.get('/support-chats', authenticate, requireSuperadmin, supportChat.list);
+  router.post('/support-chats/open', authenticate, requireSuperadmin, supportChat.open);
+  router.get('/support-chats/:chatId', authenticate, requireSuperadmin, supportChat.messages);
+  router.post('/support-chats/:chatId/messages', authenticate, requireSuperadmin, supportChat.send);
 
   router.post(
     '/webhooks/razorpayx',

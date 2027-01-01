@@ -8,6 +8,19 @@ import Config from 'react-native-config';
 let accessToken = null;
 let refreshPromise = null;
 let sessionExpiredHandler = null;
+const requestIds = new Map();
+
+function requestId(method, url, body) {
+  if (method !== 'POST') return null;
+  const raw = JSON.stringify(body || {});
+  const key = `${url}:${raw}`;
+  const now = Date.now();
+  const cached = requestIds.get(key);
+  if (cached && cached.expires > now) return cached.id;
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  requestIds.set(key, { id, expires: now + 5000 });
+  return id;
+}
 
 const DEBUG = __DEV__;
 
@@ -169,13 +182,13 @@ export function refreshAccessToken() {
   return refreshPromise;
 }
 
-async function fetchApi(url, method, body, auth, timeoutMs) {
+async function fetchApi(url, method, body, auth, timeoutMs, extraHeaders) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       method,
-      headers: buildHeaders(auth),
+      headers: { ...buildHeaders(auth), ...(extraHeaders || {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
@@ -196,6 +209,9 @@ export async function request(path, options = {}) {
   const timeoutMs = path.includes('attachments') ? 120000 : 45000;
 
   const primaryUrl = buildApiUrl(config.apiBaseUrl, path);
+  const idempotency = requestId(method, primaryUrl, body);
+  const headers = buildHeaders(auth);
+  if (idempotency) headers['x-request-id'] = idempotency;
   let response;
   let responseUrl = primaryUrl;
   let lastError = null;
@@ -204,7 +220,7 @@ export async function request(path, options = {}) {
   apiLog(method, primaryUrl, 'REQUEST');
   for (let attempt = 0; attempt < 2 && !response; attempt += 1) {
     try {
-      response = await fetchApi(primaryUrl, method, body, auth, timeoutMs);
+      response = await fetchApi(primaryUrl, method, body, auth, timeoutMs, headers);
     } catch (_error) {
       lastError = _error;
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 750));
@@ -222,7 +238,7 @@ export async function request(path, options = {}) {
         try {
           response = await fetch(fallbackUrl, {
             method,
-            headers: buildHeaders(auth),
+            headers,
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: controller.signal,
           });

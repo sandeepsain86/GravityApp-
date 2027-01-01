@@ -37,9 +37,9 @@ module.exports = {
   ENABLE_DEV_OTP,
   ALLOW_LIVE_DEV_OTP,
   JWT_SECRET: process.env.JWT_SECRET || '',
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '15m',
   REFRESH_TOKEN_EXPIRES_IN: process.env.REFRESH_TOKEN_EXPIRES_IN || '30d',
-  OTP_TTL_MS: parseInt(process.env.OTP_TTL_MS, 10) || 10 * 60 * 1000,
+  OTP_TTL_MS: Math.min(parseInt(process.env.OTP_TTL_MS, 10) || 5 * 60 * 1000, 5 * 60 * 1000),
   OTP_MAX_ATTEMPTS: parseInt(process.env.OTP_MAX_ATTEMPTS, 10) || 5,
   OTP_RESEND_COOLDOWN_MS:
     parseInt(process.env.OTP_RESEND_COOLDOWN_MS, 10) || 30 * 1000,

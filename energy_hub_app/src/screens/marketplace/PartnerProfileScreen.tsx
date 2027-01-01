@@ -1323,6 +1323,13 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             onPress={() => navigation.navigate('HelpSupport')}
           />
           <MenuRow
+            emoji="💬"
+            bg={UI.blueLight}
+            label="Chats"
+            sub="Help and my job conversations"
+            onPress={() => navigation.navigate('ChatList')}
+          />
+          <MenuRow
             emoji="🔒"
             bg={UI.redLight}
             label="Logout"

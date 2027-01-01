@@ -117,8 +117,8 @@ jest.mock('../../../components/tracking/ServicePartnerMap', () => ({
     return ReactModule.createElement(TextComponent, null, 'Energy Hub map');
   },
 }));
-jest.mock('../../../components/tracking/JobMessagesPanel', () => ({
-  JobMessagesPanel: () => {
+jest.mock('../Chat/ChatScreen', () => ({
+  ChatScreen: () => {
     const ReactModule = require('react');
     const { Text: TextComponent } = require('react-native');
     return ReactModule.createElement(TextComponent, null, 'Private job messages');

@@ -26,7 +26,7 @@ async function create(record, client) {
 async function findLatest(identifier, purpose, client) {
   const result = await db(client).query(
     `SELECT id, user_id, identifier, purpose, expires_at, attempts, max_attempts,
-            verified_at, status, created_at
+            verified_at, status, blocked_until, created_at
      FROM otp_verifications
      WHERE identifier = $1 AND purpose = $2
      ORDER BY created_at DESC
@@ -39,7 +39,7 @@ async function findLatest(identifier, purpose, client) {
 async function findLatestForUpdate(identifier, purpose, client) {
   const result = await db(client).query(
     `SELECT id, user_id, identifier, otp_code, purpose, expires_at, attempts, max_attempts,
-            verified_at, status, created_at
+            verified_at, status, blocked_until, created_at
      FROM otp_verifications
      WHERE identifier = $1 AND purpose = $2
      ORDER BY created_at DESC
@@ -76,7 +76,8 @@ async function countRecentSends(identifier, purpose, since, client) {
 async function incrementAttempts(id, client) {
   const result = await db(client).query(
     `UPDATE otp_verifications
-     SET attempts = attempts + 1
+     SET attempts = attempts + 1,
+         blocked_until = CASE WHEN attempts + 1 >= max_attempts THEN NOW() + INTERVAL '15 minutes' ELSE blocked_until END
      WHERE id = $1
      RETURNING attempts, max_attempts`,
     [id],

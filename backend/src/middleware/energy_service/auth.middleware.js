@@ -4,6 +4,8 @@ const tokenService = require('../../services/energy_service/token.service');
 const sessionModel = require('../../models/energy_service/session.model');
 const userModel = require('../../models/energy_service/user.model');
 const apiKeyModel = require('../../models/energy_service/apiKey.model');
+const { enforceOwnership } = require('../ownership.middleware');
+const { idempotency } = require('../idempotency.middleware');
 
 async function attachUser(req, user, extras) {
   if (user.status && user.status !== 'active') {
@@ -52,7 +54,8 @@ async function requireAuth(req, _res, next) {
     const apiKeyHeader = req.get('x-api-key');
     if (apiKeyHeader) {
       await authenticateApiKey(req, apiKeyHeader);
-      return next();
+      await enforceOwnership(req);
+      return idempotency(req, _res, next);
     }
 
     const parts = header.split(' ');
@@ -62,7 +65,8 @@ async function requireAuth(req, _res, next) {
 
     if (parts[1].startsWith('zsa_')) {
       await authenticateApiKey(req, parts[1]);
-      return next();
+      await enforceOwnership(req);
+      return idempotency(req, _res, next);
     }
 
     let payload;
@@ -74,7 +78,7 @@ async function requireAuth(req, _res, next) {
     }
     const session = await sessionModel.findById(payload.sid);
     const sessionExpired = !session || new Date(session.expires_at).getTime() <= Date.now();
-    if (!session || session.revoked_at || sessionExpired || session.user_id !== payload.sub) {
+    if (!session || session.revoked_at || sessionExpired || session.user_id !== payload.sub || session.role !== payload.role) {
       throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
     }
 
@@ -82,10 +86,14 @@ async function requireAuth(req, _res, next) {
     if (!user) {
       throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
     }
+    if (!payload.role || payload.role !== user.role) {
+      throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
+    }
 
     await sessionModel.touchLastUsed(session.id);
     await attachUser(req, user, { authType: 'session', sessionId: session.id });
-    return next();
+    await enforceOwnership(req);
+    return idempotency(req, _res, next);
   } catch (err) {
     if (err instanceof AppError) return next(err);
     return next(err);

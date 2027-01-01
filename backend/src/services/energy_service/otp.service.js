@@ -7,6 +7,7 @@ const otpModel = require('../../models/energy_service/otp.model');
 const smsService = require('./sms.service');
 const emailService = require('./email.service');
 const auditService = require('./audit.service');
+const otpGuard = require('./otpGuard.service');
 
 function invalidOtp() {
   return new AppError('The verification code is invalid or has expired.', 400, 'INVALID_OTP');
@@ -34,6 +35,10 @@ function generateOtp() {
 }
 
 async function sendOtp({ identifier, channel, purpose, userId, req }) {
+  return sendOtpLocked({ identifier, channel, purpose, userId, req });
+}
+
+async function sendOtpLocked({ identifier, channel, purpose, userId, req }) {
   const normalizedPurpose = normalizePurpose(purpose);
   const latest = await otpModel.findLatest(identifier, normalizedPurpose);
   if (latest) {
@@ -64,9 +69,7 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
 
   const otp = generateOtp(identifier);
   const expiresAt = new Date(Date.now() + env.otpTtlSeconds * 1000);
-  const devOtpEnabled = env.devOtpEnabled
-    && (env.nodeEnv === 'development'
-      || (env.nodeEnv === 'production' && env.allowLiveDevOtp));
+  const devOtpEnabled = env.devOtpEnabled && env.nodeEnv === 'development';
   if (
     env.nodeEnv === 'development'
     && env.smsProvider === 'dev'
@@ -113,6 +116,7 @@ async function sendOtp({ identifier, channel, purpose, userId, req }) {
 }
 
 async function verifyOtp({ identifier, purpose, otp, req }) {
+  await otpGuard.checkBlocked('customer', identifier, req && req.body && req.body.deviceId);
   const normalizedPurpose = normalizePurpose(purpose);
   const client = await pool.connect();
   try {
@@ -131,7 +135,7 @@ async function verifyOtp({ identifier, purpose, otp, req }) {
       throw invalidOtp();
     }
 
-    if (record.attempts >= record.max_attempts) {
+    if (record.attempts >= record.max_attempts || (record.blocked_until && new Date(record.blocked_until).getTime() > Date.now())) {
       await client.query('COMMIT');
       await auditService.createAuditLog({
         action: 'auth.suspicious_otp_attempts',
@@ -146,6 +150,7 @@ async function verifyOtp({ identifier, purpose, otp, req }) {
     const matches = timingSafeEqualHex(record.otp_code, hashOtp(identifier, normalizedPurpose, otp));
     if (!matches) {
       const updated = await otpModel.incrementAttempts(record.id, client);
+      await otpGuard.recordWrong('customer', identifier, req && req.body && req.body.deviceId);
       await client.query('COMMIT');
       await auditService.createAuditLog({
         action: 'auth.otp_failed',

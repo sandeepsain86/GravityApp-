@@ -38,7 +38,7 @@ jest.mock('../../../components/AppBar', () => ({ AppBar: () => null }));
 jest.mock('../../../components/Banner', () => ({ Banner: () => null }));
 jest.mock('../../../components/Skeleton', () => ({ SkeletonStack: () => null }));
 jest.mock('../../../components/ui/StatusBadge', () => ({ StatusBadge: () => null }));
-jest.mock('../../../components/tracking/JobMessagesPanel', () => ({ JobMessagesPanel: () => null }));
+jest.mock('../Chat/ChatScreen', () => ({ ChatScreen: () => null }));
 jest.mock('../../../components/tracking/CustomerSchedulePanel', () => ({ CustomerSchedulePanel: () => null }));
 jest.mock('../../../components/tracking/LiveTrackCard', () => ({
   LiveTrackCard: ({ onCancel }) => {

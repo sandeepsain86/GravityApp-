@@ -7,6 +7,7 @@ const serviceModel = require('../../models/energy_service/customer/service.model
 const userModel = require('../../models/energy_service/user.model');
 const UserModel = require('../../models/energy_provider/UserModel');
 const { sendPush } = require('../../config/firebase');
+const chatPresence = require('./chatPresence');
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_MESSAGES_PER_MINUTE = 20;
@@ -230,20 +231,20 @@ function createJobCommunicationService(dependencies = {}) {
 
     if (actor.type === 'customer') {
       void partnerUsers.findById(pushJob.assigned_partner_id).then(async (partner) => {
-        await pushSender({
+        if (chatPresence.shouldSendFcm({ type: 'partner', id: String(pushJob.assigned_partner_id) })) await pushSender({
           token: partner && partner.push_token,
           title: 'New customer message',
           body: `A new message arrived for job ${pushJob.reference_id}.`,
-          data: { type: 'job_message', jobId: pushJob.id, requestId: pushJob.reference_id, route: 'JobMessages' },
+          data: { type: 'job', chatId: `job:${pushJob.id}`, jobId: pushJob.id, requestId: pushJob.reference_id, route: 'ChatScreen' },
         });
       }).catch((error) => console.error('Customer push lookup failed:', error));
     } else {
       void customerUsers.findById(job.customer_user_id).then(async (customer) => {
-        await pushSender({
+        if (chatPresence.shouldSendFcm({ type: 'customer', id: String(job.customer_user_id) })) await pushSender({
           token: customer && customer.push_token,
           title: 'New partner message',
           body: `A new message arrived for job ${job.reference_id}.`,
-          data: { type: 'job_message', jobId: job.id, requestId: customerNotificationEntityId, route: 'JobMessages' },
+          data: { type: 'job', chatId: `job:${job.id}`, jobId: job.id, requestId: customerNotificationEntityId, route: 'ChatScreen' },
         });
       }).catch((error) => console.error('Partner push lookup failed:', error));
     }

@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const config = require('../../config/energy_provider/env');
 const UserModel = require('../../models/energy_provider/UserModel');
+const { enforceOwnership } = require('../ownership.middleware');
+const { idempotency } = require('../idempotency.middleware');
 
 /**
  * Verify the bearer token and load the partner record.
@@ -39,9 +41,13 @@ const authenticate = async (req, res, next) => {
         message: 'Account no longer exists',
       });
     }
+    if (!decoded.role || decoded.role !== user.role) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired token' });
+    }
     req.user = user;
     req.token = decoded;
-    return next();
+    await enforceOwnership(req);
+    return idempotency(req, res, next);
   } catch (err) {
     return next(err);
   }

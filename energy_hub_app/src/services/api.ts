@@ -28,12 +28,25 @@ const API_HOST = resolveApiHost(
   androidEmulator,
 );
 const API_BASE_URL = `${API_HOST}/api/v1`;
+const requestIds = new Map<string, { id: string; expires: number }>();
+
+function requestId(method: string, url: string, body?: any) {
+  if (method !== 'POST') return null;
+  const key = `${url}:${JSON.stringify(body || {})}`;
+  const now = Date.now();
+  const cached = requestIds.get(key);
+  if (cached && cached.expires > now) return cached.id;
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  requestIds.set(key, { id, expires: now + 5000 });
+  return id;
+}
 
 if (__DEV__) {
   console.info(`[EnergyHub] API endpoint: ${API_BASE_URL}`);
 }
 
 export class ApiService {
+  baseUrl = API_HOST;
   private client: AxiosInstance;
   private authToken: string | null = null;
   private sessionExpiredHandler: (() => void | Promise<void>) | null = null;
@@ -53,6 +66,8 @@ export class ApiService {
         if (this.authToken) {
           config.headers.Authorization = `Bearer ${this.authToken}`;
         }
+        const id = requestId(String(config.method || '').toUpperCase(), String(config.url || ''), config.data);
+        if (id) config.headers.set('x-request-id', id);
         return config;
       },
       (error: AxiosError) => Promise.reject(error)
@@ -66,13 +81,14 @@ export class ApiService {
         if (error.response?.status === 401 && !originalRequest._retry) {
           originalRequest._retry = true;
           try {
-            const refreshToken = await secureStorage.getItem('refreshToken');
-            if (refreshToken) {
+            const storedRefresh = await secureStorage.getItem('refreshToken');
+            if (storedRefresh) {
               const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-                refreshToken,
+                refreshToken: storedRefresh,
               });
-              const { token } = response.data.data;
-              this.setToken(token);
+              const { token, refreshToken: nextRefresh } = response.data.data;
+              await this.setToken(token);
+              if (nextRefresh) await secureStorage.setItem('refreshToken', nextRefresh);
               originalRequest.headers.Authorization = `Bearer ${token}`;
               return this.client(originalRequest);
             }
@@ -122,12 +138,15 @@ export class ApiService {
 
   // Auth endpoints
   async loginRequestOtp(mobile: string, purpose: 'login' | 'registration' = 'login') {
-    const response = await this.client.post('/auth/otp/request', { mobile, purpose });
+    const deviceId = await secureStorage.getItem('deviceId') || `partner-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await secureStorage.setItem('deviceId', deviceId);
+    const response = await this.client.post('/auth/otp/request', { mobile, purpose, deviceId });
     return response.data;
   }
 
   async verifyOtp(mobile: string, otp: string, purpose: 'login' | 'registration') {
-    const response = await this.client.post('/auth/otp/verify', { mobile, otp, purpose });
+    const deviceId = await secureStorage.getItem('deviceId');
+    const response = await this.client.post('/auth/otp/verify', { mobile, otp, purpose, deviceId });
     return response.data;
   }
 
@@ -593,13 +612,51 @@ export class ApiService {
     return response.data;
   }
 
+  async openSupportChat() {
+    const response = await this.client.post('/chats/support/open');
+    return response.data;
+  }
+
+  async openJobChat(jobId: number | string) {
+    const response = await this.client.post(`/chats/job/${jobId}/open`);
+    return response.data;
+  }
+
+  async listChat(type: string, chatId: string) {
+    const response = await this.client.get(`/chats/${type}/${encodeURIComponent(chatId)}`);
+    return response.data;
+  }
+
+  async sendChatMessage(type: string, chatId: string, body: string, clientMsgId: string) {
+    const response = await this.client.post(`/chats/${type}/${encodeURIComponent(chatId)}/messages`, { body, clientMsgId });
+    return response.data?.data;
+  }
+
+  async readChat(type: string, chatId: string) {
+    await this.client.post(`/chats/${type}/${encodeURIComponent(chatId)}/read`);
+  }
+
+  async listChats() {
+    const response = await this.client.get('/chats');
+    return response.data;
+  }
+
   async logout() {
+    const refreshToken = await secureStorage.getItem('refreshToken');
     try {
-      await this.client.post('/auth/logout');
-    } catch (e) {
-      // ignore logout errors
+      try {
+        await this.client.delete('/marketplace/device-token');
+      } catch (error) {
+        console.error('FCM token delete failed:', error);
+      }
+      await this.client.post('/auth/logout', { refreshToken });
+    } finally {
+      await this.clearToken();
     }
-    await this.clearToken();
+  }
+
+  async deletePushToken() {
+    await this.client.delete('/marketplace/device-token');
   }
 }
 

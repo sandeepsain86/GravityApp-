@@ -19,13 +19,38 @@ function signAccessToken({ userId, role, sessionId }) {
   );
 }
 
+function signRefreshToken({ userId, role, sessionId }) {
+  return jwt.sign(
+    { sub: userId, sid: sessionId, role, typ: 'refresh' },
+    env.accessTokenSecret,
+    {
+      algorithm: 'HS256',
+      expiresIn: env.refreshTokenTtlDays * 24 * 60 * 60,
+      issuer: env.jwtIssuer,
+      audience: env.jwtAudience,
+    },
+  );
+}
+
+function verifyRefreshToken(token) {
+  const payload = jwt.verify(token, env.accessTokenSecret, {
+    algorithms: ['HS256'],
+    issuer: env.jwtIssuer,
+    audience: env.jwtAudience,
+  });
+  if (!payload || payload.typ !== 'refresh' || !payload.sub || !payload.sid || !payload.role) {
+    throw invalidSession();
+  }
+  return payload;
+}
+
 function verifyAccessToken(token) {
   const payload = jwt.verify(token, env.accessTokenSecret, {
     algorithms: ['HS256'],
     issuer: env.jwtIssuer,
     audience: env.jwtAudience,
   });
-  if (!payload || payload.typ !== 'access' || !payload.sub || !payload.sid) {
+  if (!payload || payload.typ !== 'access' || !payload.sub || !payload.sid || !payload.role) {
     throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
   }
   return payload;
@@ -39,29 +64,32 @@ function invalidSession() {
   return new AppError('Invalid session.', 401, 'INVALID_SESSION');
 }
 
-async function createSession({ userId, ip, userAgent, deviceId, deviceName }, client) {
-  const refreshToken = randomToken();
+async function createSession({ userId, role, ip, userAgent, deviceId, deviceName }, client) {
   const session = {
     id: crypto.randomUUID(),
     userId,
-    tokenHash: sha256(refreshToken),
+    role,
     expiresAt: refreshExpiry(),
     userAgent: userAgent || null,
     ip: ip || null,
     deviceId: deviceId || null,
     deviceName: deviceName || null,
   };
+  await sessionModel.revokeAllForUser(userId, client, 'new_login');
+  const refreshToken = signRefreshToken({ userId, role, sessionId: session.id });
+  session.tokenHash = sha256(refreshToken);
   await sessionModel.insert(session, client);
   return { sessionId: session.id, userId, refreshToken };
 }
 
 async function rotateRefreshToken(rawToken, meta) {
+  const payload = verifyRefreshToken(rawToken);
   const tokenHash = sha256(rawToken);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const session = await sessionModel.findByHashForUpdate(tokenHash, client);
-    if (!session) {
+    if (!session || session.id !== payload.sid || session.user_id !== payload.sub || session.role !== payload.role) {
       await client.query('COMMIT');
       throw invalidSession();
     }
@@ -84,11 +112,12 @@ async function rotateRefreshToken(rawToken, meta) {
       throw invalidSession();
     }
 
-    const refreshToken = randomToken();
     const newId = crypto.randomUUID();
+    const refreshToken = signRefreshToken({ userId: session.user_id, role: session.role, sessionId: newId });
     await sessionModel.insert({
       id: newId,
       userId: session.user_id,
+      role: session.role,
       tokenHash: sha256(refreshToken),
       expiresAt: refreshExpiry(),
       userAgent: meta.userAgent,
@@ -98,7 +127,7 @@ async function rotateRefreshToken(rawToken, meta) {
     }, client);
     await sessionModel.markRevoked(session.id, client, 'rotated');
     await client.query('COMMIT');
-    return { sessionId: newId, userId: session.user_id, refreshToken };
+    return { sessionId: newId, userId: session.user_id, role: session.role, refreshToken };
   } catch (err) {
     try {
       await client.query('ROLLBACK');
@@ -128,7 +157,9 @@ function requestMeta(req) {
 
 module.exports = {
   signAccessToken,
+  signRefreshToken,
   verifyAccessToken,
+  verifyRefreshToken,
   createSession,
   rotateRefreshToken,
   revokeRawToken,

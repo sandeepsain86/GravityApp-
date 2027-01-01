@@ -135,8 +135,10 @@ async function start() {
       return express.raw({ type: 'application/json', limit: '64kb' })(req, res, next);
     }
     if (req.path.startsWith('/api/v1')) {
-      return express.urlencoded({ extended: true, limit: '10mb' })(req, res, () => {
-        express.json({ limit: '10mb' })(req, res, next);
+      const authRequest = req.path.startsWith('/api/v1/auth');
+      const limit = authRequest ? '16kb' : '10mb';
+      return express.urlencoded({ extended: true, limit: authRequest ? '16kb' : '10mb' })(req, res, () => {
+        express.json({ limit })(req, res, next);
       });
     }
     if (isAttachmentUpload(req)) return next();
@@ -257,8 +259,8 @@ async function start() {
     return serviceErrorHandler(err, req, res, next);
   });
 
-  await new Promise((resolve, reject) => {
-    const listener = app.listen(port, env.host, () => {
+  const listener = await new Promise((resolve, reject) => {
+    const server = app.listen(port, env.host, () => {
       console.log(`Energy Hub API running at ${getBaseUrl()}`);
       console.log(`One database: ${env.database.database}`);
       console.log('  energy_provider  /api/v1');
@@ -266,9 +268,10 @@ async function start() {
       console.log('  energy_website   /api/website');
       console.log('  superadmin       /api/superadmin');
       console.log('  superadmin UI   /api/superadmin/console');
-      resolve(listener);
+      resolve(server);
     });
-    listener.on('error', reject);
+    require('./services/energy_provider/chatSocket').attach(server);
+    server.on('error', reject);
   });
 }
 

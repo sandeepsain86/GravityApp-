@@ -7,6 +7,7 @@ function normalizeMobile(value) {
 }
 
 async function partnerAccountExists(mobile) {
+  if (!partnerDb.ready) return false;
   const normalized = normalizeMobile(mobile);
   if (!normalized) return false;
   try {
@@ -22,6 +23,7 @@ async function partnerAccountExists(mobile) {
 }
 
 async function customerAccountExists(phone) {
+  if (!partnerDb.ready) return false;
   const normalized = normalizeMobile(phone);
   if (!normalized) return false;
   if (partnerDb.driver === 'sqlite') return false;

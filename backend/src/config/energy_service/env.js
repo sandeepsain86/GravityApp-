@@ -101,7 +101,7 @@ const env = {
   lockoutMaxAttempts: intEnv('LOCKOUT_MAX_ATTEMPTS', 5, 3, 20),
   lockoutMinutes: intEnv('LOCKOUT_MINUTES', 15, 1, 1440),
   otpTtlSeconds: intEnv('OTP_TTL_SECONDS', 300, 60, 900),
-  otpResendCooldownSeconds: intEnv('OTP_RESEND_COOLDOWN_SECONDS', 60, 0, 600),
+  otpResendCooldownSeconds: intEnv('OTP_RESEND_COOLDOWN_SECONDS', 30, 0, 600),
   otpMaxAttempts: intEnv('OTP_MAX_ATTEMPTS', 5, 3, 10),
   otpMaxSendsPerHour: intEnv('OTP_MAX_SENDS_PER_HOUR', 5, 1, 20),
   otpHashSecret,

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { notificationApi } from '../api/resources';
 import messaging from '@react-native-firebase/messaging';
 import { initializePush } from '../push';
+import { chatSystem } from '../services/chat';
 
 export function PendingJobMessagePrompt() {
   const navigation = useNavigation();
@@ -14,17 +15,31 @@ export function PendingJobMessagePrompt() {
 
   useEffect(() => {
     let unsubscribePush;
-    void initializePush((token) => notificationApi.registerPushToken(token)).then((unsubscribe) => {
+    void initializePush(async (token) => {
+      await notificationApi.registerPushToken(token);
+      await chatSystem.connect(token);
+    }).then((unsubscribe) => {
       unsubscribePush = unsubscribe;
     }).catch((error) => console.error('Customer push setup failed:', error));
     const openChat = (remote) => {
       const data = remote && remote.data;
+      if (data?.type === 'support') {
+        navigation.navigate('ChatScreen', { type: 'support' });
+        return;
+      }
+      if (data?.type === 'job' && data.jobId) {
+        navigation.navigate('ChatScreen', { type: 'job', jobId: data.jobId });
+        return;
+      }
       if (data?.type !== 'job_message' || !data.requestId) return;
       navigation.navigate('Jobs', {
         screen: 'JobTracking',
         params: { jobId: `qs:${data.requestId}`, openChat: true },
       });
     };
+    const appState = AppState.addEventListener('change', (state) => {
+      chatSystem.setAppState(state === 'active' ? 'active' : 'background');
+    });
     const unsubscribeOpened = messaging().onNotificationOpenedApp(openChat);
     void messaging().getInitialNotification().then((remote) => {
       if (remote) openChat(remote);
@@ -32,6 +47,7 @@ export function PendingJobMessagePrompt() {
     return () => {
       unsubscribeOpened();
       unsubscribePush?.();
+      appState.remove();
     };
   }, [navigation]);
 

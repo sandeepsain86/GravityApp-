@@ -33,16 +33,35 @@ const OtpModel = {
     handle.get(`SELECT * FROM \`${TABLE}\` WHERE \`id\` = ?`, [id]),
 
   incrementAttempts: async (id, handle = db) => {
-    await handle.run(`UPDATE \`${TABLE}\` SET \`attempts\` = \`attempts\` + 1 WHERE \`id\` = ?`, [
-      id,
-    ]);
+    await handle.run(
+      `UPDATE \`${TABLE}\`
+       SET \`attempts\` = \`attempts\` + 1,
+           \`blocked_until\` = CASE WHEN \`attempts\` + 1 >= 5 THEN ? ELSE \`blocked_until\` END
+       WHERE \`id\` = ?`,
+      [new Date(Date.now() + 15 * 60 * 1000).toISOString(), id],
+    );
     return OtpModel.findById(id, handle);
+  },
+
+  countRecentSends: async (mobile, since, handle = db) => {
+    const row = await handle.get(
+      `SELECT COUNT(*) AS count FROM \`${TABLE}\` WHERE \`mobile\` = ? AND \`created_at\` >= ?`,
+      [mobile, since],
+    );
+    return Number(row && row.count || 0);
   },
 
   consume: async (id, handle = db) => {
     await handle.run(
       `UPDATE \`${TABLE}\` SET \`consumed_at\` = ? WHERE \`id\` = ?`,
       [nowIso(), id]
+    );
+  },
+
+  invalidateActive: async (mobile, handle = db) => {
+    await handle.run(
+      `UPDATE \`${TABLE}\` SET \`consumed_at\` = ? WHERE \`mobile\` = ? AND \`consumed_at\` IS NULL`,
+      [nowIso(), mobile],
     );
   },
 

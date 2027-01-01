@@ -82,9 +82,49 @@ const tables = {
       purpose: { type: 'text', default: 'login' },
       email: { type: 'text' },
       attempts: { type: 'int', default: 0 },
+      blocked_until: { type: 'datetime' },
       expires_at: { type: 'datetime' },
       consumed_at: { type: 'datetime' },
       created_at: { type: 'datetime' },
+    },
+
+    otp_guards: {
+      columns: {
+        key: { type: 'text', primary: true },
+        count: { type: 'int', default: 0 },
+        reset_at: { type: 'datetime' },
+        blocked_until: { type: 'datetime' },
+        updated_at: { type: 'datetime' },
+      },
+      indexes: [{ name: 'otp_guard_blocked', columns: ['blocked_until'] }],
+    },
+
+    auth_sessions: {
+      columns: {
+        id: { type: 'text', primary: true },
+        user_id: { type: 'text' },
+        role: { type: 'text' },
+        refresh_hash: { type: 'text' },
+        expires_at: { type: 'datetime' },
+        revoked_at: { type: 'datetime' },
+        created_at: { type: 'datetime' },
+      },
+
+      request_idempotency: {
+        columns: {
+          key: { type: 'text', primary: true },
+          endpoint: { type: 'text' },
+          user_id: { type: 'text' },
+          status: { type: 'text', default: 'pending' },
+          response_json: { type: 'text', long: true },
+          created_at: { type: 'datetime' },
+        },
+        indexes: [{ name: 'request_idempotency_created', columns: ['created_at'] }],
+      },
+      indexes: [
+        { name: 'auth_session_hash', columns: ['refresh_hash'], unique: true },
+        { name: 'auth_session_user', columns: ['user_id'] },
+      ],
     },
     indexes: [
       { name: 'mobile', columns: ['mobile'] },
@@ -470,6 +510,42 @@ const tables = {
       body: { type: 'text', long: true },
       read_at: { type: 'datetime' },
       created_at: { type: 'datetime' },
+    },
+
+    chat_threads: {
+      columns: {
+        chat_id: { type: 'text', primary: true },
+        type: { type: 'text' },
+        job_id: { type: 'int' },
+        user_id: { type: 'text' },
+        partner_id: { type: 'text' },
+        status: { type: 'text', default: 'open' },
+        created_at: { type: 'datetime' },
+        updated_at: { type: 'datetime' },
+      },
+      indexes: [
+        { name: 'chat_thread_type_participant', columns: ['type', 'user_id', 'partner_id'] },
+        { name: 'chat_thread_job', columns: ['job_id'] },
+      ],
+    },
+
+    chat_messages: {
+      columns: {
+        id: { type: 'id' },
+        chat_id: { type: 'text', references: { table: 'chat_threads', column: 'chat_id' } },
+        sender_type: { type: 'text' },
+        sender_id: { type: 'text' },
+        body: { type: 'text', long: true },
+        client_msg_id: { type: 'text' },
+        status: { type: 'text', default: 'sent' },
+        delivered_at: { type: 'datetime' },
+        read_at: { type: 'datetime' },
+        created_at: { type: 'datetime' },
+      },
+      indexes: [
+        { name: 'chat_message_order', columns: ['chat_id', 'id'] },
+        { name: 'chat_message_client', columns: ['chat_id', 'client_msg_id'], unique: true },
+      ],
     },
     indexes: [
       { name: 'job_message_order', columns: ['job_id', 'id'] },

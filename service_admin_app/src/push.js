@@ -2,7 +2,7 @@ import messaging from '@react-native-firebase/messaging';
 import notifee from '@notifee/react-native';
 import { Platform } from 'react-native';
 
-export async function initializePush(registerToken) {
+export async function initializePush(registerToken, onForeground) {
   if (Platform.OS === 'android' && Platform.Version >= 33) {
     await messaging().requestPermission();
   }
@@ -18,16 +18,7 @@ export async function initializePush(registerToken) {
     void registerToken(nextToken);
   });
   const unsubscribeMessage = messaging().onMessage(async (remote) => {
-    await notifee.displayNotification({
-      title: remote.notification?.title || 'New partner message',
-      body: remote.notification?.body || 'A new message arrived.',
-      android: {
-        channelId: 'gravityhub-chat',
-        pressAction: { id: 'default' },
-        smallIcon: 'ic_launcher',
-      },
-      data: remote.data,
-    });
+    onForeground?.(remote);
   });
   return () => {
     unsubscribeToken();

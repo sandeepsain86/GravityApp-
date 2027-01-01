@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppState } from 'react-native';
 import messaging from '@react-native-firebase/messaging';
 import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationOptions } from '@react-navigation/native-stack';
@@ -19,7 +20,8 @@ import { JobsScreen } from '../screens/marketplace/JobsScreen';
 import { HelpSupportScreen } from '../screens/marketplace/HelpSupportScreen';
 import { JobDetailScreen } from '../screens/marketplace/JobDetailScreen';
 import { MaskedCallScreen } from '../screens/marketplace/MaskedCallScreen';
-import { JobMessagesScreen } from '../screens/marketplace/JobMessagesScreen';
+import { ChatScreen } from '../screens/marketplace/ChatScreen';
+import { ChatListScreen } from '../screens/marketplace/ChatListScreen';
 import { DeliveryScreen } from '../screens/marketplace/DeliveryScreen';
 import { IncomingHardwareScreen } from '../screens/marketplace/IncomingHardwareScreen';
 import { WorkshopJobDetailScreen } from '../screens/marketplace/WorkshopJobDetailScreen';
@@ -41,6 +43,7 @@ import { useUserPreferences } from '../providers/UserPreferencesProvider';
 import { useNewJobPopup } from '../providers/NewJobPopupProvider';
 import { apiService } from '../services/api';
 import { initializePush } from '../services/push';
+import { chatSystem } from '../services/chat';
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -68,6 +71,8 @@ export type RootStackParamList = {
   JobDetail: { jobId: number; job?: any };
   MaskedCall: { jobId: number; job?: any };
   JobMessages: { jobId: number; job?: any };
+  ChatScreen: { type: 'support' | 'job'; chatId?: string; jobId?: number };
+  ChatList: undefined;
   Delivery: { jobId: number; job?: any };
   SupplierCatalog: undefined;
   SupplierProductForm: { product?: SupplierProduct } | undefined;
@@ -123,7 +128,9 @@ const AuthenticatedScreens = (
     <Stack.Screen name="Jobs" component={JobsScreen} />
     <Stack.Screen name="JobDetail" component={JobDetailScreen} />
     <Stack.Screen name="MaskedCall" component={MaskedCallScreen} />
-    <Stack.Screen name="JobMessages" component={JobMessagesScreen} />
+    <Stack.Screen name="JobMessages" component={ChatScreen} />
+    <Stack.Screen name="ChatScreen" component={ChatScreen} />
+    <Stack.Screen name="ChatList" component={ChatListScreen} />
     <Stack.Screen name="Delivery" component={DeliveryScreen} />
     <Stack.Screen name="IncomingHardware" component={IncomingHardwareScreen} />
     <Stack.Screen name="WorkshopJobDetail" component={WorkshopJobDetailScreen} />
@@ -173,6 +180,18 @@ export const RootNavigator: React.FC = () => {
   const pendingFcmRef = React.useRef<any>(null);
   const openFcmChat = React.useCallback(async (remote: any) => {
     const data = remote && remote.data;
+    if (data?.type === 'support') {
+      const payload = await apiService.openSupportChat();
+      const chat = payload?.data || payload;
+      navigationRef.navigate('ChatScreen', { type: 'support', chatId: chat.chatId });
+      return;
+    }
+    if (data?.type === 'job' && data.jobId) {
+      const payload = await apiService.openJobChat(data.jobId);
+      const chat = payload?.data || payload;
+      navigationRef.navigate('ChatScreen', { type: 'job', chatId: chat.chatId, jobId: Number(data.jobId) });
+      return;
+    }
     if (data?.type !== 'job_message' || !data.jobId) return;
     if (!navigationRef.isReady()) {
       pendingFcmRef.current = remote;
@@ -184,16 +203,23 @@ export const RootNavigator: React.FC = () => {
   React.useEffect(() => {
     if (!isAuthenticated) return undefined;
     let unsubscribePush: (() => void) | undefined;
-    void initializePush((token) => apiService.registerPushToken(token)).then((unsubscribe) => {
+    void initializePush(async (token) => {
+      await apiService.registerPushToken(token);
+      await chatSystem.connect(token);
+    }).then((unsubscribe) => {
       unsubscribePush = unsubscribe;
     }).catch((error) => console.error('Partner push setup failed:', error));
     const unsubscribeOpened = messaging().onNotificationOpenedApp(openFcmChat);
     void messaging().getInitialNotification().then((remote) => {
       if (remote) void openFcmChat(remote);
     });
+    const appState = AppState.addEventListener('change', (state) => {
+      chatSystem.setAppState(state === 'active' ? 'active' : 'background');
+    });
     return () => {
       unsubscribeOpened();
       unsubscribePush?.();
+      appState.remove();
     };
   }, [isAuthenticated, navigationRef, openFcmChat]);
   const jobPopup = useNewJobPopup();

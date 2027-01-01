@@ -1,0 +1,30 @@
+<main class="support-chat">
+  <h1>Support chats</h1>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  <section class="open-chat">
+    <select [ngModel]="kind()" (ngModelChange)="kind.set($event)">
+      <option value="customer">User</option>
+      <option value="partner">Partner</option>
+    </select>
+    <input [ngModel]="participantId()" (ngModelChange)="participantId.set($event)" placeholder="User/Partner ID" />
+    <button type="button" (click)="open()">Open chat</button>
+  </section>
+  <section class="layout">
+    <aside>
+      @for (chat of chats(); track chat.chatId) {
+        <button type="button" (click)="open(chat)">
+          {{ chat.userId ? 'User ' + chat.userId : 'Partner ' + chat.partnerId }}
+        </button>
+      }
+    </aside>
+    <div class="messages">
+      @for (message of messages(); track message.clientMsgId) {
+        <p [class.mine]="message.senderType === 'admin'"><strong>{{ message.senderType }}</strong> {{ message.body }}</p>
+      }
+      @if (selected()) {
+        <textarea [ngModel]="draft()" (ngModelChange)="draft.set($event)" placeholder="Reply"></textarea>
+        <button type="button" (click)="send()">Send reply</button>
+      }
+    </div>
+  </section>
+</main>

@@ -7,13 +7,14 @@ function db(client) {
 async function insert(session, client) {
   await db(client).query(
     `INSERT INTO sessions (
-       id, user_id, refresh_token_hash, device_id, device_name,
+       id, user_id, role, refresh_token_hash, device_id, device_name,
        expires_at, user_agent, ip_address, last_used_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())`,
     [
       session.id,
       session.userId,
+      session.role,
       session.tokenHash,
       session.deviceId || null,
       session.deviceName || null,
@@ -26,7 +27,7 @@ async function insert(session, client) {
 
 async function findById(id, client) {
   const result = await db(client).query(
-    `SELECT id, user_id, device_id, device_name, expires_at, revoked_at,
+    `SELECT id, user_id, role, device_id, device_name, expires_at, revoked_at,
             user_agent, ip_address, last_used_at, created_at
      FROM sessions
      WHERE id = $1`,
@@ -37,7 +38,7 @@ async function findById(id, client) {
 
 async function findByHashForUpdate(tokenHash, client) {
   const result = await db(client).query(
-    `SELECT id, user_id, expires_at, revoked_at, revoke_reason
+    `SELECT id, user_id, role, expires_at, revoked_at, revoke_reason
      FROM sessions
      WHERE refresh_token_hash = $1
      FOR UPDATE`,

@@ -18,4 +18,9 @@ async function registerPushToken(req, res) {
   sendSuccess(res, { registered: true });
 }
 
-module.exports = { list, markRead, registerPushToken };
+async function deletePushToken(req, res) {
+  await userModel.updatePushToken(req.user.id, null);
+  sendSuccess(res, { deleted: true });
+}
+
+module.exports = { list, markRead, registerPushToken, deletePushToken };

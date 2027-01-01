@@ -50,6 +50,7 @@ test('returns OTP only when the explicit development flag is enabled', async () 
       channel: 'sms',
       purpose: 'login',
     });
+
     assert.match(development.devOtp, /^\d{6}$/);
     assert.equal(smsDeliveries, 0);
     assert.equal(emailDeliveries, 0);
@@ -70,6 +71,7 @@ test('returns OTP only when the explicit development flag is enabled', async () 
       channel: 'sms',
       purpose: 'login',
     });
+
     assert.equal(mailboxDisabled.devOtp, undefined);
     assert.equal(smsDeliveries, 1);
 
@@ -115,8 +117,8 @@ test('returns OTP only when the explicit development flag is enabled', async () 
       channel: 'sms',
       purpose: 'login',
     });
-    assert.match(liveDevelopment.devOtp, /^\d{6}$/);
-    assert.equal(smsDeliveries, deliveriesBeforeProduction + 1);
+    assert.equal(liveDevelopment.devOtp, undefined);
+    assert.equal(smsDeliveries, deliveriesBeforeProduction + 2);
   } finally {
     Object.assign(env, originalEnv);
     console.info = originalConsoleInfo;

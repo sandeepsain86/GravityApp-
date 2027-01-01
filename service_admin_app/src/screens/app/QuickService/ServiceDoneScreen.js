@@ -8,7 +8,7 @@ import { Facts } from '../../../components/Facts';
 import { FlowScreen } from '../../../components/FlowScreen';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ServiceAcceptedTracking } from '../../../components/tracking/ServiceAcceptedTracking';
-import { JobMessagesPanel } from '../../../components/tracking/JobMessagesPanel';
+import { ChatScreen } from '../Chat/ChatScreen';
 import { RequestSuccessPopup } from '../../../components/RequestSuccessPopup';
 import { PartnerAcceptedPopup } from '../../../components/PartnerAcceptedPopup';
 import { PartnerSearchPulse } from '../../../components/PartnerSearchPulse';
@@ -436,7 +436,7 @@ export function ServiceDoneScreen() {
       ) : null}
       {request.marketplacePartnerAssigned
         && ['assigned', 'scheduled', 'in_progress'].includes(request.status)
-        && messagesOpen ? <JobMessagesPanel requestId={requestId} /> : null}
+        && messagesOpen ? <ChatScreen route={{ params: { type: 'job', jobId: requestId } }} /> : null}
       {request.marketplaceJobStage === 'photos_done' ? (
         <Text style={type.muted}>
           Review and pay the final service amount after the work photos are uploaded. The partner can request the sign-off OTP only after payment is confirmed.

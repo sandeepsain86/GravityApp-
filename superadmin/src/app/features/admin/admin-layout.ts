@@ -99,6 +99,7 @@ export class AdminLayout {
         { label: 'Customer Panel', icon: 'users', route: '/modules/customer-panel', page: 'customer-panel' },
         { label: 'Users & Roles', icon: 'shield', route: '/modules/users', page: 'users' },
         { label: 'Notifications', icon: 'bell', route: '/notifications', superadminOnly: true },
+        { label: 'Support Chats', icon: 'chat', route: '/support-chat', superadminOnly: true },
         { label: 'Settings', icon: 'gear', route: '/modules/settings', page: 'settings' },
       ],
     },

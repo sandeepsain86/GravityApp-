@@ -62,6 +62,13 @@ export const routes: Routes = [
         canActivate: [superadminGuard],
         title: 'Notifications · Energy Hub Admin',
       },
+      {
+        path: 'support-chat',
+        loadComponent: () => import('./features/admin/pages/support-chat/support-chat-page')
+          .then((module) => module.SupportChatPage),
+        canActivate: [superadminGuard],
+        title: 'Support chats',
+      },
 
       // Operations
       {

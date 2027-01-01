@@ -19,6 +19,7 @@ const {
   listNotifications,
   markNotificationRead,
   registerPushToken,
+  deletePushToken,
   listDisputes,
   raiseDispute,
 } = require('../../controllers/energy_provider/marketplaceController');
@@ -53,5 +54,6 @@ router.post('/disputes', raiseDispute);
 router.get('/notifications', listNotifications);
 router.post('/notifications/:id/read', markNotificationRead);
 router.post('/device-token', registerPushToken);
+router.delete('/device-token', deletePushToken);
 
 module.exports = router;

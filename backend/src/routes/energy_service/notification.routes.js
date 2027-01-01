@@ -17,5 +17,6 @@ router.post(
   asyncHandler(notificationController.markRead),
 );
 router.post('/device-token', asyncHandler(notificationController.registerPushToken));
+router.delete('/device-token', asyncHandler(notificationController.deletePushToken));
 
 module.exports = router;

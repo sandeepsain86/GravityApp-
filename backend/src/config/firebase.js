@@ -29,9 +29,14 @@ async function sendPush({ token, title, body, data = {} }) {
         notification: {
           channelId: 'gravityhub-chat',
           sound: 'default',
-          tag: data.type === 'job_message' ? `job-${data.jobId || ''}` : undefined,
+          tag: data.chatId ? `chat-${data.chatId}` : undefined,
         },
       },
+      apns: data.chatId ? {
+        headers: {
+          'apns-collapse-id': `chat-${data.chatId}`,
+        },
+      } : undefined,
       }),
       new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('FCM timeout'), { code: 'FCM_TIMEOUT' })), 5000)),
     ]);

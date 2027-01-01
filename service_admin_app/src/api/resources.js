@@ -1,4 +1,5 @@
 import { request } from './client';
+import { config } from '../config/env';
 
 export const companyApi = {
   create: (body) => request('/api/companies', { method: 'POST', body }),
@@ -40,6 +41,22 @@ export const notificationApi = {
   list: () => request('/api/notifications'),
   markRead: (id) => request(`/api/notifications/${id}/read`, { method: 'POST', body: {} }),
   registerPushToken: (token) => request('/api/notifications/device-token', { method: 'POST', body: { token } }),
+  deletePushToken: () => request('/api/notifications/device-token', { method: 'DELETE', body: {} }),
+};
+
+export const chatApi = {
+  baseUrl: config.apiBaseUrl.replace(/\/api\/?$/, ''),
+  openSupport: () => request('/api/chats/support/open', { method: 'POST', body: {} }),
+  openJob: (jobId) => request(`/api/chats/job/${jobId}/open`, { method: 'POST', body: {} }),
+  list: (type, chatId) => request(`/api/chats/${type}/${encodeURIComponent(chatId)}`),
+  send: (type, chatId, body, clientMsgId) =>
+    request(`/api/chats/${type}/${encodeURIComponent(chatId)}/messages`, {
+      method: 'POST',
+      body: { body, clientMsgId },
+    }),
+  read: (type, chatId) =>
+    request(`/api/chats/${type}/${encodeURIComponent(chatId)}/read`, { method: 'POST', body: {} }),
+  list: () => request('/api/chats'),
 };
 
 export const supportApi = {

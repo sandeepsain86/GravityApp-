@@ -116,6 +116,11 @@ const registerPushToken = asyncHandler(async (req, res) => {
   ok(res, 'Push token registered', { registered: true });
 });
 
+const deletePushToken = asyncHandler(async (req, res) => {
+  await UserModel.updateById(req.user.id, { pushToken: null });
+  ok(res, 'Push token deleted', { deleted: true });
+});
+
 module.exports = {
   listProducts,
   listMyProducts,
@@ -136,4 +141,5 @@ module.exports = {
   listNotifications,
   markNotificationRead,
   registerPushToken,
+  deletePushToken,
 };

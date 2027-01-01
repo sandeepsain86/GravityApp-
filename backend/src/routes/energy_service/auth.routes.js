@@ -5,6 +5,8 @@ const { validate } = require('../../middleware/energy_service/validate.middlewar
 const { requireAuth, optionalAuth, requireSession } = require('../../middleware/energy_service/auth.middleware');
 const { requireAccess } = require('../../middleware/energy_service/role.middleware');
 const { authLimiter, refreshLimiter, otpLimiter } = require('../../middleware/energy_service/rateLimit.middleware');
+const { sendGuard, verifyGuard } = require('../../middleware/energy_service/otpGuard.middleware');
+const { guard: inflightGuard } = require('../../middleware/energy_service/otpInflight.middleware');
 const {
   registerSchema,
   loginSchema,
@@ -29,8 +31,8 @@ router.use((_req, res, next) => {
 
 router.post('/register', authLimiter, validate(registerSchema), asyncHandler(authController.register));
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(authController.login));
-router.post('/send-otp', otpLimiter, validate(sendOtpSchema), asyncHandler(authController.sendOtp));
-router.post('/verify-otp', otpLimiter, validate(verifyOtpSchema), asyncHandler(authController.verifyOtp));
+router.post('/send-otp', validate(sendOtpSchema), otpLimiter, inflightGuard('customer'), sendGuard, asyncHandler(authController.sendOtp));
+router.post('/verify-otp', validate(verifyOtpSchema), otpLimiter, verifyGuard, asyncHandler(authController.verifyOtp));
 router.post('/refresh', refreshLimiter, validate(refreshSchema), asyncHandler(authController.refresh));
 router.post('/logout', authLimiter, validate(refreshSchema), asyncHandler(authController.logout));
 router.post('/logout-all', authLimiter, requireAuth, requireSession, asyncHandler(authController.logoutAll));

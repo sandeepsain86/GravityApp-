@@ -9,6 +9,8 @@ import { APIKeysScreen } from '../screens/app/APIKeys/APIKeysScreen';
 import { LicenseScreen } from '../screens/app/Legal/LicenseScreen';
 import { TalkToExpertScreen } from '../screens/app/Support/TalkToExpertScreen';
 import { HelpSupportScreen } from '../screens/app/Support/HelpSupportScreen';
+import { ChatScreen } from '../screens/app/Chat/ChatScreen';
+import { ChatListScreen } from '../screens/app/Chat/ChatListScreen';
 import { NotificationsScreen } from '../screens/app/Notifications/NotificationsScreen';
 import { AppearanceScreen } from '../screens/app/Appearance/AppearanceScreen';
 import { DashboardScreen } from '../screens/app/Dashboard/DashboardScreen';
@@ -80,6 +82,8 @@ export function AppNavigator({ initialRouteName = 'Dashboard' }) {
         <Stack.Screen name="RepairCenter" component={RepairNavigator} />
         <Stack.Screen name="Expert" component={TalkToExpertScreen} />
         <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
+        <Stack.Screen name="ChatScreen" component={ChatScreen} />
+        <Stack.Screen name="ChatList" component={ChatListScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="Company" component={CompanyDetailsScreen} />
         <Stack.Screen name="SitesList" component={SitesScreen} />
