@@ -28,7 +28,7 @@ const baseEnvironment = {
   TWILIO_AUTH_TOKEN: 'audit-twilio-auth-token',
   TWILIO_FROM_NUMBER: '+14155552671',
   ENABLE_DEV_MAILBOX: 'false',
-  ENABLE_DEV_OTP: 'true',
+  ENABLE_DEV_OTP: 'false',
   DEMO_MODE_ENABLED: 'false',
 };
 

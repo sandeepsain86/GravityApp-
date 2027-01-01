@@ -60,17 +60,13 @@ function devApiBaseUrl() {
 
 const DEV_API_BASE_URL = __DEV__ ? devApiBaseUrl() : '';
 const PROD_API_BASE_URL = API_URL;
-const demoBuild = Config.DEMO_BUILD === 'true';
 
 function resolveApiBaseUrl() {
   const url = __DEV__ ? DEV_API_BASE_URL : PROD_API_BASE_URL;
   if (!url) {
     throw new Error('API_URL must be set in service_admin_app/src/config/apiConfig.js.');
   }
-  if (!__DEV__ && demoBuild && !/^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(url)) {
-    throw new Error('Demo mode must use a local/private-network API and cannot be enabled for a production API.');
-  }
-  if (!__DEV__ && !demoBuild && !url.startsWith('https://')) {
+  if (!__DEV__ && !url.startsWith('https://')) {
     throw new Error('Production API URL must use HTTPS.');
   }
   return url.replace(/\/$/, '');

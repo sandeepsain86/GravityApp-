@@ -3,9 +3,7 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 project.ext.envConfigFiles = [
     debug: ".env",
-    release: ".env.release",
-    demo: ".env.demo",
-    dev: ".env.dev",
+    release: ".env",
 ]
 apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.gradle"
 project.ext.vectoricons = [iconFontNames: ['Ionicons.ttf']]
@@ -130,17 +128,6 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
             crunchPngs enablePngCrunchInRelease.toBoolean()
-        }
-        demo {
-            initWith release
-            versionNameSuffix '-demo'
-            matchingFallbacks = ['release']
-        }
-        dev {
-            initWith release
-            minifyEnabled false
-            versionNameSuffix '-dev'
-            matchingFallbacks = ['release']
         }
     }
     packagingOptions {

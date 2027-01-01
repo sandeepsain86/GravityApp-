@@ -17,7 +17,7 @@ const baseEnvironment = {
   DB_USER: 'audit',
   DB_PASSWORD: 'audit',
   DB_SSL: 'true',
-  ENABLE_DEV_OTP: 'true',
+  ENABLE_DEV_OTP: 'false',
 };
 
 function loadConfig(overrides = {}) {

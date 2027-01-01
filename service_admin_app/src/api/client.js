@@ -1,9 +1,7 @@
 import { config } from '../config/env';
-import { DEMO_MODE_ENABLED } from '../config/demoMode';
 import { getDeviceMeta } from '../storage/preferences';
 import { secureStorage } from '../storage/secureStorage';
 import { ApiError } from '../utils/errors';
-import { getMockForPath } from './mockData';
 import { buildApiUrl, endpointForLog } from './apiUrl';
 import Config from 'react-native-config';
 
@@ -11,7 +9,7 @@ let accessToken = null;
 let refreshPromise = null;
 let sessionExpiredHandler = null;
 
-const DEBUG = __DEV__ || DEMO_MODE_ENABLED;
+const DEBUG = __DEV__;
 
 if (DEBUG) {
   console.info(`[API] Resolved base URL: ${endpointForLog(config.apiBaseUrl)}`);
@@ -90,7 +88,6 @@ function buildHeaders(auth) {
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
-    ...(DEMO_MODE_ENABLED ? { 'X-Demo-Mode': 'true' } : {}),
   };
   if (auth && accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
@@ -246,12 +243,6 @@ export async function request(path, options = {}) {
   if (!response) {
     apiLog(method, primaryUrl, 'NETWORK_ERROR');
     apiNetworkDiagnostic(method, primaryUrl, lastError);
-    // Frontend-only offline fallback: jab backend connect na ho,
-    // toh mock data return kare taaki app crash na kare aur dashboard chal rahe rahe.
-    const mock = getMockForPath(path);
-    if (DEMO_MODE_ENABLED && mock) {
-      return { ...mock.data, __offline: true };
-    }
     throw new ApiError(
       'Unable to reach the server. Check your connection and try again.',
       0,

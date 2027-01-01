@@ -12,7 +12,6 @@ const { getBaseUrl } = require('./config/shared');
 const { ensureUnifiedDatabase } = require('./config/database');
 const { createSuperadminConsole } = require('./apps/superadmin/console');
 const { createCorsMiddleware } = require('./middleware/cors');
-const { isDemoModeEnabled } = require('./utils/demo-mode');
 
 function safeStartMessage(err) {
   const message = err && err.message ? err.message : 'Failed to start server';
@@ -122,10 +121,6 @@ async function start() {
   app.disable('x-powered-by');
   app.use(createCorsMiddleware(env.corsOrigin, env.corsOrigins));
   app.use('/api', (req, res, next) => {
-    if (req.get('x-demo-mode') === 'true' && !isDemoModeEnabled()) {
-      res.status(409).json({ message: 'This demo build requires DEMO_MODE_ENABLED=true on the backend.' });
-      return;
-    }
     next();
   });
   if (env.trustProxy) app.set('trust proxy', 1);

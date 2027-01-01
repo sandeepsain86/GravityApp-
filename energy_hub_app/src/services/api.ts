@@ -1,7 +1,6 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { NativeModules, Platform } from 'react-native';
 import { API_URL } from '../config/apiConfig';
-import { DEMO_MODE_ENABLED } from '../config/demoBuild';
 import { isAndroidEmulator, isMetroLoopback, resolveApiHost } from './apiHost';
 import { secureStorage } from './secureStorage';
 
@@ -46,7 +45,6 @@ export class ApiService {
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        ...(DEMO_MODE_ENABLED ? { 'X-Demo-Mode': 'true' } : {}),
       },
     });
 

@@ -600,7 +600,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
     if (response?.success) {
       const channel = response.data?.deliveryChannel;
       setOtpDeliveryMessage(`Customer sign-off code sent${channel ? ` by ${channel}` : ''}.`);
-      if (DEMO_MODE_ENABLED && response.data?.devOtp) {
+      if (response.data?.devOtp) {
         setDevelopmentOtp(String(response.data.devOtp));
       }
     }

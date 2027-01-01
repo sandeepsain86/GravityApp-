@@ -14,7 +14,10 @@ class MainApplication : Application(), ReactApplication {
 
   override val reactNativeHost: ReactNativeHost =
     object : DefaultReactNativeHost(this@MainApplication) {
-      override fun getPackages() = PackageList(this).packages
+      override fun getPackages() =
+        PackageList(this).packages.apply {
+          add(com.lugg.RNCConfig.RNCConfigPackage())
+        }
 
       override fun getJSMainModuleName() = "index"
 

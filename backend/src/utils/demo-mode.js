@@ -1,5 +1,5 @@
-function isDemoModeEnabled(env = process.env) {
-  return String(env.DEMO_MODE_ENABLED || '').trim().toLowerCase() === 'true';
+function isDemoModeEnabled() {
+  return false;
 }
 
 module.exports = { isDemoModeEnabled };
