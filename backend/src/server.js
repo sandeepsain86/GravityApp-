@@ -125,11 +125,19 @@ async function start() {
 }
 
 process.on('unhandledRejection', (reason) => {
-  console.error('Unhandled rejection:', reason && reason.message ? reason.message : reason);
+  console.error(JSON.stringify({
+    type: 'unhandled_rejection',
+    message: reason && reason.message ? reason.message : 'Unhandled rejection',
+    code: reason && reason.code ? reason.code : undefined,
+  }));
 });
 
 process.on('uncaughtException', (error) => {
-  console.error('Uncaught exception:', error && error.message ? error.message : error);
+  console.error(JSON.stringify({
+    type: 'uncaught_exception',
+    message: error && error.message ? error.message : 'Uncaught exception',
+    code: error && error.code ? error.code : undefined,
+  }));
 });
 
 start().catch((err) => {

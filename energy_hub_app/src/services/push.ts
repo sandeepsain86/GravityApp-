@@ -19,6 +19,17 @@ export async function initializePush(registerToken: (token: string) => Promise<a
   });
   const unsubscribeMessage = messaging().onMessage(async (remote) => {
     onForeground?.(remote);
+    const data = remote?.data || {};
+    const title = remote?.notification?.title
+      || (data.type === 'support' ? 'GravityHub support' : data.type === 'job_message' ? 'New job chat message' : 'New job update');
+    const body = remote?.notification?.body
+      || (typeof data.message === 'string' ? data.message : typeof data.body === 'string' ? data.body : 'Open GravityHub for details');
+    await notifee.displayNotification({
+      title,
+      body,
+      data,
+      android: { channelId: 'gravityhub-chat', pressAction: { id: 'default' } },
+    }).catch(() => undefined);
   });
   return () => {
     unsubscribeToken();

@@ -23,12 +23,30 @@ export function PendingJobMessagePrompt() {
     }).catch((error) => console.error('Customer push setup failed:', error));
     const openChat = (remote) => {
       const data = remote && remote.data;
-      if (data?.type === 'support') {
+      if (data?.type === 'support' || data?.type === 'support_chat') {
+        navigation.navigate('HelpSupport');
+        return;
+      }
+      if (data?.type === 'support_chat_open') {
         navigation.navigate('ChatScreen', { type: 'support' });
         return;
       }
       if (data?.type === 'job' && data.jobId) {
-        navigation.navigate('ChatScreen', { type: 'job', jobId: data.jobId });
+        navigation.navigate('Jobs', {
+          screen: 'JobTracking',
+          params: { jobId: data.jobId },
+        });
+        return;
+      }
+      if ((data?.type === 'chat' || data?.type === 'job_chat') && (data.jobId || data.requestId)) {
+        if (data.jobId) {
+          navigation.navigate('ChatScreen', { type: 'job', jobId: data.jobId });
+        } else {
+          navigation.navigate('Jobs', {
+            screen: 'JobTracking',
+            params: { jobId: `qs:${data.requestId}`, openChat: true },
+          });
+        }
         return;
       }
       if (data?.type !== 'job_message' || !data.requestId) return;

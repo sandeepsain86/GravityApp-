@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler } from 'express5';
+import { pool } from '../../../config/energy_service/db.js';
 import { AccessControlService } from './services/access-control.js';
 import { AuthenticationService } from './services/authentication.js';
 import { SessionManager } from './services/sessions.js';
@@ -131,7 +132,18 @@ export function createApp(options: AppOptions): express.Express {
     next();
   });
   app.use(express.json({ limit: '32kb' }));
-  app.get('/api/health', (_request, response) => response.json({ status: 'ok' }));
+  app.get('/api/health', async (_request, response) => {
+    try {
+      await pool.query('SELECT 1');
+      return response.json({ status: 'ok', database: 'connected' });
+    } catch (_error) {
+      return response.status(503).json({
+        status: 'unavailable',
+        database: 'disconnected',
+        error: 'Try again.',
+      });
+    }
+  });
   app.use('/api', createApiRouter(options));
 
   const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {

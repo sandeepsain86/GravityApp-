@@ -41,12 +41,14 @@ export function PaymentMethodSheet({
   const { colors, radius, type } = useTheme();
   const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState('');
+  const continuingRef = useRef(false);
   const rise = useRef(new Animated.Value(0)).current;
   const method = PAYMENT_METHODS.find((item) => item.id === selected) || null;
 
   useEffect(() => {
     if (!visible) {
       setSelected('');
+      continuingRef.current = false;
       return undefined;
     }
     rise.setValue(0);
@@ -59,6 +61,10 @@ export function PaymentMethodSheet({
     animation.start();
     return () => animation.stop();
   }, [rise, visible]);
+
+  useEffect(() => {
+    if (!loading) continuingRef.current = false;
+  }, [loading]);
 
   if (!visible) return null;
 
@@ -139,7 +145,11 @@ export function PaymentMethodSheet({
             accessibilityRole="button"
             accessibilityLabel="Continue payment"
             disabled={!method || loading}
-            onPress={() => method && onContinue(method.id)}
+            onPress={() => {
+              if (!method || continuingRef.current) return;
+              continuingRef.current = true;
+              onContinue(method.id);
+            }}
             style={({ pressed }) => [
               styles.continue,
               {

@@ -247,47 +247,6 @@ class Database {
           `ALTER TABLE ${quote(this.driver, 'earnings')} ADD COLUMN ${quote(this.driver, 'milestone_id')} ${renderType(this.driver, spec)}`
         );
       }
-      if (await this.hasColumn('chat_threads', 'chat_id') && await this.hasColumn('chat_messages', 'chat_id') &&
-          await this.hasColumn('jobs', 'id') && await this.hasColumn('job_messages', 'id')) {
-        const timestamp = new Date().toISOString();
-        const threadSql = this.driver === 'mysql'
-          ? `INSERT IGNORE INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
-             SELECT CONCAT('job:',jobs.id),'job',jobs.id,customer_user_id,assigned_partner_id,
-                    CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
-             FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL`
-          : this.driver === 'sqlite'
-            ? `INSERT OR IGNORE INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
-               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
-                      CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
-               FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL`
-            : `INSERT INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
-               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
-                      CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
-               FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL
-               ON CONFLICT(chat_id) DO NOTHING`;
-        await this.run(threadSql, [timestamp, timestamp]);
-        const msgId = this.driver === 'mysql'
-          ? `CONCAT('legacy-',job_messages.id)`
-          : this.driver === 'sqlite'
-            ? `'legacy-'||job_messages.id`
-            : `'legacy-'||job_messages.id`;
-        const messageSql = this.driver === 'mysql'
-          ? `INSERT IGNORE INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
-             SELECT CONCAT('job:',job_id),sender_type,sender_id,body,${msgId},
-                    CASE WHEN read_at IS NOT NULL THEN 'read' ELSE 'sent' END,
-                    read_at,read_at,created_at FROM job_messages`
-          : this.driver === 'sqlite'
-            ? `INSERT OR IGNORE INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
-               SELECT 'job:'||job_id,sender_type,sender_id,body,${msgId},
-                      CASE WHEN read_at IS NOT NULL THEN 'read' ELSE 'sent' END,
-                      read_at,read_at,created_at FROM job_messages`
-            : `INSERT INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
-               SELECT 'job:'||job_id,sender_type,sender_id,body,${msgId},
-                      CASE WHEN read_at IS NOT NULL THEN 'read' ELSE 'sent' END,
-                      read_at,read_at,created_at FROM job_messages
-               ON CONFLICT(chat_id,client_msg_id) DO NOTHING`;
-        await this.run(messageSql);
-      }
       if (tableName === 'notifications' && !await this.hasColumn('notifications', 'idempotency_key')) {
         await this.run(
           `ALTER TABLE ${quote(this.driver, 'notifications')} ADD COLUMN ${quote(this.driver, 'idempotency_key')} ${renderType(this.driver, tables.notifications.columns.idempotency_key)}`
@@ -298,6 +257,8 @@ class Database {
         job_ratings: ['customer_user_id', 'rating', 'created_at'],
         job_partner_responses: ['offer_expires_at'],
         jobs: [
+          'assigned_at',
+          'scheduled_at',
           'service_gst_amount',
           'priority_surcharge',
           'checked_in_latitude',
@@ -427,18 +388,75 @@ class Database {
           if (!/exists|duplicate/i.test(err.message || '')) throw err;
         }
       }
-    }
-    const scheduledAtColumn = tables.jobs.columns.scheduled_at;
-    if (!await this.hasColumn('jobs', 'scheduled_at')) {
-      await this.run(
-        `ALTER TABLE ${quote(this.driver, 'jobs')} ADD COLUMN ${quote(this.driver, 'scheduled_at')} ${renderType(this.driver, scheduledAtColumn)}`
-      );
-    }
-    const assignedAtColumn = tables.jobs.columns.assigned_at;
-    if (!await this.hasColumn('jobs', 'assigned_at')) {
-      await this.run(
-        `ALTER TABLE ${quote(this.driver, 'jobs')} ADD COLUMN ${quote(this.driver, 'assigned_at')} ${renderType(this.driver, assignedAtColumn)}`
-      );
+      if (tableName === 'chat_messages' &&
+          await this.hasColumn('chat_threads', 'chat_id') && await this.hasColumn('jobs', 'id') &&
+          await this.hasColumn('job_messages', 'id')) {
+        const timestamp = new Date().toISOString();
+        let customerExists = true;
+        if (this.driver === 'postgres') {
+          const customerTable = await this.get(
+            `SELECT to_regclass('public.users') IS NOT NULL AS exists`,
+          );
+          customerExists = Boolean(customerTable?.exists);
+        }
+        const threadSql = this.driver === 'mysql'
+          ? `INSERT IGNORE INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
+             SELECT CONCAT('job:',jobs.id),'job',jobs.id,customer_user_id,assigned_partner_id,
+                    CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
+             FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL`
+          : this.driver === 'sqlite'
+            ? `INSERT OR IGNORE INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
+               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
+                      CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
+               FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL`
+            : customerExists
+              ? `INSERT INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
+               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
+                      CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
+               FROM jobs
+               WHERE customer_user_id IS NOT NULL
+                 AND assigned_partner_id IS NOT NULL
+                 AND CASE
+                   WHEN customer_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                   THEN EXISTS (
+                     SELECT 1 FROM public.users customer
+                     WHERE customer.id = jobs.customer_user_id::uuid
+                   )
+                   ELSE FALSE
+                 END
+                 AND EXISTS (
+                   SELECT 1 FROM users partner
+                   WHERE partner.id = jobs.assigned_partner_id
+                 )
+               ON CONFLICT(chat_id) DO NOTHING`
+              : `INSERT INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
+               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
+                      CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
+               FROM jobs
+               WHERE customer_user_id IS NOT NULL
+                 AND assigned_partner_id IS NOT NULL
+               ON CONFLICT(chat_id) DO NOTHING`;
+        await this.run(threadSql, [timestamp, timestamp]);
+        const msgId = this.driver === 'mysql'
+          ? `CONCAT('legacy-',job_messages.id)`
+          : `'legacy-'||job_messages.id`;
+        const messageSql = this.driver === 'mysql'
+          ? `INSERT IGNORE INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
+             SELECT CONCAT('job:',job_id),sender_type,sender_id,body,${msgId},
+                    CASE WHEN read_at IS NOT NULL THEN 'read' ELSE 'sent' END,
+                    read_at,read_at,created_at FROM job_messages`
+          : this.driver === 'sqlite'
+            ? `INSERT OR IGNORE INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
+               SELECT 'job:'||job_id,sender_type,sender_id,body,${msgId},
+                      CASE WHEN read_at IS NOT NULL THEN 'read' ELSE 'sent' END,
+                      read_at,read_at,created_at FROM job_messages`
+            : `INSERT INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
+               SELECT 'job:'||job_id,sender_type,sender_id,body,${msgId},
+                      CASE WHEN read_at IS NOT NULL THEN 'read' ELSE 'sent' END,
+                      read_at,read_at,created_at FROM job_messages
+               ON CONFLICT(chat_id,client_msg_id) DO NOTHING`;
+        await this.run(messageSql);
+      }
     }
     for (const columnName of [
       'estimated_duration_hours',
@@ -507,6 +525,17 @@ class Database {
       await this.run(
         `ALTER TABLE ${quote(this.driver, tableName)} ADD COLUMN ${quote(this.driver, columnName)} ${renderType(this.driver, spec)}`
       );
+    }
+    if (this.driver === 'postgres') {
+      for (const indexName of [
+        'energy_provider_jobs_status_created_idx',
+        'energy_provider_jobs_assigned_status_idx',
+        'energy_provider_jobs_preferred_partner_idx',
+        'energy_provider_jobs_customer_user_idx',
+        'energy_provider_jobs_assigned_status_schedule_idx',
+      ]) {
+        await this.run(`DROP INDEX IF EXISTS energy_provider.${quote(this.driver, indexName)}`);
+      }
     }
     const users = await this.query('SELECT id, mobile, role FROM users ORDER BY id');
     const accountIds = new Map();

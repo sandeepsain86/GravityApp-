@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
@@ -23,6 +23,7 @@ export function MarketplaceCheckoutScreen() {
   const { sites, loading: sitesLoading, error: sitesError, reload: reloadSites } = useCompanySites();
   const [selectedSite, setSelectedSite] = useState('');
   const [placing, setPlacing] = useState(false);
+  const placingRef = useRef(false);
 
   const siteId = selectedSite || (sites.find((site) => site.isPrimary) || sites[0] || {}).id || '';
 
@@ -31,10 +32,12 @@ export function MarketplaceCheckoutScreen() {
   }, [reloadSites]));
 
   async function placeOrder() {
+    if (placingRef.current) return;
     if (!siteId) {
       setError('Select a delivery site to continue.');
       return;
     }
+    placingRef.current = true;
     setPlacing(true);
     setError('');
     try {
@@ -73,6 +76,7 @@ export function MarketplaceCheckoutScreen() {
       }
       setError(getErrorMessage(err));
     } finally {
+      placingRef.current = false;
       setPlacing(false);
     }
   }

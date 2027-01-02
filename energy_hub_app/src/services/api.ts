@@ -92,6 +92,8 @@ export class ApiService {
               originalRequest.headers.Authorization = `Bearer ${token}`;
               return this.client(originalRequest);
             }
+            await this.clearToken();
+            await this.notifySessionExpired();
           } catch (refreshError) {
             this.clearToken();
             void this.notifySessionExpired();

@@ -23,6 +23,8 @@ function errorHandler(err, req, res, next) {
     requestId,
     method: req && req.method,
     path: req && req.originalUrl ? req.originalUrl.split('?')[0] : undefined,
+    userId: req && (req.auth?.userId || req.user?.id),
+    companyId: req && req.auth?.companyId,
   });
 
   if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400)) {

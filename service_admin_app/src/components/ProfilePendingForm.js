@@ -105,11 +105,27 @@ function fieldLabel(key) {
     companyName: 'Company / business name', designation: 'Designation', workAddress: 'Work address',
     workTimeFrom: 'Working time from', workTimeTo: 'Working time to', businessType: 'Business type',
     gstNumber: 'GST number', panNumber: 'PAN number', siteName: 'Site name', siteAddress: 'Site address',
-    siteCity: 'Site city', sitePincode: 'Site PIN code', siteType: 'Site type',
+    siteCity: 'Site city', sitePincode: 'Site PIN code', siteType: 'Site type', siteLandmark: 'Nearby landmark',
     siteContactPerson: 'Site contact person', siteContactNumber: 'Site contact number',
     expertise: 'Expertise (select at least one)',
   };
   return labels[key] || key;
+}
+
+function hasSiteGps(latitude, longitude) {
+  return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90
+    && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+}
+
+function hasCoordinateValue(value) {
+  return value !== null && value !== undefined && String(value).trim() !== '';
+}
+
+function hasSiteLocation(values) {
+  const hasLatitude = hasCoordinateValue(values.siteLatitude);
+  const hasLongitude = hasCoordinateValue(values.siteLongitude);
+  return hasSiteGps(values.siteLatitude, values.siteLongitude)
+    || (!hasLatitude && !hasLongitude && String(values.siteLandmark || '').trim().length >= 2);
 }
 
 function requiredField(key) {
@@ -223,12 +239,13 @@ export function ProfilePendingForm({
       case 'professional':
         return !!(current.profession.trim() && current.experience);
       case 'business':
-        return !!(current.businessType && current.panNumber.trim());
+        return !!(current.companyName.trim() && current.industry && current.gstNumber.trim()
+          && current.businessType && current.panNumber.trim());
       case 'documents':
         return !!(current.aadhaarNumber.trim() && current.aadhaarFile);
       case 'sites':
         return !!(current.siteName.trim() && current.siteAddress.trim() && current.siteCity.trim()
-          && current.sitePincode.trim() && current.siteType);
+          && current.sitePincode.trim() && current.siteType && hasSiteLocation(current));
       case 'expertise':
         return (current.expertise || []).length > 0;
       default:
@@ -309,13 +326,14 @@ export function ProfilePendingForm({
     if (!values.siteCity.trim()) errors.siteCity = 'Enter the site city.';
     if (!/^\d{6}$/.test(values.sitePincode.trim())) errors.sitePincode = 'Enter a 6-digit site PIN code.';
     if (!values.siteType) errors.siteType = 'Select the site type.';
-    const hasSiteLatitude = Number.isFinite(values.siteLatitude)
-      && values.siteLatitude >= -90 && values.siteLatitude <= 90;
-    const hasSiteLongitude = Number.isFinite(values.siteLongitude)
-      && values.siteLongitude >= -180 && values.siteLongitude <= 180;
-    if (hasSiteLatitude !== hasSiteLongitude) {
-      errors.siteLandmark = 'Use GPS or add a nearby landmark.';
-    } else if (!(hasSiteLatitude && hasSiteLongitude) && values.siteLandmark.trim().length < 2) {
+    const hasLatitudeValue = hasCoordinateValue(values.siteLatitude);
+    const hasLongitudeValue = hasCoordinateValue(values.siteLongitude);
+    const hasGps = hasSiteGps(values.siteLatitude, values.siteLongitude);
+    if (hasLatitudeValue !== hasLongitudeValue) {
+      errors.siteLandmark = 'Enter both GPS coordinates or add a nearby landmark.';
+    } else if (hasLatitudeValue && !hasGps) {
+      errors.siteLandmark = 'GPS coordinates are invalid. Capture GPS again or add a nearby landmark.';
+    } else if (!hasLatitudeValue && values.siteLandmark.trim().length < 2) {
       errors.siteLandmark = 'Add a nearby landmark or use GPS.';
     }
     if (values.siteContactNumber.trim() && !/^\d{10}$/.test(values.siteContactNumber.replace(/\D/g, ''))) {
@@ -450,6 +468,7 @@ export function ProfilePendingForm({
   function renderField(field) {
     const error = fieldErrors[field];
     const value = values[field] || '';
+    const siteGpsReady = hasSiteGps(values.siteLatitude, values.siteLongitude);
     switch (field) {
       case 'gender':
         return (
@@ -563,6 +582,18 @@ export function ProfilePendingForm({
             onChangeText={(next) => setValue(field, next.replace(/\D/g, '').slice(0, 6))}
             keyboardType="number-pad"
             maxLength={6}
+            error={error}
+          />
+        );
+      case 'siteLandmark':
+        return (
+          <TextField
+            key={field}
+            label={`Nearby landmark${siteGpsReady ? ' (optional with GPS)' : ' *'}`}
+            value={value}
+            onChangeText={(next) => setValue(field, next)}
+            placeholder="e.g. Near main gate"
+            hint={siteGpsReady ? 'A landmark is optional when GPS coordinates are valid.' : 'Required if you cannot capture GPS coordinates.'}
             error={error}
           />
         );
@@ -686,17 +717,17 @@ export function ProfilePendingForm({
         ) : null}
         {tabKey === 'sites' ? (
           <Text style={[styles.note, { color: colors.textSecondary }]}>
-            Add your primary site. More sites can be added later from Sites.
+            Add your primary site and full location. GPS coordinates or a nearby landmark are required; if GPS is unavailable, enter the landmark instead. More sites can be added later from Sites.
           </Text>
         ) : null}
         {tabKey === 'sites' ? (
           <LocationCard
-            ready={Number.isFinite(values.siteLatitude) && Number.isFinite(values.siteLongitude)}
+            ready={hasSiteGps(values.siteLatitude, values.siteLongitude)}
             loading={locating}
-            detail={Number.isFinite(values.siteLatitude) && Number.isFinite(values.siteLongitude)
+            detail={hasSiteGps(values.siteLatitude, values.siteLongitude)
               ? `${formatCoordinate(values.siteLatitude)}, ${formatCoordinate(values.siteLongitude)}`
               : ''}
-            actionLabel={Number.isFinite(values.siteLatitude) && Number.isFinite(values.siteLongitude)
+            actionLabel={hasSiteGps(values.siteLatitude, values.siteLongitude)
               ? 'Update GPS'
               : 'Use GPS'}
             onPress={pinSiteLocation}

@@ -63,9 +63,9 @@ export function validateCompany(values) {
   if (companyName.length < 2) errors.companyName = 'Company name must be at least 2 characters.';
   else if (companyName.length > 200) errors.companyName = 'Company name must be at most 200 characters.';
 
-  if (!isValidGstin(values.gst)) {
-    errors.gst = 'Enter a GSTIN in the 15-character format (for example, 27AAPFU0939F1ZV).';
-  }
+  const gst = String(values.gst || '').trim();
+  if (!gst) errors.gst = 'GSTIN is required.';
+  else if (!isValidGstin(gst)) errors.gst = 'Enter a valid 15-character GSTIN.';
 
   const industry = String(values.industry || '').trim();
   if (industry.length < 2) errors.industry = 'Industry must be at least 2 characters.';

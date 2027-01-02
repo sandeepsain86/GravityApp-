@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -21,6 +21,7 @@ export const ChatScreen: React.FC<{ route: any; navigation: any }> = ({ route, n
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
+  const sendLockRef = useRef(false);
 
   const open = useCallback(async () => {
     try {
@@ -71,19 +72,25 @@ export const ChatScreen: React.FC<{ route: any; navigation: any }> = ({ route, n
   }, [chat?.chatId, load, type]);
 
   const send = async () => {
+    if (sendLockRef.current) return;
     const body = draft.trim();
     if (!body || !chat?.chatId || chat.status === 'closed') return;
+    sendLockRef.current = true;
     setDraft('');
     const localId = chatSystem.clientMsgId();
     setMessages((current) => [...current, { clientMsgId: localId, body, status: 'sending', mine: true }]);
-    await chatSystem.send({
-      type,
-      chatId: chat.chatId,
-      body,
-      clientMsgId: localId,
-      onUpdate: (update: any) => setMessages((current) => current.map((item) =>
-        item.clientMsgId === localId ? { ...item, ...update } : item)),
-    });
+    try {
+      await chatSystem.send({
+        type,
+        chatId: chat.chatId,
+        body,
+        clientMsgId: localId,
+        onUpdate: (update: any) => setMessages((current) => current.map((item) =>
+          item.clientMsgId === localId ? { ...item, ...update } : item)),
+      });
+    } finally {
+      sendLockRef.current = false;
+    }
   };
 
   const statusPresentation = (status: string) => {

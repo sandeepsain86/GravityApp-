@@ -11,6 +11,7 @@ function requestTiming(req, res, next) {
       path: String(req.originalUrl || req.url || '').split('?')[0],
       status: res.statusCode,
       durationMs,
+      userId: req.auth?.userId || req.user?.id,
     };
     if (res.statusCode >= 500) {
       console.error(JSON.stringify({ type: 'request_error', ...payload }));

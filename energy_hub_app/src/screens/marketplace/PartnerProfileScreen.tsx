@@ -176,6 +176,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const [editingBank, setEditingBank] = useState(false);
   const [editingAreas, setEditingAreas] = useState(false);
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
+  const [profilePhotoPreviewVisible, setProfilePhotoPreviewVisible] = useState(false);
   const [celebrationVisible, setCelebrationVisible] = useState(false);
   const scrollRef = React.useRef<React.ElementRef<typeof ScrollView>>(null);
   const sectionOffsets = React.useRef<Record<string, number>>({});
@@ -794,13 +795,19 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         <View style={[styles.hero, { borderBottomColor: UI.bd, backgroundColor: UI.surface }]}>
           <View style={styles.avatarWrap}>
             {profilePhotoUri ? (
-              <Image
-                accessible
-                accessibilityRole="image"
-                accessibilityLabel="Profile photo"
-                source={{ uri: profilePhotoUri }}
-                style={styles.avatarImage}
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View profile photo"
+                onPress={() => setProfilePhotoPreviewVisible(true)}
+              >
+                <Image
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel="Profile photo"
+                  source={{ uri: profilePhotoUri }}
+                  style={styles.avatarImage}
+                />
+              </Pressable>
             ) : (
               <View style={styles.avatarPlaceholder}><Text style={styles.avatarInitial}>{getInitial(name)}</Text></View>
             )}
@@ -1376,6 +1383,34 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         onClose={() => setCompletionModalVisible(false)}
         onSelectItem={openCompletionItem}
       />
+      <Modal
+        visible={profilePhotoPreviewVisible && Boolean(profilePhotoUri)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setProfilePhotoPreviewVisible(false)}
+      >
+        <View style={styles.photoPreviewBackdrop}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Close profile photo preview"
+            onPress={() => setProfilePhotoPreviewVisible(false)}
+            style={styles.photoPreviewClose}
+          >
+            <Ionicons name="close" size={28} color="#fff" />
+          </TouchableOpacity>
+          {profilePhotoUri ? (
+            <Image
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Profile photo preview"
+              source={{ uri: profilePhotoUri }}
+              resizeMode="contain"
+              style={{ width: screenWidth, height: screenHeight }}
+            />
+          ) : null}
+        </View>
+      </Modal>
       {celebrationVisible ? (
         <CelebrationRain
           width={screenWidth}
@@ -1606,6 +1641,8 @@ const build_styles = () => StyleSheet.create({
   avatarPlaceholder: { width: 64, height: 64, borderRadius: 32, backgroundColor: UI.blueLight, alignItems: 'center', justifyContent: 'center' },
   avatarInitial: { fontSize: 22, fontWeight: '800', color: UI.blueText },
   avatarImage: { width: 64, height: 64, borderRadius: 32 },
+  photoPreviewBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.94)', alignItems: 'center', justifyContent: 'center' },
+  photoPreviewClose: { position: 'absolute', top: 44, right: 18, zIndex: 1, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   avatarCamera: { position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: UI.red, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   heroCenter: { flex: 1, minWidth: 0 },
   heroName: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },

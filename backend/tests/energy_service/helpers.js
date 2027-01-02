@@ -52,8 +52,8 @@ async function listen(app) {
   };
 }
 
-async function api(base, path, { method = 'GET', body, token, apiKey } = {}) {
-  const headers = { Accept: 'application/json' };
+async function api(base, path, { method = 'GET', body, token, apiKey, headers: extraHeaders = {} } = {}) {
+  const headers = { Accept: 'application/json', ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   if (apiKey) headers['X-API-Key'] = apiKey;

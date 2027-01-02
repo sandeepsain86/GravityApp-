@@ -391,6 +391,7 @@ export const JobsScreen: React.FC<JobsScreenProps> = ({ route, navigation }) => 
   }, [mode, screenFocused]);
 
   const acceptJob = async (job: Job) => {
+    if (busyId) return;
     setBusyId(job.id);
     try {
       const response = await acceptOpenJob(job);

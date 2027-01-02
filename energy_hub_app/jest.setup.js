@@ -37,6 +37,28 @@ jest.mock('react-native-keychain', () => ({
   resetGenericPassword: jest.fn(async () => true),
 }));
 
+jest.mock('@notifee/react-native', () => ({
+  __esModule: true,
+  default: {
+    AndroidImportance: { HIGH: 4 },
+    createChannel: jest.fn(async () => undefined),
+    displayNotification: jest.fn(async () => undefined),
+    incrementBadgeCount: jest.fn(async () => undefined),
+  },
+}));
+
+jest.mock('@react-native-firebase/messaging', () => ({
+  __esModule: true,
+  default: () => ({
+    requestPermission: jest.fn(async () => 1),
+    getToken: jest.fn(async () => 'test-fcm-token'),
+    onTokenRefresh: jest.fn(() => jest.fn()),
+    onMessage: jest.fn(() => jest.fn()),
+    onNotificationOpenedApp: jest.fn(() => jest.fn()),
+    getInitialNotification: jest.fn(async () => null),
+  }),
+}));
+
 jest.mock('react-native-fs', () => ({
   readFile: jest.fn(async () => ''),
 }));

@@ -142,7 +142,6 @@ test('approved partners re-submit completed profile details for a second review'
       address: 'Jaipur Road',
       emergencyContactName: 'Emergency Contact',
       emergencyContact: '9876543210',
-      profilePhoto: 'data:image/png;base64,c2FtcGxl',
     },
     professional_details: { businessName: 'Test Services', experience: '3 years', qualification: 'Diploma' },
     bank_details: { accountHolderName: 'Test Partner', accountNumber: '1234567890', ifscCode: 'HDFC0001234' },
@@ -151,6 +150,10 @@ test('approved partners re-submit completed profile details for a second review'
     service_areas: 'Mansarovar',
   };
   t.mock.method(RegistrationModel, 'findById', async () => application);
+  t.mock.method(UserModel, 'findById', async () => ({
+    id: 12,
+    profile_photo: 'data:image/png;base64,c2FtcGxl',
+  }));
   t.mock.method(RegistrationModel, 'updateById', async (_id, updates) => ({ ...application, ...updates }));
   t.mock.method(UserModel, 'updateById', async () => ({}));
   t.mock.method(db, 'transaction', async (callback) => callback({}));

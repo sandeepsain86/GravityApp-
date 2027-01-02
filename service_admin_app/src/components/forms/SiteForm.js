@@ -135,6 +135,9 @@ export function SiteForm({
         keyboardType="number-pad"
         maxLength={6}
       />
+      <Text style={type.small}>
+        Site location is required: capture GPS or enter a nearby landmark. If GPS is unavailable, you can enter both coordinates manually.
+      </Text>
       <LocationCard
         ready={locationReady}
         loading={locating}
@@ -149,7 +152,7 @@ export function SiteForm({
         value={values.landmark}
         onChangeText={(value) => setField('landmark', value)}
         error={errors.landmark}
-        hint="Example: Opposite City Hospital, near Railway Gate, behind Main Market."
+        hint={`${locationReady ? 'Optional when GPS coordinates are provided.' : 'Required unless GPS coordinates are provided.'} Example: Opposite City Hospital, near Railway Gate, behind Main Market.`}
       />
       <TextField
         label="Site contact person (optional)"

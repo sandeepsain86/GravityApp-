@@ -19,6 +19,9 @@ function logError(err, context = {}) {
     name: err && err.name ? err.name : 'Error',
     message: err && err.message ? err.message : 'Unknown error',
     code: err && (err.code || err.statusCode) ? err.code || err.statusCode : undefined,
+    timestamp: new Date().toISOString(),
+    userId: context.userId || context.auth?.userId || context.req?.auth?.userId || context.req?.user?.id || undefined,
+    companyId: context.companyId || context.auth?.companyId || context.req?.auth?.companyId || undefined,
     ...context,
   };
   if (process.env.NODE_ENV !== 'production' && err && err.stack && !err.isOperational) {

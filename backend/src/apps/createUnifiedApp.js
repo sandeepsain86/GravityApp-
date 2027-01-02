@@ -2,7 +2,6 @@ const express = require('express');
 const { createCorsMiddleware } = require('../middleware/cors');
 const { apiEnvelope } = require('../middleware/apiEnvelope.middleware');
 const { requestTiming } = require('../middleware/requestTiming.middleware');
-const { apiLimiter } = require('../middleware/energy_service/rateLimit.middleware');
 const { requestId } = require('../middleware/energy_service/requestId.middleware');
 const { errorHandler: serviceErrorHandler } = require('../middleware/energy_service/error.middleware');
 const { errorHandler: providerErrorHandler } = require('../middleware/energy_provider/errorHandler');
@@ -82,10 +81,6 @@ function createUnifiedApp({
     return express.json({ limit: '1mb' })(req, res, next);
   });
 
-  app.use((req, res, next) => {
-    if (!isServiceApi(req) && !req.path.startsWith('/api/v1')) return next();
-    return apiLimiter(req, res, next);
-  });
 
   if (superadminConsole && superadminConsole.router) {
     app.use('/api/superadmin/console', superadminConsole.router);

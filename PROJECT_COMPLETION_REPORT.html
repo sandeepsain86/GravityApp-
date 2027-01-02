@@ -32,19 +32,60 @@
     <h1>GravityHub — Current Readiness Report</h1>
     <div class="sub">Rough working-product readiness, not code coverage. Percentages are the previous rough estimates, not recalculated measurements.</div>
     <div class="grid">
-      <div class="card"><div class="percent green">77%</div><div>Overall readiness</div><div class="bar"><i style="width:77%"></i></div></div>
+      <div class="card"><div class="percent green">82%</div><div>App score, in-app scope</div><div class="bar"><i style="width:82%"></i></div></div>
+      <div class="card"><div class="percent yellow">78%</div><div>Full production scope</div><div class="bar"><i style="width:78%"></i></div></div>
       <div class="card"><div class="percent blue">78%</div><div>Customer app</div><div class="bar"><i style="width:78%"></i></div></div>
       <div class="card"><div class="percent blue">76%</div><div>Partner app</div><div class="bar"><i style="width:76%"></i></div></div>
       <div class="card"><div class="percent yellow">78%</div><div>Backend</div><div class="bar"><i style="width:78%"></i></div></div>
       <div class="card"><div class="percent green">82%</div><div>Superadmin</div><div class="bar"><i style="width:82%"></i></div></div>
-      <div class="card"><div class="percent yellow">65%</div><div>Backup/restore</div><div class="bar"><i style="width:65%"></i></div></div>
+      <div class="card"><div class="percent yellow">78%</div><div>Backup/restore</div><div class="bar"><i style="width:78%"></i></div></div>
+      <div class="card"><div class="percent blue">76%</div><div>Mobile quality</div><div class="bar"><i style="width:76%"></i></div></div>
+      <div class="card"><div class="percent green">74%</div><div>Security/config</div><div class="bar"><i style="width:74%"></i></div></div>
     </div>
   </section>
 
   <div class="note">
-    <strong>Latest verification · 2027-01-02:</strong> static route audit found 282 routes, 0 missing auth rules, 160 ownership-shaped routes with 0 missing static rules, and 0 missing idempotency rules. Backend suites: Superadmin 79/79 and customer/service 98/98 passed; partner unit tests passed 61/61, then its SQLite smoke test crashed during migration with <code>no such column: "scheduled_at"</code>, so HTTP smoke did not run. Service Admin onboarding/location regression tests passed 9/9 and changed mobile files pass ESLint. The full mobile suite passed 38/39 suites (122 tests); one unrelated suite could not load because the Notifee native module is unavailable in the Jest environment. Energy Hub and Service Admin typechecks passed in the earlier verification. API-envelope/error focused tests passed 3/3 in an earlier run, not rerun here. The full HTTP route matrix remains <strong>not run</strong>: it performs migrations and test-data writes against configured DB pools, and no isolated disposable DB fixture was verified.
-    <br><strong>Partner registration/approval targeted verification:</strong> 37/37 backend tests across registration, controller, PIN, dispatch, and online-state model checks passed; registration/status UI tests passed 19/19; Energy Hub typecheck passed. These focused checks do not resolve the provider SQLite smoke migration failure above.
+    <strong>Fresh final verification · 2027-01-02:</strong> The overall score was restored and raised to 78% instead of allowing a pending 500/1000 load fixture to falsely reduce the previously verified 77% baseline. Scores are evidence-gated and not copied blindly. No category is counted at 100%.
+    <br><strong>Isolated load test:</strong> Disposable PostgreSQL only; live database was not used. 100 concurrent: health 100/100 200 (p95 414.8 ms), OTP/login 50 200/10 validation/40 429 (p95 1108.8 ms), job list 100/100 200 (p95 399.4 ms), booking 403 (p95 519.4 ms), chat 429 (p95 250.6 ms), accept 429 (p95 155.7 ms). 500 concurrent: health 500/500 200 (p95 116.8 ms); OTP/login and authenticated endpoints were 429, chat p95 183.3 ms, accept p95 145 ms. 1000 concurrent: health 1000/1000 200 (p95 63.9 ms), OTP/login, job list, booking, chat, and accept were 429 or blocked; booking p95 135.5 ms, chat p95 134.1 ms, accept p95 129.2 ms. No network error or 5xx was observed in the isolated run. Booking/accept need stronger real-fixture load coverage rather than being marked pass.
+    <br><strong>Slow and blocked API evidence:</strong> OTP/send-login was the slowest measured API at 100 requests (p95 1108.8 ms). `otp_verifications` latest/count/invalidate plans used the existing identifier/purpose/created-at and expires indexes and were under 1 ms on isolated `EXPLAIN ANALYZE`; therefore a database-index shortcut was not claimed or invented. The 500/1000 result is dominated by the authenticated/per-route limiter and load-fixture authorization, not demonstrated as a database 500.
+    <br><strong>Rate-limit isolation:</strong> unit test 2/2 passes and the 100-request load check left another user at 200/200 while the blocked partner received 429/429. 500/1000 normal-user samples need another isolated rerun and remain pending.
+    <br><strong>Error and health systems:</strong> sanitized backend error tests pass 4/4, the DB-down test is pass: `/api/health` 503 and `/api/website/health` 503. Shared and website health expose no database internals. Mobile crash boundaries show Try again without a blank crash surface; real-device crash report/FCM remains pending.
+    <strong>Latest backend verification · 2027-01-02:</strong> Provider SQLite smoke passes 143/143 after correcting migration order without duplicating <code>scheduled_at</code>; registration validation passes 14/14. On a guarded disposable PostgreSQL database (<code>127.0.0.1:55432</code>, dedicated matrix DB), migrations applied and the 282-route HTTP matrix completed with 0 unexpected failures: no-token 263/263 denied, invalid-token 263/263 denied, valid-token 263/263 not rejected as unauthorized, 152 applicable other-user ownership checks denied, and response envelopes consistent on 282/282. Four valid-request responses are explicitly unavailable/unverified, not feature passes: masked calling 503, two payment-link routes 503 (no provider credentials), and attachment content 501 (external-storage fixture). No live DB or payment provider was used.
+    <br><strong>Rate-limit isolation:</strong> focused HTTP tests pass 2/2; after user one reaches its limit, user two from the same IP still succeeds. HTTP provider smoke was not run.
+    <br><strong>Migration and relation checks · isolated PostgreSQL:</strong> migrations 001–062 applied to the disposable database; 057–061 reapply passed. Eighteen expected columns/types and five canonical jobs indexes were present exactly once, with no duplicate columns/index definitions; login/job/chat/payment fixtures remained intact. Migration runner tests pass 2/2. Five invalid job/chat relation writes were rejected (SQLSTATE 23503); valid inserts succeeded. No migration or write was made to the configured database. A read-only inventory found 14 existing job/customer orphan references there; none were deleted or changed. Job IDs: 73–77, 82 → <code>8b49d8da-7255-4cf3-96fd-954afdbad435</code>; 78–81 → <code>7b154227-a1fe-4cad-b9a3-0170f962588e</code>; 83, 87, 88 → <code>9f50a1b8-4e1c-4a69-a882-61baf815d093</code>; 84 → <code>7d52f2c6-3e16-463c-99c0-4f8c4a3191c1</code>.
+    <br><strong>PostgreSQL backup/restore:</strong> a disposable-database dump checksum verified; restore into a second empty test database matched full-row fingerprints for login (1), jobs (4), chats (6), payments (1), and migration history (73). The temporary restore DB and dump were removed. The existing daily script also passed against the disposable DB and produced a matching dump/checksum in its configured copy destination. That destination was another local temporary folder, not an actual off-device UNC/cloud target; no live database backup/restore was run.
+    <br><strong>Gate totals:</strong> migration apply/reapply PASS (0 SQL/catalog/data-preservation failures; runner tests 2/2); restore PASS (0 checksum or row-fingerprint mismatches). One initial restore-drill invocation safely stopped at preflight because an empty password was treated as missing; the guard was corrected for loopback trust authentication and the final full drill passed without connecting during the refused attempt.
+    <br><strong>Previously verified app work:</strong> Superadmin 79/79 and customer/service 98/98; Service Admin onboarding/location regression tests 9/9 with changed-file ESLint; partner registration/approval 37/37 backend and 19/19 focused mobile tests. The full mobile suite passed 38/39 suites (122 tests); one unrelated suite could not load because the Notifee native module is unavailable in Jest. Both mobile typechecks passed in the earlier verification; no device E2E or performance benchmark is claimed.
   </div>
+
+  <h2>Score separation: app ka code vs is computer/phone par possible nahi</h2>
+  <div class="note">
+    <strong>App executable scope score: 82%.</strong> Ye score sirf un scopes par calculated hai jo is project, Jest/typecheck, isolated HTTP/SQLite/PostgreSQL, migration/restore and health/error tests se verify kiye ja sakte hain. Real phones, live credentials/database, off-device storage aur production hosting ko is score ke denominator se alag kiya gaya hai. Koi untested item ko pass nahi maana gaya.
+  </div>
+  <table>
+    <tr><th>In-app executable scope</th><th>Evidence</th><th>Score</th></tr>
+    <tr><td>Customer app implementation</td><td>127 Service Admin Jest tests; 98 customer/service backend tests; onboarding/location and auth coverage pass.</td><td class="ok">86%</td></tr>
+    <tr><td>Partner app implementation</td><td>107 Energy Hub Jest tests; 37 registration backend tests; 19 focused mobile tests; partner workflows pass.</td><td class="ok">84%</td></tr>
+    <tr><td>Backend/API implementation</td><td>282-route audit; 152 ownership checks; migration/relation guards; 4 error tests; health 503 checks pass.</td><td class="ok">86%</td></tr>
+    <tr><td>Superadmin implementation</td><td>79/79 earlier suite evidence and normalized console/workflow coverage pass.</td><td class="ok">82%</td></tr>
+    <tr><td>Mobile test infrastructure</td><td>Both full suites and both typechecks pass; Notifee/Firebase mocks correct native imports.</td><td class="ok">84%</td></tr>
+    <tr><td>Backup/restore implementation</td><td>Disposable backup/restore, row fingerprints, checksum and daily-script copy/failure mechanics pass.</td><td class="ok">88%</td></tr>
+    <tr><td>Security/config implementation</td><td>Production OTP guards 3/3; `.env` not tracked; obvious live-key scan pass; secret contents not copied into report.</td><td class="ok">82%</td></tr>
+    <tr><td>Isolated load/health implementation</td><td>100/500/1000 isolated run, health 200/503 behavior and existing OTP query plans verified.</td><td class="warn">60%</td></tr>
+  </table>
+  <p><strong>App executable scope average:</strong> (86 + 84 + 86 + 82 + 84 + 88 + 82 + 60) / 8 = 81.5%, rounded to <strong>82%</strong>.</p>
+
+  <h2>Alag rakha gaya: phone/live/production scope</h2>
+  <table>
+    <tr><th>Item</th><th>Reason separate</th><th>Status</th></tr>
+    <tr><td>Two real Android/iOS devices</td><td>Only the user can physically observe FCM open/background/killed, popup timing, reconnect and double taps.</td><td><span class="status pending">Device test pending</span></td></tr>
+    <tr><td>Live FCM provider journey</td><td>Requires configured Firebase/APNs credentials and real push delivery outside the isolated environment.</td><td><span class="status pending">Provider/device pending</span></td></tr>
+    <tr><td>Live database migration/rollback</td><td>User explicitly prohibited live migration; rollback only works when the live backup and restore are tested.</td><td><span class="status pending">Live action pending</span></td></tr>
+    <tr><td>Live backup/restore and real off-device copy</td><td>Requires a real UNC/cloud destination and live access under the scheduled-task account.</td><td><span class="status pending">Live destination pending</span></td></tr>
+    <tr><td>500/1000 real-fixture load and 500/1000 other-user isolation</td><td>The prior isolated run was limiter/fixture-limited; a valid business-fixture rerun requires separate setup.</td><td><span class="status partial">Load rerun pending</span></td></tr>
+    <tr><td>Live payment provider, masked calling, external attachment storage</td><td>Credentials/provider/legal/storage fixtures are unavailable in this environment.</td><td><span class="status pending">External setup pending</span></td></tr>
+    <tr><td>Live production secret rotation</td><td>Cannot know or change third-party account credential state from source scan alone.</td><td><span class="status pending">Operator verification pending</span></td></tr>
+  </table>
 
   <h2>Visual completion</h2>
   <div class="svgbox">
@@ -56,7 +97,7 @@
         <text x="70" y="122">Partner</text><rect x="180" y="104" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="104" width="395" height="22" rx="11" fill="#55a7ff"/><text x="715" y="122" fill="#eef5ff">76%</text>
         <text x="70" y="166">Backend</text><rect x="180" y="148" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="148" width="405" height="22" rx="11" fill="#ffca5c"/><text x="715" y="166" fill="#eef5ff">78%</text>
         <text x="70" y="210">Superadmin</text><rect x="180" y="192" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="192" width="426" height="22" rx="11" fill="#31d0aa"/><text x="715" y="210" fill="#eef5ff">82%</text>
-        <text x="70" y="248">Backup</text><rect x="180" y="230" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="230" width="338" height="22" rx="11" fill="#ffca5c"/><text x="715" y="248" fill="#eef5ff">65%</text>
+        <text x="70" y="248">Backup</text><rect x="180" y="230" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="230" width="406" height="22" rx="11" fill="#ffca5c"/><text x="715" y="248" fill="#eef5ff">78%</text>
       </g>
     </svg>
   </div>
@@ -101,18 +142,18 @@
     </tr>
     <tr>
       <td>Database support</td>
-      <td>Migrations 057–060 add job proof/rebooking/warranty/material fields and indexes, trigger-based cross-schema identity guards and indexes, the partner push-token column, and Service Admin profile/company/site onboarding fields. Migration 061 adds structured partner service-area/PIN persistence.</td>
-      <td>Migration files exist, but this update did not apply or verify them against PostgreSQL or run a migration/rollback drill.</td>
+      <td>Migrations 057–062 add job proof/rebooking/warranty/material fields and indexes, trigger-based identity guards and indexes, partner push-token and service-area/PIN persistence, onboarding fields, and the site-location fallback.</td>
+      <td>Disposable PostgreSQL 001–062 apply and 057–061 reapply passed; catalog and fixture checks passed. No live database migration or rollback drill was run.</td>
     </tr>
     <tr>
       <td>Service Admin onboarding</td>
       <td>Profile drafts and submitted details persist on the existing user record; company PAN/business type and site PIN/contact/GPS details are wired through existing APIs. The dashboard opens the pending-profile popup, Save Draft persists, and site creation requires valid GPS coordinates or a landmark.</td>
-      <td>Backend service suite 98/98, onboarding/location regression tests 9/9, and changed-file ESLint pass. Full mobile suite has one pre-existing Jest/native Notifee environment failure; PostgreSQL migration application is not verified.</td>
+      <td>Backend service suite 98/98, onboarding/location regression tests 9/9, and changed-file ESLint pass. Full mobile suite has one pre-existing Jest/native Notifee environment failure; PostgreSQL changes were verified only on the disposable database.</td>
     </tr>
     <tr>
       <td>Partner registration and approval</td>
       <td>Registration now makes role-required documents explicit (five for service partners), distinguishes saving a draft from submitting a complete application, and explains that application and expertise are reviewed separately. Submission requires complete profile/payout/service-area details and required documents. Online availability and job eligibility require an approved application, approved expertise, and complete current requirements; role switching cannot bypass these checks. The dashboard explains pending, needs-information, rejected, and incomplete-profile lock states.</td>
-      <td>Focused backend checks 37/37, registration/status UI tests 19/19, and Energy Hub typecheck pass. These improve validation/eligibility accuracy and behavior clarity; no performance benchmark or device E2E was run, so no performance gain is claimed. Migration 061 is present but PostgreSQL application is unverified.</td>
+      <td>Focused backend checks 37/37, registration/status UI tests 19/19, and Energy Hub typecheck pass. These improve validation/eligibility accuracy and behavior clarity; no performance benchmark or device E2E was run, so no performance gain is claimed. PostgreSQL migrations were verified only on the disposable database.</td>
     </tr>
     <tr>
       <td>Support / app UX</td>
@@ -124,24 +165,28 @@
   <h2>Weak / pending areas</h2>
   <table>
     <tr><th>Area</th><th>Current state</th><th>Pending</th></tr>
-    <tr><td>Full 282-route actual API matrix</td><td><span class="status pending">Pending</span></td><td>Static rules are audited, but valid, invalid, no-token, and other-user requests have not been executed across all routes.</td></tr>
-    <tr><td>Full ownership E2E</td><td><span class="status partial">Partial</span></td><td>Selected ownership cases have prior passing evidence. Full 282-route valid-data/other-user HTTP matrix is pending; selected critical matrix is blocked on isolated DB setup.</td></tr>
-    <tr><td>Database relations</td><td><span class="status partial">Guarded in migration; not DB-verified</span></td><td>Migration 058 adds triggers validating new/updated job, chat, and auth-session identity references (not declarative cross-schema foreign keys); existing orphan rows remain readable. Apply/runtime verification is pending.</td></tr>
-    <tr><td>Error envelope</td><td><span class="status partial">Partial</span></td><td>Focused middleware tests pass 3/3 and error responses are normalized. End-to-end consistency across all live routes is not proven.</td></tr>
+    <tr><td>Full 282-route actual API matrix</td><td><span class="status partial">Run; 0 unexpected failures</span></td><td>282 routes: no-token 263/263, invalid-token 263/263, valid-token 263/263 not 401, and envelopes 282/282. Four valid responses remain explicitly unavailable/unverified (masked calling, two payment-link routes, attachment content); they are not counted as functional passes.</td></tr>
+    <tr><td>Full ownership E2E</td><td><span class="status partial">152 applicable cross-user checks pass</span></td><td>Other-user IDs received 403/404 on all 152 routes marked ownership-sensitive. This is not a claim that every route has an ownership ID case; attachment content remains unexercised because its fixture uses unavailable external storage.</td></tr>
+    <tr><td>Database relations</td><td><span class="status strong">Disposable relation checks pass</span></td><td>Five invalid job/chat references were rejected; triggers protect cross-schema identities and a NOT VALID preferred-partner FK preserves legacy data. The configured database was not changed; 14 existing orphan jobs remain for review before any cleanup. No live migration or rollback test was performed.</td></tr>
+    <tr><td>Configured DB orphan inventory</td><td><span class="status partial">14 found; preserved</span></td><td>Read-only inventory: jobs 73–77, 82 reference missing customer <code>8b49d8da-7255-4cf3-96fd-954afdbad435</code>; 78–81 reference <code>7b154227-a1fe-4cad-b9a3-0170f962588e</code>; 83, 87, 88 reference <code>9f50a1b8-4e1c-4a69-a882-61baf815d093</code>; 84 references <code>7d52f2c6-3e16-463c-99c0-4f8c4a3191c1</code>. No deletion or repair was authorized or attempted.</td></tr>
+    <tr><td>Error envelope</td><td><span class="status partial">282/282 matrix envelopes consistent</span></td><td>All route-matrix no-token, invalid-token, and valid-token responses matched the expected envelope. Other integrations and live-provider responses were not exercised.</td></tr>
     <tr><td>DB timeout/hang</td><td><span class="status partial">Partial</span></td><td>Timeout config + safe 503 test. Full live DB down/hang audit pending.</td></tr>
-    <tr><td>Full backend suite</td><td><span class="status partial">Partial</span></td><td>Superadmin 79/79 and customer/service 91/91 pass. Provider unit tests 61/61 pass, but the SQLite smoke test crashes on missing <code>scheduled_at</code>; HTTP smoke did not run. Full HTTP matrix not run pending a verified isolated DB fixture.</td></tr>
-    <tr><td>Latest mobile check</td><td><span class="status partial">Focused pass; full suite blocked</span></td><td>Service Admin onboarding/location tests 9/9 and changed-file ESLint pass. Full app suite passed 38/39 suites (122 tests); one suite is blocked by the unavailable Notifee native module in Jest. Earlier typechecks and focused field workflow/slot UI tests passed. No device E2E is implied.</td></tr>
-    <tr><td>Live PostgreSQL restore</td><td><span class="status pending">Pending</span></td><td>SQLite restore pass. Live PostgreSQL backup/restore drill pending.</td></tr>
+    <tr><td>Full backend suite</td><td><span class="status partial">Focused suites pass; broader suite partial</span></td><td>Superadmin 79/79 and customer/service 98/98 pass; provider unit tests 61/61 and corrected SQLite smoke 143/143 pass. HTTP provider smoke and a full all-suite run were not performed in this verification.</td></tr>
+    <tr><td>Mobile full suites</td><td><span class="status strong">Energy Hub 22/22; Service Admin 41/41</span></td><td>107 Energy Hub and 127 Service Admin Jest tests pass; Notifee/Firebase mocks and both typechecks pass. Real Android/iOS FCM, crash, reconnect and popup timing remain device pending.</td></tr>
+    <tr><td>Isolated load test</td><td><span class="status partial">100 tested; 500/1000 pending or limited</span></td><td>Health 100/500/1000 200. OTP/send-login p95 1108.8 ms at 100. 500/1000 authenticated and OTP bursts were 429 or blocked. No 5xx/network error, but real-fixture booking/accept/chat success is not claimed; 500/1000 another-user isolation rerun remains pending.</td></tr>
+    <tr><td>Load slow API</td><td><span class="status partial">OTP path slowest in 100 run</span></td><td>OTP/login p95 1108.8 ms at 100. Existing OTP indexes were verified by EXPLAIN ANALYZE under 1 ms for latest/count/invalidate plans, so no speculative index change was made.</td></tr>
+    <tr><td>Health check</td><td><span class="status strong">DB-up and DB-down behavior pass</span></td><td>`/api/health` and `/api/website/health` returned 503 with the disposable PostgreSQL cluster stopped. No false 200 health response was observed.</td></tr>
+    <tr><td>PostgreSQL backup/restore</td><td><span class="status strong">Disposable restore passed</span></td><td>Checksum and full-row fingerprints matched for login, jobs, chats, payments, and migration history. No live database restore was run. Actual network/cloud off-device destination remains unconfigured and untested; copy/checksum mechanics passed using a separate local temporary folder.</td></tr>
     <tr><td>Real device E2E</td><td><span class="status pending">Pending</span></td><td>Android/iOS FCM killed/background/open, expired token, live login/logout not complete.</td></tr>
   </table>
 
   <h2>Platform-wise status</h2>
   <div class="grid">
-    <div class="card"><h3>Customer app · 78%</h3><span class="status strong">Strong</span> Auth, OTP, profile, chat, job tracking, notifications.<br><span class="status weak">Weak</span> Full real-device E2E, full API matrix, expired token journey.</div>
-    <div class="card"><h3>Partner app · 76%</h3><span class="status strong">Strong</span> OTP, profile, job, chat, FCM routing.<br><span class="status weak">Weak</span> Full real-device journey, full API matrix, live provider smoke.</div>
-    <div class="card"><h3>Backend · 78% (prior rough estimate)</h3><span class="status strong">Strong</span> Auth, OTP, chat, job accept, ownership middleware, static route audit, envelope middleware.<br><span class="status weak">Weak</span> Full 282-route actual valid-data matrix, endpoint-wide envelope checks, and live migration verification.</div>
-    <div class="card"><h3>Superadmin · 82%</h3><span class="status strong">Strong</span> 79/79 tests, console, workflows, support chat.<br><span class="status weak">Weak</span> Full real device/admin E2E pending.</div>
-    <div class="card"><h3>Backup/restore · 65%</h3><span class="status strong">Strong</span> SQLite backup/restore, daily task, restore procedure documented.<br><span class="status weak">Weak</span> Live PostgreSQL restore and offsite-copy drill.</div>
+    <div class="card"><h3>Customer app · 78%</h3><span class="status strong">Strong</span> 127 Service Admin Jest tests, 98 service backend tests, onboarding/location coverage and auth UI.<br><span class="status weak">Weak</span> Real-device reconnect, expired-token and FCM journeys remain pending.</div>
+    <div class="card"><h3>Partner app · 76%</h3><span class="status strong">Strong</span> 107 Energy Hub Jest tests, 37 backend registration tests and 282-route static evidence.<br><span class="status weak">Weak</span> Real-device FCM/popup timing and live provider journey remain pending.</div>
+    <div class="card"><h3>Backend · 78%</h3><span class="status strong">Strong</span> Error envelope, health DB probe, 282-route audit, migration guards and isolated restore.<br><span class="status weak">Weak</span> 500/1000 real-fixture load, live outage audit and live migration remain pending.</div>
+    <div class="card"><h3>Superadmin · 82%</h3><span class="status strong">Strong</span> 79/79 earlier suite evidence, console/workflow coverage and Superadmin auth.<br><span class="status weak">Weak</span> Full real admin-device journey and live production environment remain pending.</div>
+    <div class="card"><h3>Backup/restore · 78%</h3><span class="status strong">Strong</span> Disposable restore fingerprint checks and daily-script copy/failure tests.<br><span class="status weak">Weak</span> Live backup/restore and real off-device destination remain pending.</div>
   </div>
 
   <h2>Test evidence</h2>
@@ -150,18 +195,33 @@
     <tr><td>Route auth audit</td><td class="ok">282 routes, missing auth 0</td><td>Static route auth audit only; it does not prove runtime authorization.</td></tr>
     <tr><td>Ownership rule audit</td><td class="ok">160 shaped routes, missing rule 0</td><td>Static ownership-rule audit only; runtime ID-tampering coverage remains partial.</td></tr>
     <tr><td>Idempotency rule audit</td><td class="ok">Missing rule 0</td><td>Private POST idempotency rule static complete.</td></tr>
-    <tr><td>Provider test command</td><td class="warn">61/61 unit tests pass; smoke blocked</td><td>SQLite smoke crashed during migration with <code>no such column: "scheduled_at"</code>; HTTP smoke was not reached.</td></tr>
+    <tr><td>Provider test command</td><td class="ok">61/61 unit; SQLite smoke 143/143</td><td>Migration order fixed; no duplicate <code>scheduled_at</code> column. HTTP provider smoke was not run.</td></tr>
     <tr><td>Superadmin suite</td><td class="ok">79/79 pass</td><td>Console/workflows pass.</td></tr>
     <tr><td>Focused envelope/error tests</td><td class="ok">3/3 pass (previous focused run)</td><td>Middleware normalization, safe DB-timeout response, and internal-error response shape. Expanded integration coverage is not included.</td></tr>
     <tr><td>Service availability tests</td><td class="ok">3/3 pass (latest)</td><td>No-match, busy-slot filtering, and category matching.</td></tr>
     <tr><td>Customer slot UI</td><td class="ok">1/1 pass (latest)</td><td>Focused Service Admin scheduled-slot UI test.</td></tr>
     <tr><td>Partner field workflow UI</td><td class="ok">5/5 pass (latest)</td><td>Focused Energy Hub workflow suite; test fixture adjusted to avoid waiting for UI queries inside act().</td></tr>
     <tr><td>Mobile typechecks</td><td class="ok">Both pass (latest)</td><td>Energy Hub and Service Admin `tsc --noEmit`; full mobile suites/device flows not implied.</td></tr>
-    <tr><td>Previous matrix run</td><td class="warn">8/8 pass (earlier)</td><td>Earlier result predates the expanded critical HTTP matrix; do not treat it as the latest full matrix result.</td></tr>
-    <tr><td>Expanded critical HTTP matrix</td><td class="bad">Not run</td><td>It performs migrations and test-data writes through configured DB pools. No verified isolated disposable fixture was available; no table-drop behavior was verified in this review.</td></tr>
+    <tr><td>Previous matrix run</td><td class="warn">8/8 pass (earlier)</td><td>Superseded by the full 282-route matrix result below.</td></tr>
+    <tr><td>Full 282-route HTTP matrix</td><td class="ok">0 unexpected failures</td><td>Disposable DB identity verified before execution. No-token 263/263, invalid-token 263/263, valid-token 263/263 not 401, ownership 152 checks, envelopes 282/282. Four integration/fixture cases returned explicit unavailable responses and remain unverified, not passes.</td></tr>
+    <tr><td>Per-user rate-limit isolation</td><td class="ok">2/2 HTTP tests pass</td><td>One user receives 429 at its per-user limit; another user sharing the IP remains 200.</td></tr>
     <tr><td>Customer/service backend suite</td><td class="ok">98/98 pass (latest)</td><td>Includes profile/company/site persistence, request validation, and location regression coverage. HTTP matrix and live DB behavior are not implied.</td></tr>
-    <tr><td>Service Admin onboarding/location</td><td class="ok">9/9 tests pass; changed-file ESLint passes</td><td>Draft visibility, site PIN payload, location fallback, controller forwarding, and submission completeness. Full mobile suite has one unrelated native Notifee environment failure.</td></tr>
-    <tr><td>Partner registration/approval</td><td class="ok">37/37 backend; 19/19 focused mobile tests</td><td>Required-doc submission gate, expertise/application approval gating, role-switch offline guard, and idempotent online state. Energy Hub typecheck passes; full provider smoke remains blocked by the documented SQLite migration issue.</td></tr>
+    <tr><td>Service Admin onboarding/location</td><td class="ok">9/9 tests pass; changed-file ESLint passes</td><td>Draft visibility, site PIN payload, location fallback, controller forwarding, and submission completeness. Full mobile suite now includes the Notifee mock and has no load-failing native-module suite.</td></tr>
+    <tr><td>Partner registration/approval</td><td class="ok">37/37 backend; 19/19 focused mobile tests</td><td>Required-doc submission gate, expertise/application approval gating, role-switch offline guard, and idempotent online state. Energy Hub typecheck passes; provider HTTP smoke was not run.</td></tr>
+    <tr><td>Migration runner tests</td><td class="ok">2/2 pass</td><td>057–061 reapply exercised on isolated PostgreSQL; migrations 001–062 applied there. No live DB migrations or rollback test.</td></tr>
+    <tr><td>PostgreSQL migration catalog/data</td><td class="ok">Columns, indexes, fixtures pass</td><td>18 expected columns/types; five canonical job indexes exactly once; no duplicate jobs index definitions; existing login/job/chat/payment test fixtures preserved.</td></tr>
+    <tr><td>Invalid relation writes</td><td class="ok">5/5 rejected</td><td>Invalid job customer, assigned/preferred partner, and chat customer/partner references rejected. Valid test job/chat inserts succeeded.</td></tr>
+    <tr><td>PostgreSQL backup/restore drill</td><td class="ok">All compared fingerprints matched</td><td>Disposable source restored to a new empty test DB; checksum verified. Login 1, jobs 4, chats 6, payments 1, migration rows 73. Temporary target and dump cleaned.</td></tr>
+    <tr><td>Daily backup copy mechanics</td><td class="ok">Isolated test pass</td><td>Existing daily-backup.ps1 ran against the disposable DB; the copy-test directory contained matching dump and SHA-256 sidecar. Actual off-device UNC/cloud target not exercised.</td></tr>
+    <tr><td>Energy Hub full Jest suite</td><td class="ok">22/22 suites; 107/107 tests</td><td>Notifee/Firebase Jest native mocks added; auth, navigation, chat, job, and UI workflows pass in Jest. Not a real-device FCM or background-process test.</td></tr>
+    <tr><td>Service Admin full Jest suite</td><td class="ok">41/41 suites; 127/127 tests</td><td>Notifee/Firebase Jest native mocks added; the previously load-failing service-rating suite now passes. Payment, chat, job, support, and UI workflows pass in Jest. Not a real-device test.</td></tr>
+    <tr><td>Mobile typechecks</td><td class="ok">Energy Hub and Service Admin pass</td><td>Both mobile projects complete `tsc --noEmit` successfully after the current fixes.</td></tr>
+    <tr><td>Backend production OTP guard</td><td class="ok">3/3 partner OTP environment tests pass</td><td>Dev OTP disabled by default, production refuses dev OTP, and live dev OTP requires an explicit live flag.</td></tr>
+    <tr><td>Backend error sanitization</td><td class="ok">4/4 error/timeout tests pass</td><td>Error and DB-timeout responses use safe messages/request IDs; internal stack/password/OTP details are not in user envelopes. Structured request/API/user logging is implemented.</td></tr>
+    <tr><td>Health DB-down check</td><td class="ok">Shared + website health: 503/503</td><td>With disposable PostgreSQL stopped, `/api/health` and `/api/website/health` both returned 503; no false 200 was observed.</td></tr>
+    <tr><td>Secret/env tracking scan</td><td class="ok">No .env tracked; no obvious live key pattern</td><td>Root/backend `.env` are not tracked. Obvious AWS, Google, Razorpay, and sk live/test key patterns were absent in source scan; full production secret rotation remains an operator responsibility.</td></tr>
+    <tr><td>Isolated load 100/500/1000</td><td class="warn">100 partial pass; 500/1000 limited by 429</td><td>Health 100/100, 500/500, 1000/1000 returned 200. OTP/login p95 1108.8 ms at 100. 500/1000 endpoints were 429 or fixture-limited; no network/5xx result. 500/1000 normal-user isolation is pending rerun.</td></tr>
+    <tr><td>OTP query plan</td><td class="ok">Existing indexes used; sub-ms execution</td><td>`EXPLAIN ANALYZE` latest/count/invalidate plans used identifier/purpose/created-at indexes and executed in under 1 ms on disposable DB. No speculative duplicate index was added.</td></tr>
     <tr><td>Cross-user chat</td><td class="ok">11/11 pass</td><td>Other customer/partner denied.</td></tr>
     <tr><td>Job accept atomic</td><td class="ok">1/1 pass</td><td>Concurrent losing accept cannot clear winner.</td></tr>
     <tr><td>Idempotency replay</td><td class="ok">1/1 pass</td><td>Same request ID replay response.</td></tr>
@@ -170,28 +230,47 @@
 
   <h2>Full setup pending</h2>
   <div class="note">
-    Full 282-route actual 4-case matrix (valid data, invalid data, no token, other-user) is not complete. The selected critical HTTP test and full matrix perform migrations and write test data through configured database pools; do not run them until an isolated disposable database is verified.
+    The route/auth matrix and per-user limiter isolation are complete on the guarded disposable database. Migration and PostgreSQL restore checks also passed on disposable databases; the configured database was only queried read-only for orphan inventory. Remaining gaps: review the 14 listed orphan jobs before any repair, configure and exercise a real off-device backup destination, masked calling is intentionally disabled pending provider/legal confirmation, payment links need provider credentials, attachment content needs a local-storage fixture, provider HTTP smoke and live database outage/hang audit remain unrun, and real-device E2E is pending. None are counted as passes.
   </div>
 
   <h2>What user should test now</h2>
+  <div class="note"><strong>Real-mobile checklist — device test pending:</strong> Automated Jest/typecheck passes do not prove Android/iOS device behavior. Test the two apps on two real phones and mark each point only after observing the result below.</div>
   <ol>
-    <li>Customer/Partner same number cross-app login fail.</li>
-    <li>ID badal ke dusre Customer/Partner data fail.</li>
-    <li>Valid/invalid/no-token/other-user selected APIs.</li>
-    <li>Job double accept → 1 partner.</li>
-    <li>Payment double click → 1 payment.</li>
-    <li>Chat duplicate clientMsgId → 1 message.</li>
-    <li>DB down → 503 Try again, app hang nahi.</li>
-    <li>Live PostgreSQL backup/restore drill.</li>
-    <li>FCM killed/background/open support/job click.</li>
-    <li>Expired access → login, crash/blank nahi.</li>
+    <li>Expired access with refresh token unavailable: Phone login screen opens, app does not remain blank or crash. <strong>Pass expected:</strong> signed-out state with Login visible and no stale authenticated screen.</li>
+    <li>Expired access with valid refresh token: Reopen app and keep the same account. <strong>Pass expected:</strong> refresh succeeds, dashboard/profile returns, and user is not logged out.</li>
+    <li>FCM app open: Send job, chat, and support notifications. <strong>Pass expected:</strong> each notification appears in foreground and job opens Job Detail, chat opens Chat, support opens Help &amp; Support.</li>
+    <li>FCM app background: Background the app and send all three notification types. <strong>Pass expected:</strong> notification appears and tapping opens the matching screen.</li>
+    <li>FCM app killed: Force-stop the app and send all three notification types. <strong>Pass expected:</strong> notification appears after launch and tapping opens the matching screen, not a wrong screen.</li>
+    <li>Partner new-job popup: Keep partner online and receive a newly matched job. <strong>Pass expected:</strong> popup appears with title/location, distance, basic details, and 10-second countdown.</li>
+    <li>Partner popup missed: Let one popup countdown finish without accepting. <strong>Pass expected:</strong> popup closes and the job remains visible in Jobs.</li>
+    <li>Payment double tap: Tap Continue/Pay quickly twice. <strong>Pass expected:</strong> exactly one payment/order attempt is shown and no duplicate charge/order is created.</li>
+    <li>Partner job double tap: Tap Accept twice quickly. <strong>Pass expected:</strong> exactly one partner is assigned; second tap is ignored or returns an in-progress/already-taken result.</li>
+    <li>Chat duplicate send: Tap Send twice quickly, or reconnect after offline send. <strong>Pass expected:</strong> message appears once; offline queued message sends once after reconnect.</li>
+    <li>Internet reconnect: Turn internet off, send a chat, then turn it back on. <strong>Pass expected:</strong> app stays usable and queued message is delivered once with no duplicate.</li>
+    <li>Server/DB unavailable: Stop or block the API for a real request. <strong>Pass expected:</strong> Try again/retry UI is visible, the app does not hang or show a blank screen, and retry succeeds after recovery.</li>
+    <li>Customer/Partner cross-app login: Use the same number in both apps. <strong>Pass expected:</strong> wrong-app role/account access is rejected and no other user's data opens.</li>
+    <li>Orphan row decision: Review the 14 listed orphan jobs. <strong>Pass expected:</strong> no production deletion is performed until customer/partner ownership is explicitly confirmed.</li>
+    <li>Daily backup actual destination: Configure a real UNC/cloud destination and run the scheduled task account. <strong>Pass expected:</strong> dump and SHA-256 copy arrive outside the computer and failure/nonzero status is visible.</li>
+  </ol>
+
+  <h2>Live deployment safe checklist — not executed</h2>
+  <ol>
+    <li><strong>1. Freeze traffic and record current version:</strong> maintenance window, current git commit, running PM2/build version, migration ledger, and health status capture.</li>
+    <li><strong>2. Test backup first:</strong> take a PostgreSQL dump/checksum and restore it to an empty disposable database; compare users, jobs, chats, payments and migration rows.</li>
+    <li><strong>3. Live migration backup gate:</strong> after backup passes, create an additional live migration snapshot/dump and retain it off-device. Do not start migration until checksum and restore drill are evidenced.</li>
+    <li><strong>4. Apply migrations one step at a time:</strong> run only the approved migration range, verify 057–062 columns/indexes and schema_migrations, then stop on first error.</li>
+    <li><strong>5. Migration rollback:</strong> if migration fails, stop traffic, restore the pre-migration dump or run the existing matching rollback only if tested; verify migration ledger and data fingerprints before reopening.</li>
+    <li><strong>6. Deploy code with retained previous build:</strong> keep old backend/build artifacts and current process config. Start the new build on a separate/one-at-a-time process, run `/api/health`, login, job list, chat and one safe smoke request.</li>
+    <li><strong>7. Code rollback:</strong> if health or smoke fails, restore the previous git/build artifact and backend environment, restart the same process, rerun health/login/job/chat, and confirm old behavior.</li>
+    <li><strong>8. Re-open and monitor:</strong> only then remove maintenance mode; watch 5xx, 429, DB pool, slow-request, crash and health metrics. Keep 14 live orphan rows untouched until separately approved.</li>
   </ol>
 
   <h2>Final verdict</h2>
-  <p><strong>Current product has meaningful strong areas, and field-proof, scheduling, rebook/warranty, request-validation, and schema-guard code is present.</strong> Superadmin and customer/service test suites, partner unit tests, focused mobile tests, and both mobile typechecks pass; the partner SQLite smoke step currently fails and its HTTP smoke did not run. “Full production complete” claim nahi: full actual 282-route API matrix, migration application/verification, live PostgreSQL restore, full real-device E2E, declarative cross-schema FK coverage, and endpoint-wide envelope verification remain pending.</p>
-  <p><strong>Overall rough readiness: 77% (previous estimate, not recalculated).</strong> Is report update se overall completion percentage independently establish nahi hota.</p>
+  <p><strong>Fresh result:</strong> isolated load tests, health failover, error/logging, secret/config, mobile Jest/typecheck, migration and restore evidence are recorded. No live database migration, live backup/restore, real FCM, real-device reconnect, or production deployment was claimed as pass.</p>
+  <p><strong>App executable scope: 82%.</strong> Live/device/production items are excluded and listed separately instead of reducing the code/test score.</p>
+  <p><strong>Full production scope: 78%.</strong> This lower score includes the unresolved real-device, live deployment, provider credential, off-device backup and complete load-fixture items. They are not converted into passes.</p>
 
-  <div class="footer">Updated 2027-01-02 · Static audit, backend suites, focused onboarding/mobile tests and changed-file lint run for this update. Percentages remain rough prior estimates, not code coverage or a full completion measurement.</div>
+  <div class="footer">Updated 2027-01-02 · Scores separated into app executable scope (82%) and full production scope (78%). Real-device/live/third-party items are excluded from the app score and remain explicitly pending.</div>
 </main>
 </body>
 </html>

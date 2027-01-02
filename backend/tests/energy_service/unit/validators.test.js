@@ -1,7 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createCompanySchema } = require('../../../src/validators/energy_service/company.validator');
-const { createSiteSchema } = require('../../../src/validators/energy_service/site.validator');
+const {
+  createSiteSchema,
+  updateSiteSchema,
+} = require('../../../src/validators/energy_service/site.validator');
 const { patchProfileSchema } = require('../../../src/validators/energy_service/profile.validator');
 const { createSignalSchema } = require('../../../src/validators/energy_service/field.validator');
 const {
@@ -151,6 +154,31 @@ test('accepts a format-correct test GSTIN even when its checksum is arbitrary', 
   assert.equal(parsed.data.body.gst, '27AAPFU0939F1Z0');
 });
 
+test('requires GSTIN and accepts company registration from any valid city', () => {
+  const missingGstin = createCompanySchema.safeParse({
+    body: {
+      companyName: 'Acme Steel',
+      industry: 'Manufacturing',
+      city: 'Ahmedabad',
+    },
+    query: {},
+    params: {},
+  });
+  assert.equal(missingGstin.success, false);
+
+  const otherCity = createCompanySchema.safeParse({
+    body: {
+      companyName: 'Acme Steel',
+      gst: '27AAPFU0939F1ZV',
+      industry: 'Manufacturing',
+      city: 'Ahmedabad',
+    },
+    query: {},
+    params: {},
+  });
+  assert.equal(otherCity.success, true);
+});
+
 test('rejects an invalid city', () => {
   const parsed = createCompanySchema.safeParse({
     body: {
@@ -241,6 +269,16 @@ test('requires a complete GPS pair or a landmark when creating a site', () => {
     query: {},
     params,
   }).success, false);
+});
+
+test('rejects partial GPS coordinate updates', () => {
+  const parsed = updateSiteSchema.safeParse({
+    body: { latitude: 18.52 },
+    query: {},
+    params: { id: '11111111-1111-1111-1111-111111111111' },
+  });
+  assert.equal(parsed.success, false);
+  assert.deepEqual(parsed.error.issues[0].path, ['body', 'longitude']);
 });
 
 test('requires saved profile details, site PIN, expertise, and a usable site location before submission', () => {

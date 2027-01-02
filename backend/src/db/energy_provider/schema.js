@@ -266,7 +266,10 @@ const tables = {
       customer_unreachable_latitude: { type: 'real' },
       customer_unreachable_longitude: { type: 'real' },
       customer_unreachable_accuracy_m: { type: 'real' },
-      preferred_partner_id: { type: 'int' },
+      preferred_partner_id: {
+        type: 'int',
+        references: { table: 'users', column: 'id', onDelete: 'set null' },
+      },
       parent_job_id: { type: 'int' },
       booking_kind: { type: 'text', default: 'standard' },
       warranty_until: { type: 'datetime' },

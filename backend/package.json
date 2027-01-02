@@ -11,6 +11,7 @@
     "migrate": "node database/energy_service/migrate.js",
     "audit:routes": "node scripts/audit_private_routes.js",
     "matrix:full": "node scripts/full_route_matrix.js",
+    "load:test": "node scripts/full_route_matrix.js --load-test",
     "backup": "node scripts/backup_restore.js backup",
     "restore": "node scripts/backup_restore.js restore",
     "backup:drill": "node scripts/backup_restore.js restore-drill",

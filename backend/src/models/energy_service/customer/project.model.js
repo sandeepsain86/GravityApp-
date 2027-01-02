@@ -146,10 +146,10 @@ async function updateRequest(id, companyId, fields, allowedStatuses, client) {
 async function setRequestStatus(id, companyId, fields, client) {
   await db(client).query(
     `UPDATE project_requests
-     SET status = $3,
+     SET status = $3::varchar,
          submitted_at = COALESCE(submitted_at, $4),
-         cancelled_at = CASE WHEN $3 = 'cancelled' THEN COALESCE(cancelled_at, NOW()) ELSE cancelled_at END,
-         completed_at = CASE WHEN $3 = 'completed' THEN COALESCE(completed_at, NOW()) ELSE completed_at END
+         cancelled_at = CASE WHEN $3::varchar = 'cancelled' THEN COALESCE(cancelled_at, NOW()) ELSE cancelled_at END,
+         completed_at = CASE WHEN $3::varchar = 'completed' THEN COALESCE(completed_at, NOW()) ELSE completed_at END
      WHERE id = $1 AND company_id = $2`,
     [id, companyId, fields.status, fields.submittedAt || null],
   );

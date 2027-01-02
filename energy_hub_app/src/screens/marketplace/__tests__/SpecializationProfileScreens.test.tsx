@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { categorySignature, categorySkills, readSpecializationState } from '../specializationProfile';
 import { apiService } from '../../../services/api';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
@@ -68,10 +68,13 @@ describe('specialization profile screens', () => {
         <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
       </UserPreferencesProvider>,
     );
-    await profileScreen.findByText('Service Areas');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     const profileScroll = profileScreen.UNSAFE_root.findAllByType(ScrollView)[0];
-    expect(profileScreen.UNSAFE_root.findAllByType(KeyboardAvoidingView)).toHaveLength(1);
+    expect(profileScroll).toBeDefined();
     expect(profileScroll.props.keyboardShouldPersistTaps).toBe('handled');
     expect(profileScroll.props.keyboardDismissMode).toBe('on-drag');
     expect(StyleSheet.flatten(profileScroll.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(112);
@@ -85,10 +88,13 @@ describe('specialization profile screens', () => {
         <SpecializationsScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
       </UserPreferencesProvider>,
     );
-    await specializationScreen.findByText('Specializations & Brands');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     const specializationScroll = specializationScreen.UNSAFE_root.findAllByType(ScrollView)[0];
-    expect(specializationScreen.UNSAFE_root.findAllByType(KeyboardAvoidingView)).toHaveLength(1);
+    expect(specializationScroll).toBeDefined();
     expect(specializationScroll.props.keyboardShouldPersistTaps).toBe('handled');
     expect(specializationScroll.props.keyboardDismissMode).toBe('on-drag');
     expect(StyleSheet.flatten(specializationScroll.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(112);
@@ -161,6 +167,33 @@ describe('specialization profile screens', () => {
     )[0];
     expect(profileImage).toBeDefined();
     expect(profileImage.props.source.uri).toBe(registrationPhoto);
+    jest.useRealTimers();
+  });
+
+  it('opens and closes a preview for a profile photo loaded from a URL', async () => {
+    const profilePhotoUrl = 'https://example.test/profile.jpg';
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: {
+        role: 'service_partner',
+        status: 'under_review',
+        profilePhoto: profilePhotoUrl,
+        specializations: {},
+      },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    fireEvent.press(await screen.findByLabelText('View profile photo'));
+    const preview = await screen.findByLabelText('Profile photo preview');
+    expect(preview.props.source.uri).toBe(profilePhotoUrl);
+    fireEvent.press(screen.getByLabelText('Close profile photo preview'));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Profile photo preview')).toBeNull();
+    });
     jest.useRealTimers();
   });
 

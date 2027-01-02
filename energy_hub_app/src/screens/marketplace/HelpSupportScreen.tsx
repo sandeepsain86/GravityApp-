@@ -281,14 +281,19 @@ export const HelpSupportScreen: React.FC<{ navigation: any }> = ({ navigation })
         <Text style={styles.secTitle}>Policies & guidelines</Text>
         <View style={styles.policyBlock}>
           {POLICIES.map((policy, index) => (
-            <View key={policy.label} style={[styles.policyRow, index === POLICIES.length - 1 ? null : styles.policyBorder]}>
+            <TouchableOpacity
+              key={policy.label}
+              onPress={() => navigation.navigate('Legal')}
+              activeOpacity={0.75}
+              style={[styles.policyRow, index === POLICIES.length - 1 ? null : styles.policyBorder]}
+            >
               <Ionicons name={policy.icon} size={17} color={theme.colors.primary} />
               <View style={styles.flexOne}>
                 <Text style={styles.policyLabel}>{policy.label}</Text>
                 <Text style={styles.policyNote}>{policy.note}</Text>
               </View>
               <Ionicons name="chevron-forward" size={15} color={theme.colors.textTertiary} />
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
 

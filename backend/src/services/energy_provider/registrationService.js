@@ -46,7 +46,7 @@ const normalizeServiceArea = (area) => {
   return { name, pincode };
 };
 
-const missingSubmissionRequirements = (application, documents) => {
+const missingSubmissionRequirements = (application, documents, savedProfilePhoto = '') => {
   const data = RegistrationModel.toApi(application);
   const personal = data.personalDetails || {};
   const professional = data.professionalDetails || {};
@@ -57,7 +57,7 @@ const missingSubmissionRequirements = (application, documents) => {
     document.doc_type === type && document.status !== 'rejected'
   ));
 
-  if (!String(personal.profilePhoto || '').trim()) missing.push('profile photo');
+  if (!String(personal.profilePhoto || savedProfilePhoto || '').trim()) missing.push('profile photo');
   if (!String(personal.fullName || '').trim()) missing.push('full name');
   if (!String(personal.dateOfBirth || '').trim()) missing.push('date of birth');
   if (!String(personal.address || '').trim()) missing.push('address');
@@ -613,7 +613,12 @@ const RegistrationService = {
       throw ApiError.badRequest('Professional details are required before submitting');
     }
     const uploadedDocuments = await DocumentModel.findByApplication(id);
-    const missingRequirements = missingSubmissionRequirements(application, uploadedDocuments);
+    const applicant = application.user_id ? await UserModel.findById(application.user_id) : null;
+    const missingRequirements = missingSubmissionRequirements(
+      application,
+      uploadedDocuments,
+      applicant?.profile_photo,
+    );
     if (missingRequirements.length) {
       throw ApiError.badRequest(
         `Complete your profile before submitting for approval: ${missingRequirements.join(', ')}`,
@@ -667,7 +672,7 @@ const RegistrationService = {
       throw ApiError.forbidden('Your partner application must be approved before going online');
     }
     const documents = await DocumentModel.findByApplication(application.id);
-    const missingRequirements = missingSubmissionRequirements(application, documents);
+    const missingRequirements = missingSubmissionRequirements(application, documents, user.profile_photo);
     if (missingRequirements.length) {
       throw ApiError.forbidden(
         `Complete your profile before going online: ${missingRequirements.join(', ')}`,
@@ -868,7 +873,11 @@ const RegistrationService = {
     const canGoOnline = nextUser.status === 'approved'
       && nextUser.specialization_status === 'approved'
       && application.specialization_status === 'approved'
-      && missingSubmissionRequirements(application, requiredDocuments).length === 0;
+      && missingSubmissionRequirements(
+        application,
+        requiredDocuments,
+        nextUser.profile_photo || currentUser.profile_photo,
+      ).length === 0;
     await UserModel.setOnline(nextUser.id, canGoOnline);
     nextUser = await UserModel.findById(nextUser.id);
     const token = require('../../utils/energy_provider/jwt').signAccessToken(

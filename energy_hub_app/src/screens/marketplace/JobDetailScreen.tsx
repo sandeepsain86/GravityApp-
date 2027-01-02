@@ -125,6 +125,7 @@ export const JobDetailScreen: React.FC<JobDetailScreenProps> = ({ route, navigat
   }, [job?.offerExpiresAt]);
 
   const accept = async () => {
+    if (working) return;
     if (!job || !canAcceptJob(job)) {
       await loadJob(true);
       setError('This request is no longer available. Refreshing the job list.');

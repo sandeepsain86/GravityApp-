@@ -98,13 +98,45 @@ BEFORE INSERT OR UPDATE OF user_id ON energy_provider.auth_sessions
 FOR EACH ROW
 EXECUTE FUNCTION energy_provider.assert_auth_session_user();
 
-CREATE INDEX IF NOT EXISTS energy_provider_jobs_customer_user_idx
-  ON energy_provider.jobs (customer_user_id)
-  WHERE customer_user_id IS NOT NULL;
+DO $$
+DECLARE
+  jobs_table OID := 'energy_provider.jobs'::regclass;
+  users_table OID := 'energy_provider.users'::regclass;
+  preferred_column SMALLINT;
+  user_id_column SMALLINT;
+BEGIN
+  SELECT attnum INTO preferred_column
+  FROM pg_attribute
+  WHERE attrelid = jobs_table AND attname = 'preferred_partner_id' AND NOT attisdropped;
 
-CREATE INDEX IF NOT EXISTS energy_provider_jobs_assigned_status_schedule_idx
-  ON energy_provider.jobs (assigned_partner_id, status, scheduled_at)
-  WHERE assigned_partner_id IS NOT NULL;
+  SELECT attnum INTO user_id_column
+  FROM pg_attribute
+  WHERE attrelid = users_table AND attname = 'id' AND NOT attisdropped;
+
+  IF preferred_column IS NOT NULL AND user_id_column IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = jobs_table
+         AND confrelid = users_table
+         AND contype = 'f'
+         AND conkey = ARRAY[preferred_column]
+         AND confkey = ARRAY[user_id_column]
+     ) THEN
+    ALTER TABLE energy_provider.jobs
+      ADD CONSTRAINT jobs_preferred_partner_id_fkey
+      FOREIGN KEY (preferred_partner_id)
+      REFERENCES energy_provider.users (id)
+      ON DELETE SET NULL
+      NOT VALID;
+  END IF;
+END;
+$$;
+
+CREATE INDEX IF NOT EXISTS idx_jobs_customer_user
+  ON energy_provider.jobs (customer_user_id);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_assigned_status_schedule
+  ON energy_provider.jobs (assigned_partner_id, status, scheduled_at);
 
 CREATE INDEX IF NOT EXISTS energy_provider_chat_threads_user_idx
   ON energy_provider.chat_threads (user_id)

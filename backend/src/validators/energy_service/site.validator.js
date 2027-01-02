@@ -28,6 +28,18 @@ const addressSchema = z.string().trim().min(5).max(500);
 const landmarkSchema = z.string().trim().min(2).max(160).optional();
 const pincodeSchema = z.string().trim().regex(/^[A-Za-z0-9 -]{4,12}$/, 'Enter a valid pincode.').optional();
 
+function validateCoordinatePair(data, ctx) {
+  const hasLatitude = data.latitude !== undefined;
+  const hasLongitude = data.longitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Enter both latitude and longitude.',
+      path: [hasLatitude ? 'longitude' : 'latitude'],
+    });
+  }
+}
+
 const createSiteSchema = requestSchema(
   z.object({
     siteName: z.string().trim().min(2).max(160),
@@ -48,12 +60,15 @@ const createSiteSchema = requestSchema(
   }).strict().refine((data) => data.address || data.fullAddress, {
     message: 'Address is required.',
     path: ['address'],
-  }).refine((data) => (
-    (data.latitude !== undefined && data.longitude !== undefined)
-    || (data.latitude === undefined && data.longitude === undefined && data.landmark)
-  ), {
-    message: 'Use GPS coordinates or add a nearby landmark.',
-    path: ['landmark'],
+  }).superRefine((data, ctx) => {
+    validateCoordinatePair(data, ctx);
+    if (data.latitude === undefined && data.longitude === undefined && !data.landmark) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Use GPS coordinates or add a nearby landmark.',
+        path: ['landmark'],
+      });
+    }
   }),
   uuidParam('companyId'),
 );
@@ -79,7 +94,7 @@ const updateSiteSchema = requestSchema(
     siteType: siteTypeSchema.optional(),
     isPrimary: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),
-  }).strict(),
+  }).strict().superRefine(validateCoordinatePair),
   uuidParam('id'),
 );
 

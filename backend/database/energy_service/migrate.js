@@ -40,6 +40,9 @@ const SERVICE_OPTION_SEED_FILES = [
   '011_service_selection_prototype_parity.sql',
   '017_quick_service_layer_selections.sql',
 ];
+const RECONCILE_MIGRATIONS = new Set([
+  '058_cross_schema_integrity_and_indexes.sql',
+]);
 
 async function restoreMissingDropdownSeeds(pool) {
   const client = await pool.connect();
@@ -258,16 +261,22 @@ async function migrate({ closeProviderDb = true } = {}) {
         'SELECT 1 FROM schema_migrations WHERE id = $1',
         [file],
       );
-      if (already.rowCount > 0) continue;
+      if (already.rowCount > 0 && !RECONCILE_MIGRATIONS.has(file)) continue;
 
       const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
       try {
         await pool.query('BEGIN');
         await pool.query(sql);
-        await pool.query('INSERT INTO schema_migrations (id) VALUES ($1)', [file]);
+        if (already.rowCount === 0) {
+          await pool.query('INSERT INTO schema_migrations (id) VALUES ($1)', [file]);
+        }
         await pool.query('COMMIT');
-        appliedCount += 1;
-        console.log(`Applied ${file}`);
+        if (already.rowCount > 0) {
+          console.log(`Reconciled ${file}`);
+        } else {
+          appliedCount += 1;
+          console.log(`Applied ${file}`);
+        }
       } catch (err) {
         try {
           await pool.query('ROLLBACK');

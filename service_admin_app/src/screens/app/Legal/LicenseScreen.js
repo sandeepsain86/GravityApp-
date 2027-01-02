@@ -10,6 +10,10 @@ const SECTIONS = [
     body: 'This build of the Gravity Hub Service app is licensed to the customer company workspace configured during onboarding. Use of emergency dispatch, service booking, AMC, marketplace ordering and support features is governed by the Gravity Hub service agreement and applicable order documents.',
   },
   {
+    title: 'Legal documents',
+    body: 'Customer Terms & Conditions, Partner Terms & Conditions, Privacy Policy, Refund Policy, Cancellation Policy, Disclaimer, Acceptable Use Policy, Cookie & Tracking Policy, and Data Retention & Deletion Policy are maintained in the GravityHub source under docs/legal. The public app must link only the final approved versions.',
+  },
+  {
     title: 'Acceptable use',
     body: 'Use a verified company account. Keep OTPs and API keys private. Upload only work-related photos and documents you are allowed to share. Do not misuse emergency dispatch or submit false service requests.',
   },

@@ -25,7 +25,7 @@ ALTER TABLE energy_provider.jobs
   ADD COLUMN IF NOT EXISTS customer_unreachable_accuracy_m DOUBLE PRECISION,
   ADD COLUMN IF NOT EXISTS preferred_partner_id INTEGER,
   ADD COLUMN IF NOT EXISTS parent_job_id INTEGER,
-  ADD COLUMN IF NOT EXISTS booking_kind VARCHAR(24) NOT NULL DEFAULT 'standard',
+  ADD COLUMN IF NOT EXISTS booking_kind TEXT NOT NULL DEFAULT 'standard',
   ADD COLUMN IF NOT EXISTS warranty_until TIMESTAMPTZ;
 
 ALTER TABLE energy_provider.users
@@ -35,15 +35,14 @@ ALTER TABLE energy_provider.job_quotes
   ADD COLUMN IF NOT EXISTS material_photo_ref TEXT,
   ADD COLUMN IF NOT EXISTS material_bill_ref TEXT;
 
-CREATE INDEX IF NOT EXISTS energy_provider_jobs_status_created_idx
-  ON energy_provider.jobs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_status_created
+  ON energy_provider.jobs (status, created_at);
 
-CREATE INDEX IF NOT EXISTS energy_provider_jobs_assigned_status_idx
+CREATE INDEX IF NOT EXISTS idx_jobs_assigned_status
   ON energy_provider.jobs (assigned_partner_id, status);
 
-CREATE INDEX IF NOT EXISTS energy_provider_jobs_preferred_partner_idx
-  ON energy_provider.jobs (preferred_partner_id)
-  WHERE preferred_partner_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_jobs_preferred_partner
+  ON energy_provider.jobs (preferred_partner_id);
 
 CREATE INDEX IF NOT EXISTS energy_provider_users_offer_penalty_idx
   ON energy_provider.users (offer_penalty_points);

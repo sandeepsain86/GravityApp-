@@ -7,7 +7,7 @@ This procedure backs up the shared PostgreSQL database used by the customer app,
 - PostgreSQL client tools: `pg_dump` and `pg_restore`
 - On Windows the scripts look in `C:\Program Files\PostgreSQL\18\bin` and `PG_BIN`
 - Database settings come from `backend/.env` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`)
-- Optional offsite copy: set `BACKUP_OFFSITE_DIR` to a second folder or mounted drive
+- Optional off-device copy: set `BACKUP_OFFSITE_DIR` to a reachable UNC share or cloud-synced destination on an independent account/device. A second local folder is not off-device storage.
 
 ## Daily backup
 
@@ -21,7 +21,7 @@ The Windows scheduled task in `scripts/daily-backup.ps1` runs the same command. 
 - `backups/gravityhub-<timestamp>.dump`
 - `backups/gravityhub-<timestamp>.dump.sha256`
 
-If `BACKUP_OFFSITE_DIR` is set, both files are copied there.
+If `BACKUP_OFFSITE_DIR` is set, both files are copied there and the copied dump is checked against its SHA-256 sidecar. Copy failures return a nonzero result so the existing scheduled task does not report success. The scheduled task account must have write access to the configured destination.
 
 ## Restore onto a chosen database
 
@@ -35,13 +35,13 @@ The restore command checks the SHA-256 sidecar when it is present.
 
 ## Safe restore drill
 
-The drill never overwrites the live database. It:
+The drill requires explicit `MATRIX_TEST_DB_HOST`, `MATRIX_TEST_DB_PORT`, `MATRIX_TEST_DB_USER`, and `MATRIX_TEST_DB_NAME` settings for a dedicated loopback disposable database. It refuses non-loopback hosts and database names that do not identify the disposable route-matrix database. Set `BACKUP_DIR` to a temporary path outside the repository. The drill never uses the `.env` database as its source or restore target. It:
 
 1. Creates a fresh dump and checksum
-2. Creates a disposable database
+2. Creates a new, empty disposable database
 3. Restores into that database
-4. Compares user, job, and migration counts
-5. Drops the disposable database
+4. Verifies the checksum and compares full-row fingerprints for login users, jobs, chats, payments, and migration history
+5. Drops the temporary restore database and removes the drill dump
 
 ```powershell
 npm run backup:drill

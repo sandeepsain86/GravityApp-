@@ -18,19 +18,14 @@ const EMPTY = {
   city: '',
 };
 
-// Cities offered during company registration — matches the reference
-// prototype's City <select> (Jaipur / Jodhpur / Kota / Udaipur).
-export const COMPANY_CITIES = ['Jaipur', 'Jodhpur', 'Kota', 'Udaipur'];
-
 export function CompanyForm({ initial, submitLabel, onSubmit, onBack }) {
-  const { colors, type } = useTheme();
+  const { colors } = useTheme();
   const [values, setValues] = useState({ ...EMPTY, ...initial });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
   const { groups } = useCatalog('industry');
   const industries = companyIndustryOptions(groups.industry);
-  const cityOptions = COMPANY_CITIES.map((city) => ({ value: city, label: city }));
 
   function setField(key, value) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -79,7 +74,7 @@ export function CompanyForm({ initial, submitLabel, onSubmit, onBack }) {
         helper={industries.length ? undefined : 'Unable to load industries right now.'}
       />
       <TextField
-        label="GST number"
+        label="GST number (required)"
         value={values.gst}
         onChangeText={(value) => setField('gst', value.toUpperCase())}
         error={errors.gst}
@@ -87,19 +82,21 @@ export function CompanyForm({ initial, submitLabel, onSubmit, onBack }) {
         autoCorrect={false}
         autoComplete="off"
         maxLength={15}
+        hint={gstOk ? undefined : 'Required for registration. Enter a valid 15-character GSTIN.'}
       />
       {gstOk ? (
         <Text style={[styles.verified, { color: colors.success }]}>✓ GSTIN format accepted</Text>
-      ) : (
-        <Text style={type.small}>Enter a 15-character GSTIN. For testing, a format-correct sample number is accepted.</Text>
-      )}
-      <Select
+      ) : null}
+      <TextField
         label="City"
         value={values.city}
-        placeholder="Select city..."
-        options={cityOptions}
-        onChange={(value) => setField('city', value)}
+        onChangeText={(value) => setField('city', value)}
         error={errors.city}
+        hint="Enter your city or town. Company registration supports cities across India."
+        placeholder="e.g. Pune, Ahmedabad, Bengaluru"
+        autoCapitalize="words"
+        autoCorrect={false}
+        maxLength={80}
       />
       <View style={onBack ? styles.actions : undefined}>
         {onBack ? (

@@ -18,6 +18,7 @@ import { RegistrationRedirectScreen } from '../screens/auth/RegistrationRedirect
 import { StatusScreen } from '../screens/dashboard/StatusScreen';
 import { JobsScreen } from '../screens/marketplace/JobsScreen';
 import { HelpSupportScreen } from '../screens/marketplace/HelpSupportScreen';
+import { LegalScreen } from '../screens/marketplace/LegalScreen';
 import { JobDetailScreen } from '../screens/marketplace/JobDetailScreen';
 import { MaskedCallScreen } from '../screens/marketplace/MaskedCallScreen';
 import { ChatScreen } from '../screens/marketplace/ChatScreen';
@@ -83,6 +84,7 @@ export type RootStackParamList = {
   Referrals: undefined;
   Notifications: undefined;
   HelpSupport: undefined;
+  Legal: undefined;
   Specializations: undefined;
   JobCompleted: {
     jobId?: number;
@@ -142,6 +144,7 @@ const AuthenticatedScreens = (
     <Stack.Screen name="Referrals" component={ReferralsScreen} />
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
     <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
+    <Stack.Screen name="Legal" component={LegalScreen} />
     <Stack.Screen name="Specializations" component={SpecializationsScreen} />
     <Stack.Screen name="JobCompleted" component={JobCompletedScreen} />
     <Stack.Screen name="Workshop" component={WorkshopScreen} />
@@ -181,16 +184,32 @@ export const RootNavigator: React.FC = () => {
   const pendingFcmRef = React.useRef<any>(null);
   const openFcmChat = React.useCallback(async (remote: any) => {
     const data = remote && remote.data;
-    if (data?.type === 'support') {
+    if (data?.type === 'support' || data?.type === 'support_chat') {
+      if (navigationRef.isReady()) {
+        navigationRef.navigate('HelpSupport');
+      } else {
+        pendingFcmRef.current = remote;
+      }
+      return;
+    }
+    if (data?.type === 'support_chat_open') {
       const payload = await apiService.openSupportChat();
       const chat = payload?.data || payload;
       navigationRef.navigate('ChatScreen', { type: 'support', chatId: chat.chatId });
       return;
     }
-    if (data?.type === 'job' && data.jobId) {
-      const payload = await apiService.openJobChat(data.jobId);
-      const chat = payload?.data || payload;
-      navigationRef.navigate('ChatScreen', { type: 'job', chatId: chat.chatId, jobId: Number(data.jobId) });
+    if (
+      (data?.type === 'job' || data?.type === 'job_update')
+      && data.jobId
+      && data.route !== 'ChatScreen'
+      && data.route !== 'JobMessages'
+    ) {
+      if (!navigationRef.isReady()) {
+        pendingFcmRef.current = remote;
+        return;
+      }
+      const response = await apiService.getJob(data.jobId);
+      navigationRef.navigate('JobDetail', { jobId: Number(data.jobId), job: response.data });
       return;
     }
     if (data?.type !== 'job_message' || !data.jobId) return;

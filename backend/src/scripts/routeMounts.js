@@ -32,9 +32,6 @@ const ROUTE_MOUNTS = {
 };
 
 const PUBLIC_FILES = new Set([
-  'energy_service/auth.routes.js',
-  'energy_provider/auth.js',
-  'superadmin/auth.routes.js',
   'energy_website/health.routes.js',
 ]);
 
