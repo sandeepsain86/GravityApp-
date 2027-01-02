@@ -1,6 +1,8 @@
 ﻿const express = require('express');
 const router = express.Router();
 const { authenticate, requireApprovedPartner } = require('../../middleware/energy_provider/auth');
+const { validate } = require('../../middleware/energy_provider/validate');
+const schemas = require('../../validators/energy_provider/job.validator');
 const {
   listOpenJobs,
   listMyJobs,
@@ -21,6 +23,9 @@ const {
   submitEstimate,
   savePhotos,
   requestCompletionOtp,
+  requestStartOtp,
+  verifyStartOtp,
+  markCustomerUnreachable,
   customerPaymentStatus,
   completeDemoCustomerPayment,
   completeJob,
@@ -46,13 +51,16 @@ router.get('/:id', getJob);
 router.get('/:id/customer-payment', customerPaymentStatus);
 router.post('/:id/customer-demo-payment', completeDemoCustomerPayment);
 // Acceptance
-router.post('/:id/accept', acceptJob);
-router.post('/:id/decline', declineJob);
+router.post('/:id/accept', validate(schemas.emptyJob), acceptJob);
+router.post('/:id/decline', validate(schemas.emptyJob), declineJob);
 // Five step field workflow
-router.post('/:id/workflow/check-in', checkIn);
-router.post('/:id/workflow/arrival-check', checkArrival);
+router.post('/:id/workflow/check-in', validate(schemas.locationBody), checkIn);
+router.post('/:id/workflow/arrival-check', validate(schemas.locationBody), checkArrival);
+router.post('/:id/workflow/request-start-otp', validate(schemas.emptyJob), requestStartOtp);
+router.post('/:id/workflow/verify-start-otp', validate(schemas.startOtpBody), verifyStartOtp);
+router.post('/:id/workflow/customer-unreachable', validate(schemas.unreachableBody), markCustomerUnreachable);
 router.get('/:id/cancellation', getCancellationCase);
-router.post('/:id/cancellation', requestCancellation);
+router.post('/:id/cancellation', validate(schemas.reasonBody), requestCancellation);
 router.post('/:id/cancellation/feedback', submitCancellationFeedback);
 router.post('/:id/expert-assistance', requestExpertAssistance);
 router.post('/:id/workflow/location', recordLiveLocation);

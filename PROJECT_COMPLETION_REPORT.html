@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>GravityHub Project Completion Report</title>
+  <style>
+    :root{--bg:#07111f;--card:#101c2d;--card2:#16263a;--text:#eef5ff;--muted:#9fb1c8;--green:#31d0aa;--yellow:#ffca5c;--red:#ff6b73;--blue:#55a7ff;--purple:#b78cff}
+    *{box-sizing:border-box} body{margin:0;background:linear-gradient(135deg,#07111f,#0b1930);color:var(--text);font-family:Segoe UI,Arial,sans-serif;line-height:1.55}
+    main{max-width:1180px;margin:auto;padding:34px 20px 70px}
+    h1{font-size:34px;margin:0 0 8px} h2{font-size:24px;margin:34px 0 14px} h3{font-size:18px;margin:0 0 8px}
+    .sub{color:var(--muted);font-size:16px}.date{color:var(--yellow);font-weight:700}
+    .hero{padding:28px;border:1px solid #263a55;border-radius:18px;background:radial-gradient(circle at top right,#19345a,#101c2d 45%)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:18px}
+    .card{background:var(--card);border:1px solid #263a55;border-radius:14px;padding:17px}
+    .card2{background:var(--card2);border:1px solid #314761;border-radius:14px;padding:15px}
+    .percent{font-size:33px;font-weight:800}.green{color:var(--green)}.yellow{color:var(--yellow)}.red{color:var(--red)}.blue{color:var(--blue)}
+    .bar{height:10px;background:#26384d;border-radius:20px;overflow:hidden;margin-top:10px}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--blue));border-radius:20px}
+    .status{display:inline-block;padding:4px 9px;border-radius:20px;font-size:12px;font-weight:700}.strong{background:#0d5d50;color:#a8ffea}.weak{background:#6d2d35;color:#ffd0d3}.pending{background:#6b5220;color:#ffe2a2}.partial{background:#243e68;color:#bfddff}
+    ul{padding-left:20px;margin:8px 0}.ok{color:#85efcf}.bad{color:#ff9aa0}.warn{color:#ffd982}
+    table{width:100%;border-collapse:collapse;margin-top:10px} th,td{padding:10px;border-bottom:1px solid #294057;text-align:left;vertical-align:top} th{color:#cde1f7}
+    .svgbox{background:#0b1625;border:1px solid #263a55;border-radius:14px;padding:16px;margin-top:14px}
+    .note{background:#1b2b41;border-left:4px solid var(--yellow);padding:13px;border-radius:8px;color:#ffe4a8}
+    .footer{margin-top:40px;color:#8298b2;font-size:13px}
+    @media(max-width:700px){h1{font-size:27px}.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="date">PROJECT COMPLETION REPORT · 2027-01-02</div>
+    <h1>GravityHub — Current Readiness Report</h1>
+    <div class="sub">Rough working-product readiness, not code coverage. Percentages are the previous rough estimates, not recalculated measurements.</div>
+    <div class="grid">
+      <div class="card"><div class="percent green">77%</div><div>Overall readiness</div><div class="bar"><i style="width:77%"></i></div></div>
+      <div class="card"><div class="percent blue">78%</div><div>Customer app</div><div class="bar"><i style="width:78%"></i></div></div>
+      <div class="card"><div class="percent blue">76%</div><div>Partner app</div><div class="bar"><i style="width:76%"></i></div></div>
+      <div class="card"><div class="percent yellow">78%</div><div>Backend</div><div class="bar"><i style="width:78%"></i></div></div>
+      <div class="card"><div class="percent green">82%</div><div>Superadmin</div><div class="bar"><i style="width:82%"></i></div></div>
+      <div class="card"><div class="percent yellow">65%</div><div>Backup/restore</div><div class="bar"><i style="width:65%"></i></div></div>
+    </div>
+  </section>
+
+  <div class="note">
+    <strong>Latest verification · 2027-01-02:</strong> static route audit found 282 routes, 0 missing auth rules, 160 ownership-shaped routes with 0 missing static rules, and 0 missing idempotency rules. Backend suites: Superadmin 79/79 and customer/service 91/91 passed; partner unit tests passed 61/61, then its SQLite smoke test crashed during migration with <code>no such column: "scheduled_at"</code>, so HTTP smoke did not run. Energy Hub and Service Admin typechecks passed; focused workflow tests passed 5/5 and 1/1. Availability tests are included in the 91 passing customer/service tests. API-envelope/error focused tests passed 3/3 in an earlier run, not rerun here. The full HTTP route matrix remains <strong>not run</strong>: it performs migrations and test-data writes against configured DB pools, and no isolated disposable DB fixture was verified.
+  </div>
+
+  <h2>Visual completion</h2>
+  <div class="svgbox">
+    <svg viewBox="0 0 900 260" width="100%" role="img" aria-label="Platform completion chart">
+      <rect x="0" y="0" width="900" height="260" rx="14" fill="#0b1625"/>
+      <g font-family="Segoe UI" font-size="14" fill="#b8c7d9">
+        <text x="30" y="38">Platform readiness</text>
+        <text x="70" y="78">Customer</text><rect x="180" y="60" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="60" width="405" height="22" rx="11" fill="#31d0aa"/><text x="715" y="78" fill="#eef5ff">78%</text>
+        <text x="70" y="122">Partner</text><rect x="180" y="104" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="104" width="395" height="22" rx="11" fill="#55a7ff"/><text x="715" y="122" fill="#eef5ff">76%</text>
+        <text x="70" y="166">Backend</text><rect x="180" y="148" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="148" width="405" height="22" rx="11" fill="#ffca5c"/><text x="715" y="166" fill="#eef5ff">78%</text>
+        <text x="70" y="210">Superadmin</text><rect x="180" y="192" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="192" width="426" height="22" rx="11" fill="#31d0aa"/><text x="715" y="210" fill="#eef5ff">82%</text>
+        <text x="70" y="248">Backup</text><rect x="180" y="230" width="520" height="22" rx="11" fill="#26384d"/><rect x="180" y="230" width="338" height="22" rx="11" fill="#ffca5c"/><text x="715" y="248" fill="#eef5ff">65%</text>
+      </g>
+    </svg>
+  </div>
+
+  <h2>Current strong areas</h2>
+  <div class="grid">
+    <div class="card2"><h3>Auth / OTP</h3><ul><li class="ok">Customer/Partner role separation</li><li class="ok">OTP hash at rest</li><li class="ok">5 wrong → 15 min block</li><li class="ok">30 sec resend, 5/hour</li><li class="ok">Production dev OTP removed</li><li class="ok">Access/refresh rotation, logout revoke</li></ul></div>
+    <div class="card2"><h3>Chat</h3><ul><li class="ok">Support/job separate</li><li class="ok">clientMsgId dedup</li><li class="ok">sending/sent/delivered/read</li><li class="ok">offline queue + retry</li><li class="ok">job closed read-only</li><li class="ok">wrong actor denied</li></ul></div>
+    <div class="card2"><h3>Job / Payment</h3><ul><li class="ok">Job accept atomic</li><li class="ok">Double accept → 1 partner</li><li class="ok">Payment idempotency existing</li><li class="ok">Webhook exact amount checks</li><li class="ok">Chat clientMsgId unique DB</li></ul></div>
+    <div class="card2"><h3>Superadmin</h3><ul><li class="ok">79/79 Superadmin tests pass</li><li class="ok">Console shares main API</li><li class="ok">Support chat reply</li><li class="ok">Existing workflows strong</li></ul></div>
+    <div class="card2"><h3>API audit</h3><ul><li class="ok">282 routes: 0 missing auth rule (static)</li><li class="ok">160 ownership-shaped routes: 0 missing static rule</li><li class="ok">0 missing idempotency rules (static)</li><li class="warn">Runtime ID-tampering coverage remains partial</li></ul></div>
+    <div class="card2"><h3>Backup</h3><ul><li class="ok">SQLite backup tested</li><li class="ok">SQLite restore tested</li><li class="ok">Restore returned original value</li><li class="ok">Daily Windows task registered</li></ul></div>
+  </div>
+
+  <h2>Latest code additions / strengthening</h2>
+  <table>
+    <tr><th>Area</th><th>Added or strengthened in code</th><th>Evidence / remaining limit</th></tr>
+    <tr>
+      <td>Partner field-job proof</td>
+      <td>Quick Service start OTP request/verification; fresh GPS and client capture time are validated, then coordinates and server verification time are recorded. Diagnosis is blocked until OTP verification. Partner can record customer-unreachable proof and a visit charge.</td>
+      <td>Backend route validation and service logic added; partner workflow screen tests 5/5 and Energy Hub typecheck pass. Live SMS/email delivery and physical-device GPS were not tested.</td>
+    </tr>
+    <tr>
+      <td>Parts / completion evidence</td>
+      <td>Parts estimate requires material photo and bill references; completion photos require material proof when parts were quoted.</td>
+      <td>Code and migration columns are present. Real upload/storage integration and applied-migration state are not verified here; demo placeholders are not real uploads.</td>
+    </tr>
+    <tr>
+      <td>Customer booking availability</td>
+      <td>Added service-slot lookup based on site, service category, partner coverage/radius, online/busy state, and existing scheduled work; selected slot is checked again when creating a standard request.</td>
+      <td>Backend availability tests 3/3 and Service Admin slot UI test 1/1 pass. Live DB/API and multi-partner concurrency are not covered by these focused tests.</td>
+    </tr>
+    <tr>
+      <td>Rebook / warranty</td>
+      <td>Completed Quick Service can be rebooked; warranty rework is limited to 7 days and creates a linked booking, with same-partner preference supported.</td>
+      <td>Backend transaction/service and customer Job Detail buttons are present. Full authenticated database E2E and real partner dispatch are pending.</td>
+    </tr>
+    <tr>
+      <td>API guardrails</td>
+      <td>Added request schemas for partner job actions and per-user API throttling in authenticated Customer/Partner request paths.</td>
+      <td>Static route audit passes; it does not prove runtime abuse limits or every payload boundary. Full HTTP matrix remains pending.</td>
+    </tr>
+    <tr>
+      <td>Database support</td>
+      <td>Migrations 057–059 add job proof/rebooking/warranty/material fields and indexes, trigger-based cross-schema identity guards and indexes, and the partner push-token column.</td>
+      <td>Migration files exist, but this update did not apply or verify them against PostgreSQL or run a migration/rollback drill.</td>
+    </tr>
+    <tr>
+      <td>Support / app UX</td>
+      <td>Support contact can use configured phone values; urgent customer job states surface human-support actions. Job history uses FlatList with refresh/retry behavior.</td>
+      <td>Mobile typechecks pass. Real support contact, call routing, and device UX were not exercised.</td>
+    </tr>
+  </table>
+
+  <h2>Weak / pending areas</h2>
+  <table>
+    <tr><th>Area</th><th>Current state</th><th>Pending</th></tr>
+    <tr><td>Full 282-route actual API matrix</td><td><span class="status pending">Pending</span></td><td>Static rules are audited, but valid, invalid, no-token, and other-user requests have not been executed across all routes.</td></tr>
+    <tr><td>Full ownership E2E</td><td><span class="status partial">Partial</span></td><td>Selected ownership cases have prior passing evidence. Full 282-route valid-data/other-user HTTP matrix is pending; selected critical matrix is blocked on isolated DB setup.</td></tr>
+    <tr><td>Database relations</td><td><span class="status partial">Guarded in migration; not DB-verified</span></td><td>Migration 058 adds triggers validating new/updated job, chat, and auth-session identity references (not declarative cross-schema foreign keys); existing orphan rows remain readable. Apply/runtime verification is pending.</td></tr>
+    <tr><td>Error envelope</td><td><span class="status partial">Partial</span></td><td>Focused middleware tests pass 3/3 and error responses are normalized. End-to-end consistency across all live routes is not proven.</td></tr>
+    <tr><td>DB timeout/hang</td><td><span class="status partial">Partial</span></td><td>Timeout config + safe 503 test. Full live DB down/hang audit pending.</td></tr>
+    <tr><td>Full backend suite</td><td><span class="status partial">Partial</span></td><td>Superadmin 79/79 and customer/service 91/91 pass. Provider unit tests 61/61 pass, but the SQLite smoke test crashes on missing <code>scheduled_at</code>; HTTP smoke did not run. Full HTTP matrix not run pending a verified isolated DB fixture.</td></tr>
+    <tr><td>Latest mobile check</td><td><span class="status strong">Focused checks pass</span></td><td>Energy Hub and Service Admin typechecks pass; focused field workflow 5/5 and slot UI 1/1 pass. This is not a full app suite or device E2E.</td></tr>
+    <tr><td>Live PostgreSQL restore</td><td><span class="status pending">Pending</span></td><td>SQLite restore pass. Live PostgreSQL backup/restore drill pending.</td></tr>
+    <tr><td>Real device E2E</td><td><span class="status pending">Pending</span></td><td>Android/iOS FCM killed/background/open, expired token, live login/logout not complete.</td></tr>
+  </table>
+
+  <h2>Platform-wise status</h2>
+  <div class="grid">
+    <div class="card"><h3>Customer app · 78%</h3><span class="status strong">Strong</span> Auth, OTP, profile, chat, job tracking, notifications.<br><span class="status weak">Weak</span> Full real-device E2E, full API matrix, expired token journey.</div>
+    <div class="card"><h3>Partner app · 76%</h3><span class="status strong">Strong</span> OTP, profile, job, chat, FCM routing.<br><span class="status weak">Weak</span> Full real-device journey, full API matrix, live provider smoke.</div>
+    <div class="card"><h3>Backend · 78% (prior rough estimate)</h3><span class="status strong">Strong</span> Auth, OTP, chat, job accept, ownership middleware, static route audit, envelope middleware.<br><span class="status weak">Weak</span> Full 282-route actual valid-data matrix, endpoint-wide envelope checks, and live migration verification.</div>
+    <div class="card"><h3>Superadmin · 82%</h3><span class="status strong">Strong</span> 79/79 tests, console, workflows, support chat.<br><span class="status weak">Weak</span> Full real device/admin E2E pending.</div>
+    <div class="card"><h3>Backup/restore · 65%</h3><span class="status strong">Strong</span> SQLite backup/restore, daily task, restore procedure documented.<br><span class="status weak">Weak</span> Live PostgreSQL restore and offsite-copy drill.</div>
+  </div>
+
+  <h2>Test evidence</h2>
+  <table>
+    <tr><th>Test</th><th>Result</th><th>Meaning</th></tr>
+    <tr><td>Route auth audit</td><td class="ok">282 routes, missing auth 0</td><td>Static route auth audit only; it does not prove runtime authorization.</td></tr>
+    <tr><td>Ownership rule audit</td><td class="ok">160 shaped routes, missing rule 0</td><td>Static ownership-rule audit only; runtime ID-tampering coverage remains partial.</td></tr>
+    <tr><td>Idempotency rule audit</td><td class="ok">Missing rule 0</td><td>Private POST idempotency rule static complete.</td></tr>
+    <tr><td>Provider test command</td><td class="warn">61/61 unit tests pass; smoke blocked</td><td>SQLite smoke crashed during migration with <code>no such column: "scheduled_at"</code>; HTTP smoke was not reached.</td></tr>
+    <tr><td>Superadmin suite</td><td class="ok">79/79 pass</td><td>Console/workflows pass.</td></tr>
+    <tr><td>Focused envelope/error tests</td><td class="ok">3/3 pass (previous focused run)</td><td>Middleware normalization, safe DB-timeout response, and internal-error response shape. Expanded integration coverage is not included.</td></tr>
+    <tr><td>Service availability tests</td><td class="ok">3/3 pass (latest)</td><td>No-match, busy-slot filtering, and category matching.</td></tr>
+    <tr><td>Customer slot UI</td><td class="ok">1/1 pass (latest)</td><td>Focused Service Admin scheduled-slot UI test.</td></tr>
+    <tr><td>Partner field workflow UI</td><td class="ok">5/5 pass (latest)</td><td>Focused Energy Hub workflow suite; test fixture adjusted to avoid waiting for UI queries inside act().</td></tr>
+    <tr><td>Mobile typechecks</td><td class="ok">Both pass (latest)</td><td>Energy Hub and Service Admin `tsc --noEmit`; full mobile suites/device flows not implied.</td></tr>
+    <tr><td>Previous matrix run</td><td class="warn">8/8 pass (earlier)</td><td>Earlier result predates the expanded critical HTTP matrix; do not treat it as the latest full matrix result.</td></tr>
+    <tr><td>Expanded critical HTTP matrix</td><td class="bad">Not run</td><td>It performs migrations and test-data writes through configured DB pools. No verified isolated disposable fixture was available; no table-drop behavior was verified in this review.</td></tr>
+    <tr><td>Customer/service backend suite</td><td class="ok">91/91 pass (latest)</td><td>Includes the 3 service-availability cases; HTTP matrix and live DB behavior are not implied.</td></tr>
+    <tr><td>Cross-user chat</td><td class="ok">11/11 pass</td><td>Other customer/partner denied.</td></tr>
+    <tr><td>Job accept atomic</td><td class="ok">1/1 pass</td><td>Concurrent losing accept cannot clear winner.</td></tr>
+    <tr><td>Idempotency replay</td><td class="ok">1/1 pass</td><td>Same request ID replay response.</td></tr>
+    <tr><td>DB timeout safe 503</td><td class="ok">1/1 pass</td><td>Safe message/no internal leak.</td></tr>
+  </table>
+
+  <h2>Full setup pending</h2>
+  <div class="note">
+    Full 282-route actual 4-case matrix (valid data, invalid data, no token, other-user) is not complete. The selected critical HTTP test and full matrix perform migrations and write test data through configured database pools; do not run them until an isolated disposable database is verified.
+  </div>
+
+  <h2>What user should test now</h2>
+  <ol>
+    <li>Customer/Partner same number cross-app login fail.</li>
+    <li>ID badal ke dusre Customer/Partner data fail.</li>
+    <li>Valid/invalid/no-token/other-user selected APIs.</li>
+    <li>Job double accept → 1 partner.</li>
+    <li>Payment double click → 1 payment.</li>
+    <li>Chat duplicate clientMsgId → 1 message.</li>
+    <li>DB down → 503 Try again, app hang nahi.</li>
+    <li>Live PostgreSQL backup/restore drill.</li>
+    <li>FCM killed/background/open support/job click.</li>
+    <li>Expired access → login, crash/blank nahi.</li>
+  </ol>
+
+  <h2>Final verdict</h2>
+  <p><strong>Current product has meaningful strong areas, and field-proof, scheduling, rebook/warranty, request-validation, and schema-guard code is present.</strong> Superadmin and customer/service test suites, partner unit tests, focused mobile tests, and both mobile typechecks pass; the partner SQLite smoke step currently fails and its HTTP smoke did not run. “Full production complete” claim nahi: full actual 282-route API matrix, migration application/verification, live PostgreSQL restore, full real-device E2E, declarative cross-schema FK coverage, and endpoint-wide envelope verification remain pending.</p>
+  <p><strong>Overall rough readiness: 77% (previous estimate, not recalculated).</strong> Is report update se overall completion percentage independently establish nahi hota.</p>
+
+  <div class="footer">Updated 2027-01-02 · Static audit, backend suites, focused mobile tests and both mobile typechecks run for this update. Percentages remain rough prior estimates, not code coverage or a full completion measurement.</div>
+</main>
+</body>
+</html>

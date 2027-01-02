@@ -318,7 +318,7 @@ const NewJobPopup: React.FC<NewJobPopupProps> = ({
   const serviceName = job.title || job.equipment || job.referenceId || 'New service job';
   const place = job.siteArea || job.siteAddress || 'Location pending';
   const price = Number(job.serviceCharge || job.basePay || 0);
-  const priceText = price > 0 ? `₹${price.toLocaleString('en-IN')}` : 'Price after review';
+  const priceText = price > 0 ? `Earn ₹${price.toLocaleString('en-IN')}` : 'Earning after review';
   const timeText = job.scheduledAt
     ? new Date(job.scheduledAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : job.createdAt

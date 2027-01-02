@@ -419,8 +419,25 @@ export class ApiService {
     diagnosisCharge?: number;
     additionalCharges?: Array<{ description: string; amount: number }>;
     parts: any[];
+    materialPhotoRef?: string;
+    materialBillRef?: string;
   }) {
     const response = await this.client.post(`/jobs/${jobId}/workflow/estimate`, data);
+    return response.data;
+  }
+
+  async requestStartOtp(jobId: number | string) {
+    const response = await this.client.post(`/jobs/${jobId}/workflow/request-start-otp`);
+    return response.data;
+  }
+
+  async verifyStartOtp(jobId: number | string, otp: string, location: { latitude: number; longitude: number; accuracyM?: number; capturedAt?: number }) {
+    const response = await this.client.post(`/jobs/${jobId}/workflow/verify-start-otp`, { otp, location });
+    return response.data;
+  }
+
+  async markCustomerUnreachable(jobId: number | string, location: { latitude: number; longitude: number; accuracyM?: number; capturedAt?: number }, reason?: string) {
+    const response = await this.client.post(`/jobs/${jobId}/workflow/customer-unreachable`, { location, reason });
     return response.data;
   }
 

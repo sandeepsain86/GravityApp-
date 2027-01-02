@@ -50,4 +50,18 @@ async function findLatestSignoffOtp(userId, requestId, client) {
   return result.rows[0] || null;
 }
 
-module.exports = { listForUser, markRead, findLatestSignoffOtp };
+async function findLatestStartOtp(userId, requestId, client) {
+  const result = await db(client).query(
+    `SELECT metadata, created_at
+     FROM audit_logs
+     WHERE user_id = $1
+       AND entity_id = $2
+       AND action = 'customer.service.start_otp'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [userId, requestId],
+  );
+  return result.rows[0] || null;
+}
+
+module.exports = { listForUser, markRead, findLatestSignoffOtp, findLatestStartOtp };

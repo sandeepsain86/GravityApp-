@@ -19,7 +19,7 @@ function signRefresh(userId, role, sessionId) {
 function verifyRefresh(token) {
   try {
     const payload = jwt.verify(token, config.JWT_SECRET);
-    if (payload.typ !== 'refresh' || !payload.userId || !payload.role || !payload.sessionId) throw new Error();
+    if (payload.typ !== 'refresh' || !payload.userId || !payload.sessionId) throw new Error();
     return payload;
   } catch (_error) {
     throw ApiError.unauthorized('Invalid or expired refresh token');

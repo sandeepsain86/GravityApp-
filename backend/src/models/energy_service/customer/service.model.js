@@ -131,11 +131,12 @@ async function insertMarketplaceJob(record, client) {
        equipment_model, brand, issue_tags, urgency, customer_name, customer_company,
        customer_phone, customer_email, customer_user_id, site_address, site_area, latitude, longitude,
        base_pay, service_charge, priority_surcharge, cancellation_recovery_amount,
-       status, scheduled_at, customer_otp, created_at, updated_at
+       status, scheduled_at, customer_otp, preferred_partner_id, parent_job_id, booking_kind,
+       created_at, updated_at
      )
      VALUES (
        $1, 'service', 'service_partner', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-       $12, $13, $14, $15, $16, $17, $18, 0, $21, $19, $22, 'open', $20, NULL, NOW(), NOW()
+       $12, $13, $14, $15, $16, $17, $18, 0, $21, $19, $22, 'open', $20, NULL, $23, $24, $25, NOW(), NOW()
      )
      RETURNING id`,
     [
@@ -161,6 +162,9 @@ async function insertMarketplaceJob(record, client) {
       record.scheduledAt,
       record.serviceCharge || 0,
       record.cancellationRecoveryAmount || 0,
+      record.preferredPartnerId || null,
+      record.parentJobId || null,
+      record.bookingKind || 'standard',
     ],
   );
   return result.rows[0];
@@ -174,7 +178,8 @@ async function findMarketplaceJob(referenceId, client) {
             j.total_bill, j.latitude AS site_latitude, j.longitude AS site_longitude,
             j.trip_distance_km, j.trip_tracking_status, j.trip_tracking_quality,
             j.trip_tracking_accuracy_m, j.trip_tracking_updated_at, j.trip_fee_amount,
-            j.trip_fee_status,
+            j.trip_fee_status, j.start_otp_verified_at, j.customer_unreachable_at,
+            j.preferred_partner_id, j.parent_job_id, j.booking_kind, j.warranty_until,
             q.id AS quote_id, q.revision AS quote_revision,
             q.service_charge AS quote_service_charge, q.parts_total AS quote_parts_total,
             q.diagnosis_charge AS quote_diagnosis_charge,

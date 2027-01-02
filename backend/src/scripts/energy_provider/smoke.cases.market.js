@@ -14,6 +14,7 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const JobModel = require('../../models/energy_provider/JobModel');
 const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const JobService = require('../../services/energy_provider/jobService');
+const { PartnerResponseModel } = require('../../models/energy_provider/MarketplaceModels');
 const DeliveryService = require('../../services/energy_provider/deliveryService');
 const DashboardService = require('../../services/energy_provider/dashboardService');
 const EarningsService = require('../../services/energy_provider/earningsService');
@@ -203,6 +204,12 @@ module.exports = async function marketplaceCases({ partnerA, partnerB }) {
   const serviceJob = await makeJob({
     referenceId: 'EC-IND-0008',
     targetRole: 'service_partner',
+  });
+  await PartnerResponseModel.create({
+    jobId: serviceJob.id,
+    partnerId: partnerA.id,
+    response: 'offered',
+    offerExpiresAt: new Date(Date.now() + 40_000).toISOString(),
   });
   const serviceView = await JobService.listOpenJobs(partnerA);
   check('service partner cannot see the customer name before assignment', serviceView[0].customerName === 'Hidden');

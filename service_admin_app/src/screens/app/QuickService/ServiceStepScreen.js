@@ -587,28 +587,6 @@ export function ServiceStepScreen() {
           style={styles.section}
           onLayout={(event) => { sectionY.current.site = event.nativeEvent.layout.y; }}
         >
-          <ServicePriorityFields
-            priorityLevel={priorityLevel}
-            priorityOffer={priorityOffer}
-            requestedWithinHours={draft.requestedWithinHours}
-            preferredDate={draft.preferredDate}
-            preferredTime={draft.preferredTime}
-            onPriorityChange={(value) => {
-              setFormError('');
-              patch({
-                priorityLevel: value,
-                priorityOffer: minimumPriorityOffer(value),
-                requestedWithinHours: value === 'urgent' ? 2 : null,
-                preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
-                preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
-              });
-            }}
-            onPriorityOfferChange={(value) => patch({ priorityOffer: value })}
-            onRequestedWithinHoursChange={(value) => patch({ requestedWithinHours: value })}
-            onPreferredDateChange={(value) => patch({ preferredDate: value })}
-            onPreferredTimeChange={(value) => patch({ preferredTime: value })}
-          />
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <Text style={type.label} accessibilityRole="header">
             {`STEP ${sections.length + 1} — WHICH SITE?`}
           </Text>
@@ -664,6 +642,38 @@ export function ServiceStepScreen() {
             </View>
           ) : null}
           {errors.siteId ? <Text style={[type.small, { color: colors.danger }]}>{errors.siteId}</Text> : null}
+          {draft.siteId ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <ServicePriorityFields
+                priorityLevel={priorityLevel}
+                priorityOffer={priorityOffer}
+                requestedWithinHours={draft.requestedWithinHours}
+                preferredDate={draft.preferredDate}
+                preferredTime={draft.preferredTime}
+                siteId={draft.siteId}
+                categoryId={draft.categoryId}
+                categoryCode={draft.categoryCode}
+                categoryName={draft.categoryName}
+                onPriorityChange={(value) => {
+                  setFormError('');
+                  patch({
+                    priorityLevel: value,
+                    priorityOffer: minimumPriorityOffer(value),
+                    requestedWithinHours: value === 'urgent' ? 2 : null,
+                    preferredDate: value === 'standard' ? draft.preferredDate || '' : '',
+                    preferredTime: value === 'standard' ? draft.preferredTime || '' : '',
+                  });
+                }}
+                onPriorityOfferChange={(value) => patch({ priorityOffer: value })}
+                onRequestedWithinHoursChange={(value) => patch({ requestedWithinHours: value })}
+                onPreferredDateChange={(value) => patch({ preferredDate: value })}
+                onPreferredTimeChange={(value) => patch({ preferredTime: value })}
+              />
+            </>
+          ) : (
+            <Text style={type.muted}>Choose a site to see real partner availability and timing.</Text>
+          )}
         </View>
       ) : null}
     </FlowScreen>

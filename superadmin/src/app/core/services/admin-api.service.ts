@@ -103,6 +103,7 @@ export interface MilestonePaymentVerification {
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   private readonly http = inject(HttpClient);
+  private registrationsCache: { at: number; value: PlatformRegistration[] } | null = null;
 
   getOperations<T>(
     domain: string,
@@ -479,12 +480,16 @@ export class AdminApiService {
   }
 
   async getRegistrations(): Promise<PlatformRegistration[]> {
+    if (this.registrationsCache && Date.now() - this.registrationsCache.at < 30000) {
+      return this.registrationsCache.value;
+    }
     const response = await firstValueFrom(
       this.http.get<{ registrations: PlatformRegistration[] }>(
         `${API_PREFIX}/admin/registrations`,
         { withCredentials: true },
       ),
     );
+    this.registrationsCache = { at: Date.now(), value: response.registrations };
     return response.registrations;
   }
 

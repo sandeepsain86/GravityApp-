@@ -39,11 +39,11 @@ test('partner development OTP is disabled by default and production refuses to e
 
   const productionEnabled = loadConfig({ ENABLE_DEV_OTP: 'true' });
   assert.notEqual(productionEnabled.status, 0);
-  assert.match(productionEnabled.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true/);
+  assert.match(productionEnabled.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development, NODE_ENV=test, or ALLOW_LIVE_DEV_OTP=true/);
 
   const environmentMissing = loadConfig({ NODE_ENV: '', ENABLE_DEV_OTP: 'true' });
   assert.notEqual(environmentMissing.status, 0);
-  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true/);
+  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development, NODE_ENV=test, or ALLOW_LIVE_DEV_OTP=true/);
 
   const malformed = loadConfig({ ENABLE_DEV_OTP: 'yes' });
   assert.notEqual(malformed.status, 0);
@@ -58,6 +58,15 @@ test('partner development OTP can be explicitly enabled only in development', ()
   });
   assert.equal(development.status, 0, development.stderr);
   assert.deepEqual(JSON.parse(development.stdout), { nodeEnv: 'development', enabled: true });
+
+  const testMode = loadConfig({
+    NODE_ENV: 'test',
+    ENABLE_DEV_OTP: 'true',
+    DB_SSL: 'false',
+    DATABASE_URL: 'sqlite://./data/env_test.db',
+  });
+  assert.equal(testMode.status, 0, testMode.stderr);
+  assert.deepEqual(JSON.parse(testMode.stdout), { nodeEnv: 'test', enabled: true });
 });
 
 test('partner live development OTP requires an explicit live flag', () => {

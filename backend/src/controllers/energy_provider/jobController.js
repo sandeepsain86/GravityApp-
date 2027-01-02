@@ -102,6 +102,18 @@ const requestCompletionOtp = asyncHandler(async (req, res) =>
   ok(res, 'Customer sign-off code requested', await JobService.requestCompletionOtp(req.user, req.params.id, req))
 );
 
+const requestStartOtp = asyncHandler(async (req, res) =>
+  ok(res, 'Customer start code requested', await JobService.requestStartOtp(req.user, req.params.id, req))
+);
+
+const verifyStartOtp = asyncHandler(async (req, res) =>
+  ok(res, 'Start OTP verified', await JobService.verifyStartOtp(req.user, req.params.id, req.body || {}, req))
+);
+
+const markCustomerUnreachable = asyncHandler(async (req, res) =>
+  ok(res, 'Customer unreachable proof saved', await JobService.markCustomerUnreachable(req.user, req.params.id, req.body || {}))
+);
+
 const customerPaymentStatus = asyncHandler(async (req, res) =>
   ok(res, 'Customer payment status fetched', await JobService.customerPaymentStatus(req.user, req.params.id))
 );
@@ -234,6 +246,9 @@ module.exports = {
   submitEstimate,
   savePhotos,
   requestCompletionOtp,
+  requestStartOtp,
+  verifyStartOtp,
+  markCustomerUnreachable,
   customerPaymentStatus,
   completeDemoCustomerPayment,
   completeJob,

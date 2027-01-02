@@ -4,9 +4,13 @@ import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, 
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { AppButton } from '../../components/AppButton';
+import Config from 'react-native-config';
 import { useAuth } from '../../providers/AuthProvider';
 import { apiService } from '../../services/api';
 import { registerThemeStyles, theme } from '../../components/theme';
+
+const SUPPORT_PHONE = String(Config.EXPO_PUBLIC_SUPPORT_PHONE || '+919983498888').replace(/[^\d+]/g, '') || '+919983498888';
+const SUPPORT_PHONE_LABEL = SUPPORT_PHONE.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
 
 /* Static help content — intentionally final: no backend required. New FAQ /
    contact entries only need a push into the arrays below. */
@@ -18,8 +22,8 @@ const build_QUICK_CONTACTS = () => ([
     bg: theme.colors.primaryLight,
     title: 'Call partner desk',
     sub: 'Mon–Sat, 9:00 AM – 7:00 PM IST',
-    value: '+91 90000 00001',
-    href: 'tel:+919000000001',
+    value: SUPPORT_PHONE_LABEL,
+    href: `tel:${SUPPORT_PHONE}`,
   },
   {
     key: 'whatsapp',
@@ -28,8 +32,8 @@ const build_QUICK_CONTACTS = () => ([
     bg: theme.colors.successLight,
     title: 'WhatsApp support',
     sub: 'Fastest replies, usually within 15 minutes',
-    value: '+91 90000 00001',
-    href: 'https://wa.me/919000000001',
+    value: SUPPORT_PHONE_LABEL,
+    href: `https://wa.me/${SUPPORT_PHONE.replace(/\D/g, '')}`,
   },
   {
     key: 'email',
@@ -185,7 +189,7 @@ export const HelpSupportScreen: React.FC<{ navigation: any }> = ({ navigation })
             <Text style={styles.urgentTitle}>Job site emergency?</Text>
             <Text style={styles.urgentCopy}>Safety first — then call the 24×7 escalation line. Keep the job reference ID handy.</Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" style={styles.urgentButton} onPress={() => void openLink('tel:+919000000002')}>
+          <TouchableOpacity accessibilityRole="button" style={styles.urgentButton} onPress={() => void openLink(`tel:${SUPPORT_PHONE}`)}>
             <Text style={styles.urgentButtonText}>Call now</Text>
           </TouchableOpacity>
         </View>

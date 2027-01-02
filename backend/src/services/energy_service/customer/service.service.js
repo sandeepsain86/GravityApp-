@@ -26,6 +26,7 @@ const {
   priorityOfferAmount,
   standardTaskCharge,
 } = require('./service-pricing');
+const { listAvailableSlots, assertSlotAvailable } = require('./service-availability.service');
 
 const MANAGE = 'customer.services.manage';
 const MARKETPLACE_CATEGORIES = {
@@ -328,6 +329,11 @@ async function presentRequest(companyId, row, client, withHistory) {
     cancellationRecoveryAmount: Number(marketplaceJob && marketplaceJob.cancellation_recovery_amount || 0),
     tripFeeAmount: marketplaceJob ? marketplaceJob.trip_fee_amount : null,
     tripFeeStatus: marketplaceJob ? marketplaceJob.trip_fee_status : null,
+    startOtpVerifiedAt: marketplaceJob ? marketplaceJob.start_otp_verified_at : null,
+    customerUnreachableAt: marketplaceJob ? marketplaceJob.customer_unreachable_at : null,
+    bookingKind: marketplaceJob ? marketplaceJob.booking_kind : 'standard',
+    warrantyUntil: marketplaceJob ? marketplaceJob.warranty_until : null,
+    assignedPartnerId: marketplaceJob ? marketplaceJob.assigned_partner_id : null,
     quote: marketplaceQuote(marketplaceJob),
     tripEstimate: presentTripEstimate(marketplaceJob),
     attachments,
@@ -427,6 +433,15 @@ async function createRequest(user, body, req) {
   try {
     const result = await withTransaction(async (client) => {
       const site = await support.assertSite(companyId, body.siteId, client);
+      if ((body.priorityLevel || 'standard') === 'standard') {
+        await assertSlotAvailable(user, {
+          siteId: body.siteId,
+          date: body.preferredDate,
+          time: body.preferredTime,
+          categoryName: flow.category.name,
+          categoryCode: flow.category.code,
+        });
+      }
       const customer = await support.ensureCustomer(user, client);
       const row = await serviceModel.insertRequest({
         customerId: customer.id,
@@ -893,6 +908,8 @@ module.exports = {
   listRequests,
   getRequest,
   getSignoffOtp,
+  getStartOtp: require('./service-trust.service').getStartOtp,
+  rebookRequest: require('./service-trust.service').rebookRequest,
   getCancellationEstimate,
   getCancellationRecoveryBalance,
   getCancellationCase,
@@ -910,6 +927,7 @@ module.exports = {
   requestHistory,
   getLiveLocation,
   getNearbyPartners,
+  listAvailability: listAvailableSlots,
   listJobMessages,
   sendJobMessage,
   setJobConversationBlock,

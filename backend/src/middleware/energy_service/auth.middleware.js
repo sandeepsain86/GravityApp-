@@ -6,6 +6,7 @@ const userModel = require('../../models/energy_service/user.model');
 const apiKeyModel = require('../../models/energy_service/apiKey.model');
 const { enforceOwnership } = require('../ownership.middleware');
 const { idempotency } = require('../idempotency.middleware');
+const { userRateLimit } = require('../userRateLimit.middleware');
 
 async function attachUser(req, user, extras) {
   if (user.status && user.status !== 'active') {
@@ -55,7 +56,10 @@ async function requireAuth(req, _res, next) {
     if (apiKeyHeader) {
       await authenticateApiKey(req, apiKeyHeader);
       await enforceOwnership(req);
-      return idempotency(req, _res, next);
+      return userRateLimit(req, _res, (rateError) => {
+        if (rateError) return next(rateError);
+        return idempotency(req, _res, next);
+      });
     }
 
     const parts = header.split(' ');
@@ -66,7 +70,10 @@ async function requireAuth(req, _res, next) {
     if (parts[1].startsWith('zsa_')) {
       await authenticateApiKey(req, parts[1]);
       await enforceOwnership(req);
-      return idempotency(req, _res, next);
+      return userRateLimit(req, _res, (rateError) => {
+        if (rateError) return next(rateError);
+        return idempotency(req, _res, next);
+      });
     }
 
     let payload;
@@ -93,7 +100,10 @@ async function requireAuth(req, _res, next) {
     await sessionModel.touchLastUsed(session.id);
     await attachUser(req, user, { authType: 'session', sessionId: session.id });
     await enforceOwnership(req);
-    return idempotency(req, _res, next);
+    return userRateLimit(req, _res, (rateError) => {
+      if (rateError) return next(rateError);
+      return idempotency(req, _res, next);
+    });
   } catch (err) {
     if (err instanceof AppError) return next(err);
     return next(err);

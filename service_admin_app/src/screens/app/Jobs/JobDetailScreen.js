@@ -338,6 +338,43 @@ export function JobDetailScreen() {
           {isDoneJob(job) ? (
             <Button title="Download GST Invoice" variant="outline" onPress={openInvoice} />
           ) : null}
+          {isDoneJob(job) && job.source === 'quick_service' ? (
+            <>
+              <Button
+                title="Book same partner again"
+                onPress={async () => {
+                  const requestId = String(job.id).startsWith('qs:') ? String(job.id).slice(3) : '';
+                  if (!requestId) return;
+                  try {
+                    const result = await customerApi.rebookServiceRequest(requestId, { samePartner: true, warranty: false });
+                    const created = result && result.serviceRequest;
+                    if (created && created.id) {
+                      navigation.navigate('ServiceDone', { requestId: created.id, serviceRequest: created });
+                    }
+                  } catch (err) {
+                    setError(getErrorMessage(err));
+                  }
+                }}
+              />
+              <Button
+                title="Request free warranty rework"
+                variant="outline"
+                onPress={async () => {
+                  const requestId = String(job.id).startsWith('qs:') ? String(job.id).slice(3) : '';
+                  if (!requestId) return;
+                  try {
+                    const result = await customerApi.rebookServiceRequest(requestId, { samePartner: true, warranty: true });
+                    const created = result && result.serviceRequest;
+                    if (created && created.id) {
+                      navigation.navigate('ServiceDone', { requestId: created.id, serviceRequest: created });
+                    }
+                  } catch (err) {
+                    setError(getErrorMessage(err));
+                  }
+                }}
+              />
+            </>
+          ) : null}
         </>
       ) : null}
       <PaymentMethodSheet

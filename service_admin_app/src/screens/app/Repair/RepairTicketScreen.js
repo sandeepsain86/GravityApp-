@@ -95,7 +95,7 @@ export function RepairTicketScreen() {
 
   return (
     <FlowScreen
-      title={bookingConfirmed ? 'Booking Confirmed' : 'Repair ticket'}
+      title={bookingConfirmed ? 'Booking received' : 'Repair ticket'}
       steps={bookingConfirmed
         ? (bookingSummary.recommendedRepairFlow
           ? ['Recommendation', 'Service Scope', 'Issue Details', 'Select Site', 'Confirm Booking', 'Done']
@@ -121,7 +121,7 @@ export function RepairTicketScreen() {
             <View style={[styles.successIcon, { backgroundColor: colors.successSurface }]}>
               <Glyph name="check" color={colors.success} size={28} />
             </View>
-            <Text style={type.display} accessibilityRole="header">Booking Confirmed!</Text>
+            <Text style={type.display} accessibilityRole="header">Booking received</Text>
             <Text style={type.body}>ID: {confirmation.ticketNumber}</Text>
             <StatusBadge label={labelStatus(confirmation.status)} status={confirmation.status} />
           </View>

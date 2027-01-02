@@ -32,8 +32,12 @@ const nodeEnv = process.env.NODE_ENV || 'development';
 const demoModeEnabled = boolEnv('DEMO_MODE_ENABLED', false);
 const devOtpEnabled = boolEnv('ENABLE_DEV_OTP', false);
 const allowLiveDevOtp = process.env.ALLOW_LIVE_DEV_OTP === 'true';
-if (devOtpEnabled && process.env.NODE_ENV !== 'development' && !allowLiveDevOtp) {
-  throw new Error('ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true.');
+if (
+  devOtpEnabled
+  && !['development', 'test'].includes(process.env.NODE_ENV)
+  && !allowLiveDevOtp
+) {
+  throw new Error('ENABLE_DEV_OTP requires NODE_ENV=development, NODE_ENV=test, or ALLOW_LIVE_DEV_OTP=true.');
 }
 const accessTokenSecret = required('ACCESS_TOKEN_SECRET');
 const placeholderSecret = 'replace-with-at-least-32-random-characters';
@@ -95,8 +99,8 @@ const env = {
   authRateLimitWindowMs: intEnv('AUTH_RATE_LIMIT_WINDOW_MS', 900000, 1000, 86400000),
   authRateLimitMax: intEnv('AUTH_RATE_LIMIT_MAX', 10, 1, 1000),
   refreshRateLimitMax: intEnv('REFRESH_RATE_LIMIT_MAX', 30, 1, 5000),
-  apiRateLimitWindowMs: intEnv('API_RATE_LIMIT_WINDOW_MS', 900000, 1000, 86400000),
-  apiRateLimitMax: intEnv('API_RATE_LIMIT_MAX', 300, 1, 10000),
+  apiRateLimitWindowMs: intEnv('API_RATE_LIMIT_WINDOW_MS', 60000, 1000, 86400000),
+  apiRateLimitMax: intEnv('API_RATE_LIMIT_MAX', 100, 1, 10000),
   otpRateLimitMax: intEnv('OTP_RATE_LIMIT_MAX', 5, 1, 100),
   lockoutMaxAttempts: intEnv('LOCKOUT_MAX_ATTEMPTS', 5, 3, 20),
   lockoutMinutes: intEnv('LOCKOUT_MINUTES', 15, 1, 1440),

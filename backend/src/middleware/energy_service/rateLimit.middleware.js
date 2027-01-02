@@ -7,7 +7,7 @@ function setSkipRateLimit(value) {
   skipRateLimit = Boolean(value);
 }
 
-function buildLimiter({ windowMs, max }) {
+function buildLimiter({ windowMs, max, keyGenerator }) {
   return rateLimit({
     windowMs,
     max,
@@ -15,6 +15,7 @@ function buildLimiter({ windowMs, max }) {
     legacyHeaders: false,
     skipSuccessfulRequests: false,
     skip: () => skipRateLimit,
+    ...(keyGenerator ? { keyGenerator } : {}),
     handler(_req, res) {
       res.status(429).json({
         success: false,

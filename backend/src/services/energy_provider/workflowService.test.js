@@ -195,6 +195,8 @@ test('linked service estimates are calculated and held for customer approval', a
     const result = await WorkflowService.submitEstimate({ id: 17 }, 501, {
       serviceCharge: 1000,
       parts: [{ name: 'Cooling fan', quantity: 2, unitCost: 125.5, lineTotal: 0 }],
+      materialPhotoRef: 'material-photo.jpg',
+      materialBillRef: 'material-bill-001',
     });
 
     assert.equal(savedQuote.status, 'pending_customer');

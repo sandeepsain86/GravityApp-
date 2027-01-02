@@ -7,9 +7,11 @@ const { pool } = require('../../config/energy_service/db');
 const routes = require('../../routes/energy_service/index');
 const { apiLimiter } = require('../../middleware/energy_service/rateLimit.middleware');
 const { requestId } = require('../../middleware/energy_service/requestId.middleware');
+const { requestTiming } = require('../../middleware/requestTiming.middleware');
 const { notFoundHandler, errorHandler } = require('../../middleware/energy_service/error.middleware');
 const { listMessages } = require('../../services/energy_service/email.service');
 const smsService = require('../../services/energy_service/sms.service');
+const { apiEnvelope } = require('../../middleware/apiEnvelope.middleware');
 
 const jsonSmall = express.json({ limit: '16kb' });
 const jsonAvatar = express.json({ limit: '1mb' });
@@ -21,11 +23,13 @@ function isAttachmentUpload(req) {
 
 function createApp() {
   const app = express();
+  app.use(apiEnvelope);
   if (env.trustProxy) app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.set('etag', false);
 
   app.use(requestId);
+  app.use(requestTiming);
   app.use(helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   }));

@@ -41,7 +41,8 @@ const UserModel = {
       `SELECT id, mobile, email, role, account_group_id, status,
               full_name, business_name, specialization_status, specialization_details,
               service_areas, travel_radius_km, is_online, is_busy,
-              current_latitude, current_longitude, location_accuracy_m, location_updated_at
+              current_latitude, current_longitude, location_accuracy_m, location_updated_at,
+              offer_penalty_points
          FROM \`${TABLE}\`
         WHERE \`role\` = ?
           AND \`status\` = 'approved'
@@ -50,12 +51,25 @@ const UserModel = {
       [role]
     ),
 
+  findApprovedServicePartners: async (handle = db) =>
+    handle.query(
+      `SELECT id, mobile, email, role, account_group_id, status,
+              full_name, business_name, specialization_status, specialization_details,
+              service_areas, travel_radius_km, is_online, is_busy,
+              current_latitude, current_longitude, location_accuracy_m, location_updated_at,
+              offer_penalty_points
+         FROM \`${TABLE}\`
+        WHERE \`role\` = 'service_partner'
+          AND \`status\` = 'approved'`,
+    ),
+
   findAvailableWithFreshLocation: async (role, freshAfter, handle = db) =>
     handle.query(
       `SELECT id, mobile, email, role, account_group_id, status,
               full_name, business_name, specialization_status, specialization_details,
               service_areas, travel_radius_km, is_online, is_busy,
-              current_latitude, current_longitude, location_accuracy_m, location_updated_at
+              current_latitude, current_longitude, location_accuracy_m, location_updated_at,
+              offer_penalty_points
          FROM \`${TABLE}\`
         WHERE \`role\` = ?
           AND \`status\` = 'approved'

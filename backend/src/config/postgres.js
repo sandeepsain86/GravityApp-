@@ -1,11 +1,14 @@
 const { Pool } = require('pg');
 const { getDatabaseConfig } = require('./shared');
 
+const poolMax = Number(process.env.DB_POOL_MAX || 15);
 const pool = new Pool({
   ...getDatabaseConfig(),
-  max: 10,
+  max: Number.isInteger(poolMax) && poolMax >= 10 && poolMax <= 20 ? poolMax : 15,
+  query_timeout: 10000,
+  statement_timeout: 10000,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
 });
 
 pool.on('error', (error) => {

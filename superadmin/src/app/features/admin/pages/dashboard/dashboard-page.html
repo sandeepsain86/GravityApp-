@@ -233,7 +233,7 @@
                   <span class="provider-podium-bar" [style.height.px]="provider.barHeight"></span>
                   <span class="provider-podium-avatar" [style.bottom.px]="provider.barHeight + 8">
                     @if (provider.profile.avatarUrl) {
-                      <img [src]="provider.profile.avatarUrl" [alt]="provider.displayName + ' profile photo'" />
+                      <img [src]="provider.profile.avatarUrl" [alt]="provider.displayName + ' profile photo'" loading="lazy" />
                     } @else {
                       <span aria-hidden="true">{{ providerInitials(provider.displayName) }}</span>
                     }

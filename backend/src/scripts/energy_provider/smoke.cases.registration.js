@@ -9,7 +9,7 @@ const JobModel = require('../../models/energy_provider/JobModel');
 const JobService = require('../../services/energy_provider/jobService');
 const config = require('../../config/energy_provider/env');
 
-const readStoredOtp = async (mobile) => (await OtpModel.findLatestForMobile(mobile)).code;
+const readStoredOtp = async (mobile) => AuthService.readTestOtp(mobile);
 
 module.exports = async function registrationCases() {
   console.log('\nPartner registration');
@@ -22,7 +22,7 @@ module.exports = async function registrationCases() {
   const startedOtp = await OtpModel.findLatestForMobile(mobile);
   check(
     'registration start stores an OTP without exposing it in test-mode responses',
-    started.otpSent && !started.devOtp && /^\d{6}$/.test(startedOtp.code),
+    started.otpSent && !started.devOtp && Boolean(startedOtp && startedOtp.code) && /^\d{6}$/.test(AuthService.readTestOtp(mobile) || ''),
   );
   await OtpModel.consume(startedOtp.id);
   const secondRoleStarted = await RegistrationService.start({
@@ -175,7 +175,7 @@ module.exports = async function registrationCases() {
   check('partner test-mode OTP responses do not expose the code', !anotherOtp.devOtp);
   await expectError(
     'login OTP cannot be used to verify registration',
-    () => AuthService.verifyOtp({ mobile: anotherMobile, otp: anotherOtpRecord.code, purpose: 'registration' }),
+    () => AuthService.verifyOtp({ mobile: anotherMobile, otp: AuthService.readTestOtp(anotherMobile), purpose: 'registration' }),
     400
   );
 
@@ -199,9 +199,10 @@ module.exports = async function registrationCases() {
     'simultaneous OTP requests issue one code and enforce the resend cooldown',
     successfulRequests.length === 1 &&
       rejectedRequests.length === 1 &&
-      rejectedRequests[0].reason.status === 400 &&
+      [400, 429].includes(rejectedRequests[0].reason.status) &&
     !successfulRequests[0].value.devOtp &&
-    /^\d{6}$/.test(latestOtp.code)
+    Boolean(latestOtp && latestOtp.code) &&
+    /^\d{6}$/.test(AuthService.readTestOtp(concurrentMobile) || '')
   );
 
   let invalidAttempts = 0;

@@ -413,6 +413,9 @@ const WorkflowService = {
     if (job.stage !== 'checked_in' && job.stage !== 'diagnosed') {
       throw ApiError.conflict('Check in at the site before saving a diagnosis');
     }
+    if (ServiceRequestSyncModel.isRequestReference(job.reference_id) && !job.start_otp_verified_at) {
+      throw ApiError.conflict('Verify the customer start OTP, with GPS proof, before saving a diagnosis');
+    }
     const trimmedFindings = String(findings || '').trim();
     if (!trimmedFindings) {
       throw ApiError.badRequest('Describe what you found on site');
@@ -500,6 +503,8 @@ const WorkflowService = {
     diagnosisCharge = 0,
     additionalCharges = [],
     parts = [],
+    materialPhotoRef,
+    materialBillRef,
   } = {}) {
     const job = await this.assertAssigned(user, jobId);
     if (!ServiceRequestSyncModel.isRequestReference(job.reference_id)) {
@@ -562,6 +567,11 @@ const WorkflowService = {
       };
     });
     const partsTotal = Math.round(cleanedParts.reduce((sum, part) => sum + part.lineTotal, 0) * 100) / 100;
+    const materialPhoto = String(materialPhotoRef || '').trim();
+    const materialBill = String(materialBillRef || '').trim();
+    if (cleanedParts.length && (!materialPhoto || !materialBill)) {
+      throw ApiError.badRequest('Upload a material photo and bill before sending a parts estimate');
+    }
     const prioritySurcharge = Number(job.priority_surcharge || 0);
     const cancellationRecoveryAmount = Number(job.cancellation_recovery_amount || 0);
     const estimate = calculateServiceEstimate(
@@ -601,6 +611,8 @@ const WorkflowService = {
         gstRate: estimate.gstRate,
         gstAmount: estimate.gstAmount,
         parts: cleanedParts,
+        materialPhotoRef: materialPhoto || null,
+        materialBillRef: materialBill || null,
         status: 'pending_customer',
         submittedBy: user.id,
       }, handle);
@@ -674,6 +686,9 @@ const WorkflowService = {
     const types = photos.map((photo) => String(photo.type || '').toLowerCase());
     if (!types.includes('before') || !types.includes('after')) {
       throw ApiError.badRequest('Both a before and an after photo are required');
+    }
+    if (quote && Array.isArray(quote.parts) && quote.parts.length && !types.includes('material')) {
+      throw ApiError.badRequest('Upload a material photo with the bill before completing photos');
     }
 
     const existing = await PhotoModel.findByJob(job.id);
@@ -786,6 +801,7 @@ const WorkflowService = {
                 \`parts_total\` = ?,
                 \`payout_amount\` = ?,
                 \`completed_at\` = ?,
+                \`warranty_until\` = ?,
                 \`updated_at\` = ?
           WHERE \`id\` = ? AND \`assigned_partner_id\` = ? AND \`status\` != 'completed'`,
         [
@@ -794,6 +810,7 @@ const WorkflowService = {
           computedPartsTotal,
           payout,
           nowIso(),
+          new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
           nowIso(),
           job.id,
           user.id,

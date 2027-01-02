@@ -12,3 +12,9 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+
+# R8 full mode can keep Room/WorkManager classes but strip the no-arg
+# constructors that AndroidX Startup creates by reflection. Without these
+# constructors the release APK crashes immediately on launch.
+-keep class * extends androidx.room.RoomDatabase { void <init>(); }
+-keep class * extends androidx.work.InputMerger { void <init>(); }

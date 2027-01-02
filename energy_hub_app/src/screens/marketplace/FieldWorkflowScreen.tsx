@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Config from 'react-native-config';
 import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { AppTextInput } from '../../components/AppTextInput';
@@ -19,6 +20,8 @@ const ISSUE_TAGS = [
   'Parameter misconfig',
   'Overcurrent',
 ];
+
+const SUPPORT_PHONE = String(Config.EXPO_PUBLIC_SUPPORT_PHONE || '+919983498888').replace(/[^\d+]/g, '') || '+919983498888';
 
 const CHECKLIST = [
   { id: 'work_completed', label: 'Work completed as agreed' },
@@ -71,6 +74,9 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
   const [additionalCharges, setAdditionalCharges] = useState<AdditionalChargeDraft[]>([]);
   const [beforePhoto, setBeforePhoto] = useState<PhotoDraft | null>(null);
   const [afterPhoto, setAfterPhoto] = useState<PhotoDraft | null>(null);
+  const [materialPhoto, setMaterialPhoto] = useState<PhotoDraft | null>(null);
+  const [materialBill, setMaterialBill] = useState('');
+  const [startOtp, setStartOtp] = useState('');
   const [customerOtp, setCustomerOtp] = useState('');
   const [otpDeliveryMessage, setOtpDeliveryMessage] = useState('');
   const [developmentOtp, setDevelopmentOtp] = useState('');
@@ -441,14 +447,15 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
     }
   };
 
-  const choosePhoto = async (type: 'before' | 'after') => {
+  const choosePhoto = async (type: 'before' | 'after' | 'material') => {
     try {
       const result = await launchImageLibraryAsync({ quality: 0.8 });
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
         const photo = { uri: asset.uri, fileName: asset.fileName || `${type}-photo.jpg` };
         if (type === 'before') setBeforePhoto(photo);
-        else setAfterPhoto(photo);
+        else if (type === 'after') setAfterPhoto(photo);
+        else setMaterialPhoto(photo);
       }
     } catch (pickerError) {
       setError(pickerError instanceof Error ? pickerError.message : 'Could not select job evidence.');
@@ -502,6 +509,12 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
           quantity: Number(part.quantity) || 1,
           unitCost: Number(part.unitCost) || 0,
         })),
+        materialPhotoRef: validParts.length
+          ? (materialPhoto?.uri || (DEMO_MODE_ENABLED ? 'demo://not-uploaded/material' : ''))
+          : undefined,
+        materialBillRef: validParts.length
+          ? (materialBill.trim() || (DEMO_MODE_ENABLED ? 'demo-material-bill' : ''))
+          : undefined,
       }));
       if (response?.success) await loadJob(true);
       return;
@@ -618,7 +631,7 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
       setError('Both before and after photos are required.');
       return;
     }
-    const response = await runAction(() => apiService.savePhotos(jobId, [
+    const photos = [
       {
         type: 'before',
         fileName: beforePhoto?.fileName || 'demo-before-photo-not-uploaded.jpg',
@@ -629,7 +642,15 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
         fileName: afterPhoto?.fileName || 'demo-after-photo-not-uploaded.jpg',
         fileRef: afterPhoto?.uri || 'demo://not-uploaded/after',
       },
-    ]), 4);
+    ];
+    if ((job?.quote?.parts || []).length) {
+      photos.push({
+        type: 'material',
+        fileName: materialPhoto?.fileName || 'demo-material-photo-not-uploaded.jpg',
+        fileRef: materialPhoto?.uri || materialBill || 'demo://not-uploaded/material',
+      });
+    }
+    const response = await runAction(() => apiService.savePhotos(jobId, photos), 4);
     if (response?.success) await loadJob(true);
   };
 
@@ -724,6 +745,12 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
             variant="outline"
             onPress={requestProviderCancellation}
             loading={working}
+            disabled={working}
+          />
+          <AppButton
+            title="Call support"
+            variant="outline"
+            onPress={() => { void Linking.openURL(`tel:${SUPPORT_PHONE}`); }}
             disabled={working}
           />
         </View>
@@ -831,6 +858,56 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                   <View style={styles.checkedIn}>
                     <Text style={styles.checkedInTitle}>Checked in at site</Text>
                     <Text style={styles.bodySmall}>{job?.checkedInAt ? new Date(job.checkedInAt).toLocaleString() : jobLocation || 'Site arrival recorded'}</Text>
+                    {/^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || '')) && !job?.startOtpVerifiedAt ? (
+                      <>
+                        <Text style={styles.body}>Ask the customer for the work-start OTP. Location and time are saved with the code.</Text>
+                        <AppButton
+                          title="Send start OTP to customer"
+                          variant="outline"
+                          onPress={() => runAction(() => apiService.requestStartOtp(jobId))}
+                          loading={working}
+                          disabled={!active || working}
+                        />
+                        <AppTextInput label="Start OTP" value={startOtp} onChangeText={setStartOtp} placeholder="6-digit code" keyboardType="number-pad" />
+                        <AppButton
+                          title="Verify start OTP"
+                          onPress={async () => {
+                            const location = await captureJobLocation({ requireFresh: true });
+                            if (location.status !== 'granted') {
+                              setError('Fresh GPS is required to verify the start OTP.');
+                              return;
+                            }
+                            await runAction(() => apiService.verifyStartOtp(jobId, startOtp, location.location));
+                          }}
+                          loading={working}
+                          disabled={!active || working || startOtp.trim().length !== 6}
+                        />
+                      </>
+                    ) : null}
+                    {job?.checkedInAt ? (
+                      <AppButton
+                        title="Customer not reachable"
+                        variant="outline"
+                        onPress={async () => {
+                          const location = await captureJobLocation({ requireFresh: true });
+                          if (location.status !== 'granted') {
+                            setError('Fresh GPS is required to record that the customer is unreachable.');
+                            return;
+                          }
+                          await runAction(() => apiService.markCustomerUnreachable(jobId, location.location, 'Customer not reachable at site'));
+                        }}
+                        loading={working}
+                        disabled={!active || working}
+                      />
+                    ) : null}
+                    {job?.checkedInAt ? (
+                      <AppButton
+                        title="Call support"
+                        variant="outline"
+                        onPress={() => { void Linking.openURL(`tel:${SUPPORT_PHONE}`); }}
+                        disabled={working}
+                      />
+                    ) : null}
                   </View>
                 ) : (
                   <>
@@ -874,6 +951,8 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                         />
                       ) : null}
                     </>
+                  ) : /^QS-\d{4}-\d{6}$/.test(String(job?.referenceId || '')) && !job?.startOtpVerifiedAt ? (
+                    <Text style={styles.body}>Verify the customer start OTP before saving a diagnosis.</Text>
                   ) : (
                   <>
                     <AppTextInput label="Findings" value={findings} onChangeText={setFindings} placeholder="What did you find? Describe the root cause of the fault." multiline styleOverride={styles.multiline} />
@@ -959,6 +1038,8 @@ export const FieldWorkflowScreen: React.FC<FieldWorkflowScreenProps> = ({
                       >
                         <Text style={styles.addPartText}>+ Add additional charge</Text>
                       </Pressable>
+                      <AppTextInput label="Material bill reference" value={materialBill} onChangeText={setMaterialBill} placeholder="Bill number or photo note" />
+                      <PhotoPicker label="Material photo" photo={materialPhoto} onPress={() => choosePhoto('material')} />
                       <AppButton title="Submit estimate for approval" onPress={saveParts} loading={working} disabled={!active} />
                     </>
                   )

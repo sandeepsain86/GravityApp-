@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { fieldApi } from '../../../api/resources';
 import { AppBar } from '../../../components/AppBar';
@@ -124,57 +124,69 @@ export function JobsScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={<AppBar title="Job History" onBack={() => navigation.goBack()} />}
       headerColor={colors.background}
-      refreshing={!loading && rows.length > 0}
-      onRefresh={() => { setLoading(true); load(); }}
       contentGap={space.section}
     >
-      <View style={[styles.metrics, tabletLayout && { gap: 12 }]}>
-        <HistoryMetric glyph="calendar" label="This year" value={String(thisYear)} tone="transit" />
-        <HistoryMetric
-          glyph="spark"
-          label="Total savings"
-          value={savings === null ? '—' : `₹${savings.toLocaleString('en-IN')}`}
-          tone="transit"
-          valueColor={colors.success}
-        />
-      </View>
-
-      <SectionHeader title="Bookings" />
-      <SegmentedControl
-        tabs={TABS.map((item) => ({ ...item, count: tabCounts[item.id] }))}
-        value={tab}
-        onChange={setTab}
-        scrollable
-      />
-
-      {error ? <Banner message={error} /> : null}
-      {loading && rows.length === 0 ? <SkeletonStack rows={4} /> : null}
-      {!loading && visible.length === 0 ? (
-        <EmptyState
-          glyph="jobs"
-          title="No jobs in this view"
-          message="Book a service or raise an emergency to see jobs here."
-          action={<Button title="Request service" onPress={() => navigation.navigate('QuickServices')} />}
-        />
-      ) : (
-        <View style={tabletLayout ? styles.tabletJobGrid : undefined}>
-          {visible.map((job) => (
-            <JobCard
-              key={job.id}
-              style={tabletLayout ? styles.tabletJobCard : undefined}
-              title={job.title}
-              code={[job.code, job.priority, job.category].filter(Boolean).join(' · ')}
-              status={job.status}
-              statusLabel={jobStatusLabel(job.status)}
-              technician={[job.engineerName, job.engineerTrade, job.estimateAmount ? `₹${job.estimateAmount}` : ''].filter(Boolean).join(' · ')}
-              location={job.location}
-              onPress={() => navigation.navigate('JobDetail', { jobId: job.id, job })}
+      <FlatList
+        style={{ flex: 1 }}
+        data={visible}
+        keyExtractor={(job) => String(job.id)}
+        numColumns={tabletLayout ? 2 : 1}
+        key={tabletLayout ? 'tablet' : 'phone'}
+        refreshing={!loading && rows.length > 0}
+        onRefresh={() => { setLoading(true); load(); }}
+        contentContainerStyle={{ gap: space.section, paddingBottom: space.section }}
+        ListHeaderComponent={(
+          <View style={{ gap: space.section }}>
+            <View style={[styles.metrics, tabletLayout && { gap: 12 }]}>
+              <HistoryMetric glyph="calendar" label="This year" value={String(thisYear)} tone="transit" />
+              <HistoryMetric
+                glyph="spark"
+                label="Total savings"
+                value={savings === null ? '—' : `₹${savings.toLocaleString('en-IN')}`}
+                tone="transit"
+                valueColor={colors.success}
+              />
+            </View>
+            <SectionHeader title="Bookings" />
+            <SegmentedControl
+              tabs={TABS.map((item) => ({ ...item, count: tabCounts[item.id] }))}
+              value={tab}
+              onChange={setTab}
+              scrollable
             />
-          ))}
-        </View>
-      )}
+            {error ? (
+              <>
+                <Banner message={error} />
+                <Button title="Retry" onPress={() => { setLoading(true); load(); }} />
+              </>
+            ) : null}
+            {loading && rows.length === 0 ? <SkeletonStack rows={4} /> : null}
+          </View>
+        )}
+        ListEmptyComponent={!loading && visible.length === 0 ? (
+          <EmptyState
+            glyph="jobs"
+            title="No jobs in this view"
+            message="Book a service or raise an emergency to see jobs here."
+            action={<Button title="Request service" onPress={() => navigation.navigate('QuickServices')} />}
+          />
+        ) : null}
+        renderItem={({ item: job }) => (
+          <JobCard
+            style={tabletLayout ? styles.tabletJobCard : undefined}
+            title={job.title}
+            code={[job.code, job.priority, job.category].filter(Boolean).join(' · ')}
+            status={job.status}
+            statusLabel={jobStatusLabel(job.status)}
+            technician={[job.engineerName, job.engineerTrade, job.estimateAmount ? `₹${job.estimateAmount}` : ''].filter(Boolean).join(' · ')}
+            location={job.location}
+            onPress={() => navigation.navigate('JobDetail', { jobId: job.id, job })}
+          />
+        )}
+      />
     </Screen>
   );
 }

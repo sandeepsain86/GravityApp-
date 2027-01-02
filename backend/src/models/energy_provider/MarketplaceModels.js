@@ -206,6 +206,8 @@ const JobQuoteModel = {
       gst_rate: record.gstRate,
       gst_amount: record.gstAmount,
       parts: JSON.stringify(record.parts || []),
+      material_photo_ref: record.materialPhotoRef || null,
+      material_bill_ref: record.materialBillRef || null,
       status: record.status,
       submitted_by: record.submittedBy,
       created_at: nowIso(),
@@ -254,6 +256,8 @@ const JobQuoteModel = {
       + parseJson(row.additional_charges, []).reduce((sum, item) => sum + Number(item.amount || 0), 0)
       + Number(row.gst_amount || 0),
     parts: parseJson(row.parts, []),
+    materialPhotoRef: row.material_photo_ref || null,
+    materialBillRef: row.material_bill_ref || null,
     status: row.status,
     decisionNote: row.decision_note || '',
     decidedAt: row.decided_at || null,

@@ -49,6 +49,7 @@ const tables = {
       bank_name: { type: 'text' },
       rating: { type: 'real', default: 0 },
       rating_count: { type: 'int', default: 0 },
+      offer_penalty_points: { type: 'int', default: 0 },
       jobs_completed: { type: 'int', default: 0 },
       // 0 = offline, 1 = online (only online partners receive offers)
       is_online: { type: 'bool', default: 0 },
@@ -87,49 +88,49 @@ const tables = {
       consumed_at: { type: 'datetime' },
       created_at: { type: 'datetime' },
     },
-
-    otp_guards: {
-      columns: {
-        key: { type: 'text', primary: true },
-        count: { type: 'int', default: 0 },
-        reset_at: { type: 'datetime' },
-        blocked_until: { type: 'datetime' },
-        updated_at: { type: 'datetime' },
-      },
-      indexes: [{ name: 'otp_guard_blocked', columns: ['blocked_until'] }],
-    },
-
-    auth_sessions: {
-      columns: {
-        id: { type: 'text', primary: true },
-        user_id: { type: 'text' },
-        role: { type: 'text' },
-        refresh_hash: { type: 'text' },
-        expires_at: { type: 'datetime' },
-        revoked_at: { type: 'datetime' },
-        created_at: { type: 'datetime' },
-      },
-
-      request_idempotency: {
-        columns: {
-          key: { type: 'text', primary: true },
-          endpoint: { type: 'text' },
-          user_id: { type: 'text' },
-          status: { type: 'text', default: 'pending' },
-          response_json: { type: 'text', long: true },
-          created_at: { type: 'datetime' },
-        },
-        indexes: [{ name: 'request_idempotency_created', columns: ['created_at'] }],
-      },
-      indexes: [
-        { name: 'auth_session_hash', columns: ['refresh_hash'], unique: true },
-        { name: 'auth_session_user', columns: ['user_id'] },
-      ],
-    },
     indexes: [
       { name: 'mobile', columns: ['mobile'] },
       { name: 'expires', columns: ['expires_at'] },
     ],
+  },
+
+  otp_guards: {
+    columns: {
+      key: { type: 'text', primary: true },
+      count: { type: 'int', default: 0 },
+      reset_at: { type: 'datetime' },
+      blocked_until: { type: 'datetime' },
+      updated_at: { type: 'datetime' },
+    },
+    indexes: [{ name: 'otp_guard_blocked', columns: ['blocked_until'] }],
+  },
+
+  auth_sessions: {
+    columns: {
+      id: { type: 'text', primary: true },
+      user_id: { type: 'text' },
+      role: { type: 'text' },
+      refresh_hash: { type: 'text' },
+      expires_at: { type: 'datetime' },
+      revoked_at: { type: 'datetime' },
+      created_at: { type: 'datetime' },
+    },
+    indexes: [
+      { name: 'auth_session_hash', columns: ['refresh_hash'], unique: true },
+      { name: 'auth_session_user', columns: ['user_id'] },
+    ],
+  },
+
+  request_idempotency: {
+    columns: {
+      key: { type: 'text', primary: true },
+      endpoint: { type: 'text' },
+      user_id: { type: 'text' },
+      status: { type: 'text', default: 'pending' },
+      response_json: { type: 'text', long: true },
+      created_at: { type: 'datetime' },
+    },
+    indexes: [{ name: 'request_idempotency_created', columns: ['created_at'] }],
   },
 
   partner_applications: {
@@ -257,6 +258,18 @@ const tables = {
       checked_in_accuracy_m: { type: 'real' },
       checked_in_at: { type: 'datetime' },
       cancellation_previous_stage: { type: 'text' },
+      start_otp_verified_at: { type: 'datetime' },
+      start_otp_latitude: { type: 'real' },
+      start_otp_longitude: { type: 'real' },
+      start_otp_accuracy_m: { type: 'real' },
+      customer_unreachable_at: { type: 'datetime' },
+      customer_unreachable_latitude: { type: 'real' },
+      customer_unreachable_longitude: { type: 'real' },
+      customer_unreachable_accuracy_m: { type: 'real' },
+      preferred_partner_id: { type: 'int' },
+      parent_job_id: { type: 'int' },
+      booking_kind: { type: 'text', default: 'standard' },
+      warranty_until: { type: 'datetime' },
       distance_km: { type: 'real', default: 0 },
       estimated_drive_minutes: { type: 'int', default: 0 },
       base_pay: { type: 'real', default: 0 },
@@ -300,6 +313,11 @@ const tables = {
       { name: 'target_role', columns: ['target_role'] },
       { name: 'marketplace_open', columns: ['target_role', 'status', 'id'] },
       { name: 'assigned', columns: ['assigned_partner_id'] },
+      { name: 'status_created', columns: ['status', 'created_at'] },
+      { name: 'assigned_status', columns: ['assigned_partner_id', 'status'] },
+      { name: 'assigned_status_schedule', columns: ['assigned_partner_id', 'status', 'scheduled_at'] },
+      { name: 'customer_user', columns: ['customer_user_id'] },
+      { name: 'preferred_partner', columns: ['preferred_partner_id'] },
     ],
   },
 
@@ -428,6 +446,8 @@ const tables = {
       gst_rate: { type: 'real', default: 0 },
       gst_amount: { type: 'real', default: 0 },
       parts: { type: 'json', default: '[]' },
+      material_photo_ref: { type: 'text' },
+      material_bill_ref: { type: 'text' },
       status: { type: 'text' },
       submitted_by: { type: 'int', references: { table: 'users', column: 'id' } },
       decision_note: { type: 'text' },
@@ -511,45 +531,45 @@ const tables = {
       read_at: { type: 'datetime' },
       created_at: { type: 'datetime' },
     },
-
-    chat_threads: {
-      columns: {
-        chat_id: { type: 'text', primary: true },
-        type: { type: 'text' },
-        job_id: { type: 'int' },
-        user_id: { type: 'text' },
-        partner_id: { type: 'text' },
-        status: { type: 'text', default: 'open' },
-        created_at: { type: 'datetime' },
-        updated_at: { type: 'datetime' },
-      },
-      indexes: [
-        { name: 'chat_thread_type_participant', columns: ['type', 'user_id', 'partner_id'] },
-        { name: 'chat_thread_job', columns: ['job_id'] },
-      ],
-    },
-
-    chat_messages: {
-      columns: {
-        id: { type: 'id' },
-        chat_id: { type: 'text', references: { table: 'chat_threads', column: 'chat_id' } },
-        sender_type: { type: 'text' },
-        sender_id: { type: 'text' },
-        body: { type: 'text', long: true },
-        client_msg_id: { type: 'text' },
-        status: { type: 'text', default: 'sent' },
-        delivered_at: { type: 'datetime' },
-        read_at: { type: 'datetime' },
-        created_at: { type: 'datetime' },
-      },
-      indexes: [
-        { name: 'chat_message_order', columns: ['chat_id', 'id'] },
-        { name: 'chat_message_client', columns: ['chat_id', 'client_msg_id'], unique: true },
-      ],
-    },
     indexes: [
       { name: 'job_message_order', columns: ['job_id', 'id'] },
       { name: 'sender_rate', columns: ['job_id', 'sender_type', 'sender_id', 'created_at'] },
+    ],
+  },
+
+  chat_threads: {
+    columns: {
+      chat_id: { type: 'text', primary: true },
+      type: { type: 'text' },
+      job_id: { type: 'int' },
+      user_id: { type: 'text' },
+      partner_id: { type: 'text' },
+      status: { type: 'text', default: 'open' },
+      created_at: { type: 'datetime' },
+      updated_at: { type: 'datetime' },
+    },
+    indexes: [
+      { name: 'chat_thread_type_participant', columns: ['type', 'user_id', 'partner_id'] },
+      { name: 'chat_thread_job', columns: ['job_id'] },
+    ],
+  },
+
+  chat_messages: {
+    columns: {
+      id: { type: 'id' },
+      chat_id: { type: 'text', references: { table: 'chat_threads', column: 'chat_id' } },
+      sender_type: { type: 'text' },
+      sender_id: { type: 'text' },
+      body: { type: 'text', long: true },
+      client_msg_id: { type: 'text' },
+      status: { type: 'text', default: 'sent' },
+      delivered_at: { type: 'datetime' },
+      read_at: { type: 'datetime' },
+      created_at: { type: 'datetime' },
+    },
+    indexes: [
+      { name: 'chat_message_order', columns: ['chat_id', 'id'] },
+      { name: 'chat_message_client', columns: ['chat_id', 'client_msg_id'], unique: true },
     ],
   },
 

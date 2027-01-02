@@ -227,7 +227,7 @@ export function ServiceAcceptedTracking({
           <ProgressStep title="Request submitted" detail={request.requestNumber} state="complete" />
           <ProgressStep
             title="Partner accepted"
-            detail={request.assignedEngineerName || 'Specialist assigned'}
+            detail={request.assignedEngineerName || 'Partner assigned'}
             state={started || complete ? 'complete' : 'active'}
           />
           <ProgressStep

@@ -25,6 +25,13 @@ function serviceCompletionPurpose(referenceId) {
   return `svc_completion:${referenceId}`;
 }
 
+function serviceStartPurpose(referenceId) {
+  if (!/^QS-\d{4}-\d{6}$/.test(String(referenceId || ''))) {
+    throw new AppError('This service request cannot receive a start code.', 400, 'INVALID_SERVICE_REQUEST');
+  }
+  return `svc_start:${referenceId}`;
+}
+
 // otp_code stores an HMAC, never the raw code, so a database copy cannot be reused.
 function hashOtp(identifier, purpose, otp) {
   return hmacSha256(env.otpHashSecret, `${identifier}:${purpose}:${otp}`);
@@ -194,4 +201,5 @@ module.exports = {
   generateOtp,
   normalizePurpose,
   serviceCompletionPurpose,
+  serviceStartPurpose,
 };

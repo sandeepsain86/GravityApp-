@@ -15,10 +15,24 @@ function partnerId(req) {
   return req.user && req.user.id ? String(req.user.id) : null;
 }
 
+function requirePartnerNumericId(id, message) {
+  if (!/^\d+$/.test(String(id || ''))) {
+    throw ApiError.notFound(message);
+  }
+}
+
+function requireCustomerUuid(id) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''))) {
+    throw new AppError('The requested resource was not found.', 404, 'NOT_FOUND');
+  }
+}
+
 async function customerOwned(table, id, req, customerColumn = 'customer_id') {
   const userId = customerId(req);
   const company = companyId(req);
-  if (!userId || !company) throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
+  if (!userId) throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
+  if (!company) throw new AppError('Create a company before using the customer panel.', 403, 'COMPANY_REQUIRED');
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM ${table} t
      JOIN customers c ON c.id = t.${customerColumn}
@@ -32,6 +46,9 @@ async function customerOwned(table, id, req, customerColumn = 'customer_id') {
 async function customerServiceRequest(id, req) {
   const userId = customerId(req);
   const company = companyId(req);
+  if (!userId) throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
+  if (!company) throw new AppError('Create a company before using the customer panel.', 403, 'COMPANY_REQUIRED');
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM service_requests r
      JOIN customers c ON c.id = r.customer_id
@@ -43,6 +60,7 @@ async function customerServiceRequest(id, req) {
 }
 
 async function customerCompany(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM company_members WHERE company_id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
     [id, customerId(req)],
@@ -51,6 +69,7 @@ async function customerCompany(id, req) {
 }
 
 async function customerSite(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM sites s
      JOIN company_members m ON m.company_id = s.company_id
@@ -62,6 +81,7 @@ async function customerSite(id, req) {
 }
 
 async function customerOrder(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM orders WHERE id = $1::uuid AND user_id = $2::uuid AND company_id = $3::uuid LIMIT 1`,
     [id, customerId(req), companyId(req)],
@@ -70,6 +90,7 @@ async function customerOrder(id, req) {
 }
 
 async function customerFieldJob(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM field_jobs f
      JOIN company_members m ON m.company_id = f.company_id
@@ -81,6 +102,7 @@ async function customerFieldJob(id, req) {
 }
 
 async function customerApiKey(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM api_keys WHERE id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
     [id, customerId(req)],
@@ -89,6 +111,7 @@ async function customerApiKey(id, req) {
 }
 
 async function customerSession(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM sessions WHERE id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
     [id, customerId(req)],
@@ -97,6 +120,7 @@ async function customerSession(id, req) {
 }
 
 async function customerNotification(id, req) {
+  requireCustomerUuid(id);
   const result = await pool.query(
     `SELECT 1 FROM audit_logs WHERE id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
     [id, customerId(req)],
@@ -105,6 +129,7 @@ async function customerNotification(id, req) {
 }
 
 async function partnerJob(id, req) {
+  requirePartnerNumericId(id, 'Job not found');
   const row = await db.get(
     `SELECT assigned_partner_id FROM jobs WHERE id = ?`,
     [id],
@@ -116,6 +141,7 @@ async function partnerJob(id, req) {
 }
 
 async function partnerNotification(id, req) {
+  requirePartnerNumericId(id, 'Notification not found');
   const row = await db.get(`SELECT partner_id FROM notifications WHERE id = ?`, [id]);
   if (!row || String(row.partner_id) !== partnerId(req)) {
     throw ApiError.forbidden('You do not have access to this notification');
@@ -123,6 +149,7 @@ async function partnerNotification(id, req) {
 }
 
 async function partnerEarning(id, req) {
+  requirePartnerNumericId(id, 'Earning not found');
   const row = await db.get(`SELECT partner_id FROM earnings WHERE id = ?`, [id]);
   if (!row || String(row.partner_id) !== partnerId(req)) {
     throw ApiError.forbidden('You do not have access to this earning');
@@ -130,6 +157,7 @@ async function partnerEarning(id, req) {
 }
 
 async function partnerProduct(id, req) {
+  requirePartnerNumericId(id, 'Product not found');
   const row = await db.get(`SELECT supplier_id FROM products WHERE id = ?`, [id]);
   if (!row || String(row.supplier_id) !== partnerId(req)) {
     throw ApiError.forbidden('You do not have access to this product');
@@ -137,6 +165,7 @@ async function partnerProduct(id, req) {
 }
 
 async function partnerInventory(id, req) {
+  requirePartnerNumericId(id, 'Inventory item not found');
   const row = await db.get(`SELECT partner_id FROM inventory_items WHERE id = ?`, [id]);
   if (!row || String(row.partner_id) !== partnerId(req)) {
     throw ApiError.forbidden('You do not have access to this inventory item');
@@ -193,13 +222,13 @@ async function enforceOwnership(req) {
   const job = original.match(/\/api\/v1\/jobs\/([^/?]+)/);
   if (job && !['open', 'mine', 'workflow'].includes(job[1])) return partnerJob(job[1], req);
   const delivery = original.match(/\/api\/v1\/delivery\/([^/?]+)/);
-  if (delivery) return partnerJob(delivery[1], req);
+  if (delivery && delivery[1] !== 'open') return partnerJob(delivery[1], req);
   const notification = original.match(/\/api\/v1\/marketplace\/notifications\/([^/?]+)/);
   if (notification) return partnerNotification(notification[1], req);
   const earning = original.match(/\/api\/v1\/marketplace\/earnings\/([^/?]+)/);
-  if (earning) return partnerEarning(earning[1], req);
+  if (earning && earning[1] !== 'summary') return partnerEarning(earning[1], req);
   const product = original.match(/\/api\/v1\/marketplace\/products\/([^/?]+)/);
-  if (product) return partnerProduct(product[1], req);
+  if (product && product[1] !== 'mine') return partnerProduct(product[1], req);
   const inventory = original.match(/\/api\/v1\/marketplace\/inventory\/([^/?]+)/);
   if (inventory) return partnerInventory(inventory[1], req);
 }

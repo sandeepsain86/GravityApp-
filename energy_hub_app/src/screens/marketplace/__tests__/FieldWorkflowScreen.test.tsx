@@ -110,7 +110,10 @@ describe('FieldWorkflowScreen demo photo step', () => {
       });
 
     const screen = renderScreen();
-    fireEvent.press(await screen.findByText('Simulate customer payment (demo)'));
+    const simulatePaymentButton = await screen.findByText('Simulate customer payment (demo)');
+    await act(async () => {
+      fireEvent.press(simulatePaymentButton);
+    });
 
     await waitFor(() => {
       expect(simulatePayment).toHaveBeenCalledWith(31);
@@ -129,11 +132,26 @@ describe('FieldWorkflowScreen demo photo step', () => {
       .mockResolvedValue({ success: true, data: { status: 'completed' } });
 
     const screen = renderScreen();
-    fireEvent.changeText(await screen.findByPlaceholderText('6-digit OTP'), '482193');
-    fireEvent.press(await screen.findByText('Work completed as agreed'));
-    fireEvent.press(await screen.findByText('Customer satisfied with the work'));
-    fireEvent.press(await screen.findByText('Work area cleaned'));
-    fireEvent.press(await screen.findByText('Complete job'));
+    const otpInput = await screen.findByPlaceholderText('6-digit OTP');
+    const workCompleted = await screen.findByText('Work completed as agreed');
+    const customerSatisfied = await screen.findByText('Customer satisfied with the work');
+    const siteCleaned = await screen.findByText('Work area cleaned');
+    await act(async () => {
+      fireEvent.changeText(otpInput, '482193');
+    });
+    await act(async () => {
+      fireEvent.press(workCompleted);
+    });
+    await act(async () => {
+      fireEvent.press(customerSatisfied);
+    });
+    await act(async () => {
+      fireEvent.press(siteCleaned);
+    });
+    const completeButton = await screen.findByText('Complete job');
+    await act(async () => {
+      fireEvent.press(completeButton);
+    });
 
     await waitFor(() => expect(completeJob).toHaveBeenCalledWith(31, {
       customerOtp: '482193',
@@ -170,9 +188,13 @@ describe('FieldWorkflowScreen demo photo step', () => {
     expect(screen.getByText('₹675')).toBeTruthy();
     expect(screen.queryByText('Complete job')).toBeNull();
 
-    fireEvent.press(screen.getByLabelText('Settlement satisfaction 5 out of 5'));
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Settlement satisfaction 5 out of 5'));
+    });
     fireEvent.changeText(screen.getByLabelText('Optional settlement feedback'), 'Clear breakdown.');
-    fireEvent.press(screen.getByText('Submit settlement feedback'));
+    await act(async () => {
+      fireEvent.press(screen.getByText('Submit settlement feedback'));
+    });
 
     await waitFor(() => {
       expect(submitFeedback).toHaveBeenCalledWith(31, {
@@ -205,10 +227,14 @@ describe('FieldWorkflowScreen demo photo step', () => {
 
       const screen = renderScreen();
       const checkInButton = await screen.findByText('Check in at site');
-      fireEvent.press(checkInButton);
+      await act(async () => {
+        fireEvent.press(checkInButton);
+      });
       expect(checkIn).not.toHaveBeenCalled();
 
-      fireEvent.press(screen.getByText('Check my arrival'));
+      await act(async () => {
+        fireEvent.press(screen.getByText('Check my arrival'));
+      });
       await waitFor(() => {
         expect(checkArrival).toHaveBeenCalledWith(31, expect.objectContaining({
           latitude: 12.9716,
@@ -216,7 +242,9 @@ describe('FieldWorkflowScreen demo photo step', () => {
         }));
         expect(screen.getByText(/Arrival verified · 45m from the site/)).toBeTruthy();
       });
-      fireEvent.press(checkInButton);
+      await act(async () => {
+        fireEvent.press(checkInButton);
+      });
       await waitFor(() => expect(checkIn).toHaveBeenCalledWith(31, expect.objectContaining({
         latitude: 12.9716,
         longitude: 77.5946,

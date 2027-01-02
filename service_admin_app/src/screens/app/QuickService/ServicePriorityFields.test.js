@@ -3,6 +3,12 @@ import renderer, { act } from 'react-test-renderer';
 import { Text } from 'react-native';
 import { ServicePriorityFields } from './ServicePriorityFields';
 
+jest.mock('../../../api/resources', () => ({
+  customerApi: {
+    serviceAvailability: jest.fn(async () => ({ slots: [] })),
+  },
+}));
+
 jest.mock('../../../components/DatePickerField', () => ({
   DatePickerField: ({ label }) => {
     const { Text: NativeText } = require('react-native');

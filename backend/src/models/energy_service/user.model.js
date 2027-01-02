@@ -35,6 +35,9 @@ async function findByPhone(phone, client) {
 }
 
 async function findById(id, client) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''))) {
+    return null;
+  }
   const result = await db(client).query(
     `SELECT ${COLUMNS} ${FROM_USER} WHERE u.id = $1`,
     [id],

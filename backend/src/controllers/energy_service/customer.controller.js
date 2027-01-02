@@ -180,6 +180,10 @@ async function listServiceCategories(req, res) {
   sendSuccess(res, await services.listCategories(req.user));
 }
 
+async function listServiceAvailability(req, res) {
+  sendSuccess(res, await services.listAvailability(req.user, req.query));
+}
+
 async function categoryServices(req, res) {
   sendSuccess(res, await services.categoryServices(req.user, req.params.categoryId));
 }
@@ -310,6 +314,16 @@ async function getServicePayment(req, res) {
 
 async function getServiceSignoffOtp(req, res) {
   sendSuccess(res, await services.getSignoffOtp(req.user, req.params.id));
+}
+
+async function getServiceStartOtp(req, res) {
+  sendSuccess(res, await services.getStartOtp(req.user, req.params.id));
+}
+
+async function rebookServiceRequest(req, res) {
+  const created = await services.rebookRequest(req.user, req.params.id, req.body, req);
+  const presented = await services.getRequest(req.user, created.serviceRequest.id);
+  sendSuccess(res, { ...presented, bookingKind: created.bookingKind, preferredPartnerId: created.preferredPartnerId }, 201, 'Follow-up booking created.');
 }
 
 async function createServicePaymentLink(req, res) {
@@ -451,6 +465,7 @@ module.exports = {
   setProjectStatus,
   projectHistory,
   listServiceCategories,
+  listServiceAvailability,
   categoryServices,
   listServiceRequests,
   getServiceRequest,
@@ -476,6 +491,8 @@ module.exports = {
   decideServiceQuote,
   getServicePayment,
   getServiceSignoffOtp,
+  getServiceStartOtp,
+  rebookServiceRequest,
   createServicePaymentLink,
   completeDemoServicePayment,
   completeDemoServiceTravelPayment,

@@ -172,6 +172,10 @@ export function ServiceSiteScreen() {
         requestedWithinHours={draft.requestedWithinHours}
         preferredDate={draft.preferredDate}
         preferredTime={draft.preferredTime}
+        siteId={draft.siteId}
+        categoryId={draft.categoryId}
+        categoryCode={draft.categoryCode}
+        categoryName={draft.categoryName}
         onPriorityChange={(value) => {
           setErrors({});
           patch({

@@ -367,6 +367,18 @@ const answerValue = z.union([
   z.array(z.string().trim().min(1).max(200)).min(1).max(20),
 ]);
 
+const serviceAvailabilityQuery = requestSchema(
+  z.object({}).strict(),
+  z.object({}).passthrough(),
+  z.object({
+    siteId: z.string().uuid(),
+    date: isoDate,
+    categoryId: z.string().uuid().optional(),
+    categoryCode: z.string().trim().max(64).optional(),
+    categoryName: z.string().trim().max(120).optional(),
+  }).strict(),
+);
+
 const createServiceRequestSchema = requestSchema(z.object({
   ...identity,
   categoryId: z.string().uuid(),
@@ -529,6 +541,10 @@ const serviceRatingSchema = requestSchema(z.object({
   rating: z.number().int().min(1).max(5),
   feedback: z.string().trim().max(1000).optional(),
 }).strict(), uuidParam('id'));
+const serviceRebookSchema = requestSchema(z.object({
+  samePartner: z.boolean().optional(),
+  warranty: z.boolean().optional(),
+}).strict(), uuidParam('id'));
 
 const categoryParam = requestSchema(z.object({}).strict(), uuidParam('categoryId'));
 
@@ -564,6 +580,7 @@ module.exports = {
   createAttachmentSchema,
   attachmentListQuery: requestSchema(z.object({}).strict(), z.object({}).passthrough(), attachmentListQuery),
   createServiceRequestSchema,
+  serviceAvailabilityQuery,
   createDisputeCaseSchema,
   serviceListQuery: requestSchema(z.object({}).strict(), z.object({}).passthrough(), serviceListQuery),
   serviceStatusSchema,
@@ -579,6 +596,7 @@ module.exports = {
   scheduleDecisionSchema,
   milestonePaymentParam,
   serviceRatingSchema,
+  serviceRebookSchema,
   categoryParam,
   idParam: requestSchema(z.object({}).strict(), uuidParam('id')),
 };

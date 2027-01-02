@@ -87,7 +87,8 @@ function rankWithinRadius(partners, job, maxKm) {
     .filter(({ partner, distanceKm: distance }) =>
       distance != null && isWithinDispatchRadius(partner, job, maxKm))
     .sort((left, right) =>
-      left.distanceKm - right.distanceKm
+      Number(left.partner.offer_penalty_points || 0) - Number(right.partner.offer_penalty_points || 0)
+      || left.distanceKm - right.distanceKm
       || String(left.partner.id).localeCompare(String(right.partner.id), undefined, { numeric: true }),
     )
     .map(({ partner }) => partner);
@@ -96,8 +97,12 @@ function rankWithinRadius(partners, job, maxKm) {
 function rankPartnersForJob(partners, job) {
   if (!validCoordinate(job.latitude, job.longitude)) return [];
   const nearby = rankWithinRadius(partners, job, MAX_SERVICE_DISPATCH_RADIUS_KM);
-  if (nearby.length) return nearby;
-  return rankWithinRadius(partners, job, MAX_SERVICE_DISPATCH_FALLBACK_KM);
+  const ranked = nearby.length ? nearby : rankWithinRadius(partners, job, MAX_SERVICE_DISPATCH_FALLBACK_KM);
+  const preferredId = job.preferred_partner_id || job.preferredPartnerId;
+  if (!preferredId) return ranked;
+  const preferred = ranked.filter((partner) => String(partner.id) === String(preferredId));
+  const others = ranked.filter((partner) => String(partner.id) !== String(preferredId));
+  return [...preferred, ...others];
 }
 
 function createServiceOfferDispatch({

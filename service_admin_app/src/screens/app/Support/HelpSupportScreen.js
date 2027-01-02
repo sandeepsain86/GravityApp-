@@ -723,8 +723,27 @@ export function HelpSupportScreen() {
     </View>
   );
 
+  const urgentHumanHelp = Boolean(
+    selectedService
+    && (selectedService.status === 'cancelled'
+      || selectedService.customerUnreachableAt
+      || selectedService.tripFeeStatus === 'visit_due'),
+  );
+
   const footer = (
     <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
+      {urgentHumanHelp ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => (CALL_NUMBER ? callSupport() : setCallbackModal(true))}
+          style={[styles.footerChip, { backgroundColor: colors.primaryLight, borderRadius: radius.pill, marginBottom: 8 }]}
+        >
+          <Glyph name="user" color={colors.primary} size={14} />
+          <Text style={[type.small, styles.strongText, { color: colors.accentText }]}>
+            Cancel, no-show, or payment issue? Talk to a person now
+          </Text>
+        </Pressable>
+      ) : null}
       <View style={styles.footerActions}>
         <Pressable
           accessibilityRole="button"

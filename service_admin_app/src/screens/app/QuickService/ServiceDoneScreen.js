@@ -17,6 +17,7 @@ import { CompletionRatingPopup } from '../../../components/CompletionRatingPopup
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { DEMO_MODE_ENABLED } from '../../../config/demoMode';
+import { dialPhone, supportPhoneFromEnv } from '../../../constants/supportContact';
 
 const ACTION_ROUTES = {
   repair_center: 'RepairCenter',
@@ -54,6 +55,7 @@ export function ServiceDoneScreen() {
   const [payment, setPayment] = useState(null);
   const [travelPayment, setTravelPayment] = useState(null);
   const [signoffOtp, setSignoffOtp] = useState('');
+  const [startOtp, setStartOtp] = useState('');
   const [mapData, setMapData] = useState(null);
   const [error, setError] = useState('');
   const [estimateModalVisible, setEstimateModalVisible] = useState(false);
@@ -81,6 +83,13 @@ export function ServiceDoneScreen() {
   const [nowTick, setNowTick] = useState(Date.now());
   const [searchWorking, setSearchWorking] = useState(false);
   const shownEstimate = useRef(null);
+  const callSupport = async () => {
+    try {
+      await dialPhone(supportPhoneFromEnv());
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not open the phone dialer.'));
+    }
+  };
 
   useEffect(() => {
     if (quoteStatus === 'pending_customer') {
@@ -146,6 +155,12 @@ export function ServiceDoneScreen() {
           setPayment(null);
           setTravelPayment(null);
           setSignoffOtp('');
+        }
+        if (nextRequest.marketplaceJobStage === 'checked_in' && !nextRequest.startOtpVerifiedAt) {
+          const startData = await customerApi.serviceStartOtp(requestId);
+          setStartOtp(startData && startData.startOtp ? String(startData.startOtp) : '');
+        } else {
+          setStartOtp('');
         }
         setError('');
       }
@@ -392,13 +407,19 @@ export function ServiceDoneScreen() {
               onPress={() => setPaymentSheet('visit')}
             />
           ) : null}
+          {(request.status === 'searching' && searchNeedsChoice)
+            || request.status === 'cancelled'
+            || (payment && payment.status !== 'paid' && payment.status !== 'not_due')
+            || travelFeeDue ? (
+            <Button title="Call support" variant="secondary" onPress={callSupport} />
+          ) : null}
           <Button title="Back to dashboard" onPress={dashboard} />
         </View>
       )}
     >
       <Text style={type.display} accessibilityRole="header">
         {request.status === 'searching'
-          ? 'Searching for partner'
+          ? 'Booking received'
           : request.status === 'completed'
             ? 'Service completed'
             : ['assigned', 'scheduled', 'in_progress'].includes(request.status)
@@ -569,6 +590,26 @@ export function ServiceDoneScreen() {
               )}
             </>
           )}
+        </View>
+      ) : null}
+      {startOtp ? (
+        <View style={{ gap: 8, padding: 12, borderWidth: 1, borderRadius: 12 }}>
+          <Text style={[type.display, { fontSize: 18 }]}>Work start OTP</Text>
+          <Text style={[type.display, { fontSize: 28, letterSpacing: 5 }]}>{startOtp}</Text>
+          <Text style={type.muted}>
+            Share this code only after the partner has arrived. Work starts after this OTP.
+          </Text>
+        </View>
+      ) : null}
+      {request.priceIncludes ? (
+        <View style={{ gap: 6, padding: 12, borderWidth: 1, borderRadius: 12 }}>
+          <Text style={[type.display, { fontSize: 16 }]}>Price details</Text>
+          {(request.priceIncludes || []).map((item) => (
+            <Text key={`in-${item}`} style={type.muted}>Included: {item}</Text>
+          ))}
+          {(request.priceExcludes || []).map((item) => (
+            <Text key={`ex-${item}`} style={type.muted}>Not included: {item}</Text>
+          ))}
         </View>
       ) : null}
       {signoffOtp ? (

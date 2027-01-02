@@ -18,8 +18,12 @@ if (devOtpRaw !== undefined && devOtpRaw !== '' && !['true', 'false'].includes(d
 }
 const ENABLE_DEV_OTP = devOtpRaw === 'true';
 const ALLOW_LIVE_DEV_OTP = process.env.ALLOW_LIVE_DEV_OTP === 'true';
-if (ENABLE_DEV_OTP && process.env.NODE_ENV !== 'development' && !ALLOW_LIVE_DEV_OTP) {
-  throw new Error('ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true.');
+if (
+  ENABLE_DEV_OTP
+  && !['development', 'test'].includes(process.env.NODE_ENV)
+  && !ALLOW_LIVE_DEV_OTP
+) {
+  throw new Error('ENABLE_DEV_OTP requires NODE_ENV=development, NODE_ENV=test, or ALLOW_LIVE_DEV_OTP=true.');
 }
 
 /**

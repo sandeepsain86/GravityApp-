@@ -158,11 +158,11 @@ test('production demo configuration does not enable OTP development mode', () =>
 
   const devOtp = loadProductionConfig({ ENABLE_DEV_OTP: 'true' });
   assert.notEqual(devOtp.status, 0);
-  assert.match(devOtp.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true/);
+  assert.match(devOtp.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development, NODE_ENV=test, or ALLOW_LIVE_DEV_OTP=true/);
 
   const environmentMissing = loadProductionConfig({ NODE_ENV: '', ENABLE_DEV_OTP: 'true' });
   assert.notEqual(environmentMissing.status, 0);
-  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development or ALLOW_LIVE_DEV_OTP=true/);
+  assert.match(environmentMissing.stderr, /ENABLE_DEV_OTP requires NODE_ENV=development, NODE_ENV=test, or ALLOW_LIVE_DEV_OTP=true/);
 
   const localOtp = loadProductionConfig({
     NODE_ENV: 'development',

@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DatePickerField } from '../../../components/DatePickerField';
+import { customerApi } from '../../../api/resources';
+import { getErrorMessage } from '../../../utils/errors';
 import { useTheme } from '../../../theme/ThemeContext';
-import { SERVICE_TIME_SLOTS } from '../../../flows/serviceFlow';
 
 const PRIORITIES = [
   { value: 'critical', label: 'Critical' },
@@ -16,6 +18,10 @@ export function ServicePriorityFields({
   requestedWithinHours,
   preferredDate,
   preferredTime,
+  siteId,
+  categoryId,
+  categoryCode,
+  categoryName,
   onPriorityChange,
   onPriorityOfferChange,
   onRequestedWithinHoursChange,
@@ -23,6 +29,44 @@ export function ServicePriorityFields({
   onPreferredTimeChange,
 }) {
   const { colors, radius, type } = useTheme();
+  const [slots, setSlots] = useState([]);
+  const [slotError, setSlotError] = useState('');
+  const [slotLoading, setSlotLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (priorityLevel !== 'standard' || !siteId || !preferredDate) {
+      setSlots([]);
+      setSlotError('');
+      setSlotLoading(false);
+      return undefined;
+    }
+    setSlotLoading(true);
+    setSlotError('');
+    customerApi.serviceAvailability({
+      siteId,
+      date: preferredDate,
+      categoryId,
+      categoryCode,
+      categoryName,
+    }).then((result) => {
+      if (cancelled) return;
+      const nextSlots = Array.isArray(result?.slots) ? result.slots : [];
+      setSlots(nextSlots);
+      if (preferredTime && !nextSlots.some((slot) => slot.value === preferredTime)) {
+        onPreferredTimeChange('');
+      }
+    }).catch((error) => {
+      if (cancelled) return;
+      setSlots([]);
+      setSlotError(getErrorMessage(error));
+    }).finally(() => {
+      if (!cancelled) setSlotLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [priorityLevel, siteId, preferredDate, categoryId, categoryCode, categoryName]);
 
   return (
     <View style={styles.container}>
@@ -104,8 +148,19 @@ export function ServicePriorityFields({
             hint="Optional"
           />
           <Text style={type.label}>Preferred time</Text>
+          {!siteId ? (
+            <Text style={type.muted}>Choose a site first. Times appear only when a partner is available in that area.</Text>
+          ) : null}
+          {siteId && !preferredDate ? (
+            <Text style={type.muted}>Choose a date to see times when a partner can come.</Text>
+          ) : null}
+          {slotLoading ? <Text style={type.muted}>Checking partner availability…</Text> : null}
+          {slotError ? <Text style={[type.small, { color: colors.danger }]}>{slotError}</Text> : null}
+          {siteId && preferredDate && !slotLoading && !slotError && slots.length === 0 ? (
+            <Text style={type.muted}>No partner is available for this area, category, and date. Pick another date.</Text>
+          ) : null}
           <View style={styles.timeGrid} accessibilityRole="radiogroup" accessibilityLabel="Preferred time">
-            {SERVICE_TIME_SLOTS.map((slot) => {
+            {slots.map((slot) => {
               const selected = preferredTime === slot.value;
               return (
                 <Pressable

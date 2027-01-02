@@ -8,6 +8,7 @@ const UserModel = require('../../models/energy_provider/UserModel');
 const JobModel = require('../../models/energy_provider/JobModel');
 const JobService = require('../../services/energy_provider/jobService');
 const SupplierService = require('../../services/energy_provider/supplierService');
+const { PartnerResponseModel } = require('../../models/energy_provider/MarketplaceModels');
 
 module.exports = async function supplierCases({ partnerA, partnerB }) {
   console.log('\nSupplier catalogue and inventory');
@@ -73,6 +74,12 @@ module.exports = async function supplierCases({ partnerA, partnerB }) {
   const declineJob = await makeJob({
     referenceId: 'EC-IND-0005',
     targetRole: 'service_partner',
+  });
+  await PartnerResponseModel.create({
+    jobId: declineJob.id,
+    partnerId: partnerB.id,
+    response: 'offered',
+    offerExpiresAt: new Date(Date.now() + 40_000).toISOString(),
   });
   const declined = await JobService.declineJob(partnerB, declineJob.id, { reason: 'Too far' });
   check('job can be declined', declined.response === 'declined');

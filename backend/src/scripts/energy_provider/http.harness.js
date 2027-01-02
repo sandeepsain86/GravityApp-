@@ -40,6 +40,7 @@ const { db } = require('../../db/energy_provider/index');
 const UserModel = require('../../models/energy_provider/UserModel');
 const OtpModel = require('../../models/energy_provider/OtpModel');
 const JobModel = require('../../models/energy_provider/JobModel');
+const RegistrationModel = require('../../models/energy_provider/RegistrationModel');
 const { app, server } = require('../../apps/energy_provider/index');
 
 const state = { passed: 0, failed: 0 };
@@ -76,13 +77,20 @@ const request = async (method, url, { token, body } = {}) => {
 };
 
 const seed = async () => {
-  await UserModel.create({
+  const partner = await UserModel.create({
     mobile: '9876543210',
     email: 'partner@example.com',
     role: 'service_partner',
     status: 'approved',
     fullName: 'Test Partner',
     businessName: 'Test Business',
+  });
+  const partnerRegistration = await RegistrationModel.create({
+    userId: partner.id,
+    mobile: partner.mobile,
+    email: partner.email,
+    role: 'service_partner',
+    status: 'approved',
   });
   await UserModel.create({
     mobile: '9000000041',
@@ -117,6 +125,8 @@ const seed = async () => {
     serviceCharge: 800,
     status: 'open',
   });
+
+  return { partner, partnerRegistrationId: partnerRegistration.id };
 };
 
 module.exports = { state, check, request, seed, db, server, OtpModel };

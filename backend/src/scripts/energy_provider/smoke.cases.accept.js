@@ -322,7 +322,10 @@ module.exports = async function acceptanceCases() {
   });
   check('checked-in partner can publish a live location', liveLocation.jobId === job.id && !!liveLocation.updatedAt);
   const storedLocation = await db.get('SELECT * FROM job_live_locations WHERE job_id = ?', [job.id]);
-  const historyLocation = await db.get('SELECT * FROM job_live_location_history WHERE job_id = ?', [job.id]);
+  const historyLocation = await db.get(
+    'SELECT * FROM job_live_location_history WHERE job_id = ? ORDER BY id DESC LIMIT 1',
+    [job.id],
+  );
   check('live GPS metadata and an expiring location history point are stored', storedLocation.accuracy_m === 8 &&
     historyLocation.heading_degrees === 135 && new Date(historyLocation.expires_at) > new Date());
   const expiredAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();

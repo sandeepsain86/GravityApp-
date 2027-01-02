@@ -1,0 +1,2554 @@
+{
+  "summary": {
+    "generatedAt": "2027-01-02T06:18:42.524Z",
+    "routes": 254,
+    "noTokenDenied": 254,
+    "invalidDenied": 254,
+    "validAccepted": 248,
+    "otherUserChecked": 159,
+    "envelopeOk": 254,
+    "failures": []
+  },
+  "results": [
+    {
+      "file": "energy_provider/admin.js",
+      "method": "GET",
+      "url": "/api/v1/admin/schedule",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/admin.js",
+      "method": "PUT",
+      "url": "/api/v1/admin/schedule/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/admin.js",
+      "method": "GET",
+      "url": "/api/v1/admin/applications",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/admin.js",
+      "method": "GET",
+      "url": "/api/v1/admin/expertise-reviews",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/admin.js",
+      "method": "PUT",
+      "url": "/api/v1/admin/applications/31/expertise-review",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/chat.routes.js",
+      "method": "GET",
+      "url": "/api/v1/chats",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/chat.routes.js",
+      "method": "POST",
+      "url": "/api/v1/chats/support/open",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/chat.routes.js",
+      "method": "POST",
+      "url": "/api/v1/chats/job/31/open",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/chat.routes.js",
+      "method": "GET",
+      "url": "/api/v1/chats/support/support:customer:11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/chat.routes.js",
+      "method": "POST",
+      "url": "/api/v1/chats/support/support:customer:11111111-1111-4111-8111-111111111111/messages",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": 400,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/chat.routes.js",
+      "method": "POST",
+      "url": "/api/v1/chats/support/support:customer:11111111-1111-4111-8111-111111111111/read",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/dashboard.js",
+      "method": "GET",
+      "url": "/api/v1/dashboard",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/dashboard.js",
+      "method": "GET",
+      "url": "/api/v1/dashboard/:role",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/delivery.js",
+      "method": "GET",
+      "url": "/api/v1/delivery/open",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/delivery.js",
+      "method": "POST",
+      "url": "/api/v1/delivery/31/accept",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/delivery.js",
+      "method": "POST",
+      "url": "/api/v1/delivery/31/arrival",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/delivery.js",
+      "method": "POST",
+      "url": "/api/v1/delivery/31/complete",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/open",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/mine",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/workflow/steps",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/31/customer-payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/customer-demo-payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/accept",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/decline",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/check-in",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/arrival-check",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/request-start-otp",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/verify-start-otp",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/customer-unreachable",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/31/cancellation",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/cancellation",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/cancellation/feedback",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/expert-assistance",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/location",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/trip-location",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/diagnosis",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/parts",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/estimate",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/photos",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/request-signoff-otp",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workflow/complete",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/masked-call",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/31/messages",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/messages",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/messages/block",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/messages/report",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "GET",
+      "url": "/api/v1/jobs/31/schedule",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/schedule/proposals",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/schedule/days/31/progress",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/schedule/milestones/31/payment-due",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/stage",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/jobs.js",
+      "method": "POST",
+      "url": "/api/v1/jobs/31/workshop/complete",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/products",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/products/mine",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/products/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/products",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "PUT",
+      "url": "/api/v1/marketplace/products/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "DELETE",
+      "url": "/api/v1/marketplace/products/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/products/31/reserve",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/inventory",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/inventory",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "PUT",
+      "url": "/api/v1/marketplace/inventory/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/earnings/summary",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/earnings",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/earnings/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/earnings/31/paid",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/disputes",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/disputes",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "GET",
+      "url": "/api/v1/marketplace/notifications",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/notifications/31/read",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "POST",
+      "url": "/api/v1/marketplace/device-token",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/marketplace.js",
+      "method": "DELETE",
+      "url": "/api/v1/marketplace/device-token",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "GET",
+      "url": "/api/v1/partner/profile",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "PUT",
+      "url": "/api/v1/partner/profile",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "POST",
+      "url": "/api/v1/partner/role/switch",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "POST",
+      "url": "/api/v1/partner/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "PUT",
+      "url": "/api/v1/partner/location",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "GET",
+      "url": "/api/v1/partner/delivery-verification",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/partner.js",
+      "method": "POST",
+      "url": "/api/v1/partner/delivery-verification",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "GET",
+      "url": "/api/v1/registration/pincode/:pincode",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "PUT",
+      "url": "/api/v1/registration/31/personal-details",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "PUT",
+      "url": "/api/v1/registration/31/professional-details",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "PUT",
+      "url": "/api/v1/registration/31/bank-details",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "PUT",
+      "url": "/api/v1/registration/31/service-area",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "PUT",
+      "url": "/api/v1/registration/31/specializations",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "POST",
+      "url": "/api/v1/registration/31/documents",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "GET",
+      "url": "/api/v1/registration/31/documents",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "GET",
+      "url": "/api/v1/registration/31/checklist",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "DELETE",
+      "url": "/api/v1/registration/31/documents/:docId",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "POST",
+      "url": "/api/v1/registration/31/submit",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "GET",
+      "url": "/api/v1/registration/31/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_provider/registration.js",
+      "method": "GET",
+      "url": "/api/v1/registration/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": 404,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/admin.routes.js",
+      "method": "GET",
+      "url": "/api/admin/overview",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/apiKey.routes.js",
+      "method": "POST",
+      "url": "/api/api-keys",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/apiKey.routes.js",
+      "method": "GET",
+      "url": "/api/api-keys",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/apiKey.routes.js",
+      "method": "POST",
+      "url": "/api/api-keys/11111111-1111-4111-8111-111111111111/revoke",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/apiKey.routes.js",
+      "method": "DELETE",
+      "url": "/api/api-keys/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/apiKey.routes.js",
+      "method": "POST",
+      "url": "/api/api-keys/11111111-1111-4111-8111-111111111111/rotate",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/catalog.routes.js",
+      "method": "GET",
+      "url": "/api/catalog",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/catalog.routes.js",
+      "method": "POST",
+      "url": "/api/catalog/manufacturers",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/chat.routes.js",
+      "method": "GET",
+      "url": "/api/chats",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/chat.routes.js",
+      "method": "POST",
+      "url": "/api/chats/support/open",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/chat.routes.js",
+      "method": "POST",
+      "url": "/api/chats/job/31/open",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/chat.routes.js",
+      "method": "GET",
+      "url": "/api/chats/support/support:customer:11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/chat.routes.js",
+      "method": "POST",
+      "url": "/api/chats/support/support:customer:11111111-1111-4111-8111-111111111111/messages",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 400,
+      "otherUser": 400,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/chat.routes.js",
+      "method": "POST",
+      "url": "/api/chats/support/support:customer:11111111-1111-4111-8111-111111111111/read",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "POST",
+      "url": "/api/companies",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "GET",
+      "url": "/api/companies/mine",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "POST",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111/select",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "GET",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "PATCH",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "GET",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111/users",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "PATCH",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "POST",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111/resubmit",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "POST",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111/sites",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/company.routes.js",
+      "method": "GET",
+      "url": "/api/companies/11111111-1111-4111-8111-111111111111/sites",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/disputes",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/disputes",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/attachments",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/attachments",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/attachments/11111111-1111-4111-8111-111111111111/content",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/contracts",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/contracts",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/contracts/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "PATCH",
+      "url": "/api/customer/amc/contracts/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/contracts/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/requests",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/requests",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/requests/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "PATCH",
+      "url": "/api/customer/amc/requests/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/requests/11111111-1111-4111-8111-111111111111/submit",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/requests/11111111-1111-4111-8111-111111111111/cancel",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/requests/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/requests/11111111-1111-4111-8111-111111111111/history",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/reschedules",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/reschedules",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/amc/reschedules/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/reschedules/11111111-1111-4111-8111-111111111111/review",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/amc/reschedules/11111111-1111-4111-8111-111111111111/cancel",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/repairs/devices",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/repairs/devices",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/repairs/devices/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "PATCH",
+      "url": "/api/customer/repairs/devices/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/repairs/tickets",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/repairs/tickets",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "PATCH",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111/submit",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111/cancel",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111/history",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111/rating",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/repairs/tickets/11111111-1111-4111-8111-111111111111/rating",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/projects/categories",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/projects/requests",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/projects/requests",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/projects/requests/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "PATCH",
+      "url": "/api/customer/projects/requests/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/projects/requests/11111111-1111-4111-8111-111111111111/submit",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/projects/requests/11111111-1111-4111-8111-111111111111/cancel",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/projects/requests/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/projects/requests/11111111-1111-4111-8111-111111111111/history",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-categories",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-availability",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-categories/:categoryId/services",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/pending-rating",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/cancellation-recovery-balance",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation-estimate",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation/11111111-1111-4111-8111-111111111111/estimate",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation/11111111-1111-4111-8111-111111111111/decision",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation/11111111-1111-4111-8111-111111111111/demo-payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation/11111111-1111-4111-8111-111111111111/dispute",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancellation/11111111-1111-4111-8111-111111111111/feedback",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/rating",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/rating",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/live-location",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/nearby-partners",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/messages",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/messages",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/messages/block",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/messages/report",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/signoff-otp",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/start-otp",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/rebook",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/payment-link",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/demo-payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/travel-demo-payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/schedule",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/schedule/11111111-1111-4111-8111-111111111111/decision",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/milestones/31/payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/milestones/31/payment-link",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/milestones/31/demo-payment",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/quote-decision",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/cancel",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "POST",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/customer.routes.js",
+      "method": "GET",
+      "url": "/api/customer/service-requests/11111111-1111-4111-8111-111111111111/history",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/dashboard.routes.js",
+      "method": "GET",
+      "url": "/api/dashboard",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/catalog",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/products",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/jobs",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/jobs/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "POST",
+      "url": "/api/field/jobs",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "PATCH",
+      "url": "/api/field/jobs/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/signals",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "POST",
+      "url": "/api/field/signals",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/amc",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "POST",
+      "url": "/api/field/amc",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "GET",
+      "url": "/api/field/certs",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/field.routes.js",
+      "method": "POST",
+      "url": "/api/field/certs",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "GET",
+      "url": "/api/marketplace/products",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "GET",
+      "url": "/api/marketplace/cart",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "POST",
+      "url": "/api/marketplace/cart/items",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "PUT",
+      "url": "/api/marketplace/cart/items/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "POST",
+      "url": "/api/marketplace/checkout",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "GET",
+      "url": "/api/marketplace/orders",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "GET",
+      "url": "/api/marketplace/orders/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/marketplace.routes.js",
+      "method": "POST",
+      "url": "/api/marketplace/orders/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/notification.routes.js",
+      "method": "GET",
+      "url": "/api/notifications",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/notification.routes.js",
+      "method": "POST",
+      "url": "/api/notifications/11111111-1111-4111-8111-111111111111/read",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/notification.routes.js",
+      "method": "POST",
+      "url": "/api/notifications/device-token",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/notification.routes.js",
+      "method": "DELETE",
+      "url": "/api/notifications/device-token",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 404,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/profile.routes.js",
+      "method": "POST",
+      "url": "/api/profile",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/profile.routes.js",
+      "method": "GET",
+      "url": "/api/profile",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 200,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/profile.routes.js",
+      "method": "PATCH",
+      "url": "/api/profile",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/profile.routes.js",
+      "method": "POST",
+      "url": "/api/profile/avatar",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/role.routes.js",
+      "method": "GET",
+      "url": "/api/roles",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/role.routes.js",
+      "method": "GET",
+      "url": "/api/roles/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/role.routes.js",
+      "method": "PATCH",
+      "url": "/api/roles/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/site.routes.js",
+      "method": "GET",
+      "url": "/api/sites/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/site.routes.js",
+      "method": "PATCH",
+      "url": "/api/sites/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/site.routes.js",
+      "method": "PATCH",
+      "url": "/api/sites/11111111-1111-4111-8111-111111111111/primary",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/site.routes.js",
+      "method": "PATCH",
+      "url": "/api/sites/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/site.routes.js",
+      "method": "DELETE",
+      "url": "/api/sites/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/support.routes.js",
+      "method": "POST",
+      "url": "/api/support",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/support.routes.js",
+      "method": "POST",
+      "url": "/api/support/assist",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 422,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/user.routes.js",
+      "method": "GET",
+      "url": "/api/users",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/user.routes.js",
+      "method": "POST",
+      "url": "/api/users",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "energy_service/user.routes.js",
+      "method": "GET",
+      "url": "/api/users/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/user.routes.js",
+      "method": "PATCH",
+      "url": "/api/users/11111111-1111-4111-8111-111111111111/status",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/user.routes.js",
+      "method": "PATCH",
+      "url": "/api/users/11111111-1111-4111-8111-111111111111/role",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_service/user.routes.js",
+      "method": "PATCH",
+      "url": "/api/users/11111111-1111-4111-8111-111111111111",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 403,
+      "otherUser": 403,
+      "envelope": true
+    },
+    {
+      "file": "energy_website/contact.routes.js",
+      "method": "GET",
+      "url": "/api/website/contact",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 401,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "superadmin/userManage.routes.js",
+      "method": "GET",
+      "url": "/api/superadmin/dashboard",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 401,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "superadmin/userManage.routes.js",
+      "method": "GET",
+      "url": "/api/superadmin/users",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 401,
+      "otherUser": "not-ownership",
+      "envelope": true
+    },
+    {
+      "file": "superadmin/userManage.routes.js",
+      "method": "PATCH",
+      "url": "/api/superadmin/users/31/block",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 401,
+      "otherUser": 401,
+      "envelope": true
+    },
+    {
+      "file": "superadmin/userManage.routes.js",
+      "method": "PATCH",
+      "url": "/api/superadmin/users/31/unblock",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 401,
+      "otherUser": 401,
+      "envelope": true
+    },
+    {
+      "file": "superadmin/userManage.routes.js",
+      "method": "DELETE",
+      "url": "/api/superadmin/users/31",
+      "noToken": 401,
+      "invalidToken": 401,
+      "validData": 401,
+      "otherUser": 401,
+      "envelope": true
+    }
+  ]
+}

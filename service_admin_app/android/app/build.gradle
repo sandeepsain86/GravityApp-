@@ -101,10 +101,16 @@ android {
         applicationId 'com.gravityhub.serviceadmin'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "0.7"
+        versionCode 8
+        versionName "0.8"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_OBJECT_PATH_MAX=220"
+            }
+        }
     }
     signingConfigs {
         debug {
@@ -112,6 +118,9 @@ android {
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
     }
     buildTypes {
@@ -132,16 +141,13 @@ android {
     }
     packagingOptions {
         jniLibs {
-            def enableLegacyPackaging = findProperty('android.useLegacyPackaging') ?: 'false'
+            def enableLegacyPackaging = findProperty('android.useLegacyPackaging') ?: 'true'
             useLegacyPackaging enableLegacyPackaging.toBoolean()
         }
     }
     splits {
         abi {
-            enable true
-            reset()
-            include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-            universalApk true
+            enable false
         }
     }
     androidResources {

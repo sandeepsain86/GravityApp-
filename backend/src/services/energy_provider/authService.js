@@ -18,9 +18,20 @@ const { db } = require('../../db/energy_provider/index');
 const identityRoleGuard = require('../identityRoleGuard');
 const otpGuard = require('./otpGuardService');
 const partnerAuthSession = require('./partnerAuthSessionService');
+const inflight = require('../energy_service/otpInflight.service');
+const testIssuedOtps = new Map();
 
 function hashOtp(mobile, purpose, otp) {
   return crypto.createHmac('sha256', config.JWT_SECRET).update(`${mobile}:${purpose}:${otp}`).digest('hex');
+}
+
+function rememberTestOtp(mobile, otp) {
+  if (config.NODE_ENV === 'test') testIssuedOtps.set(String(mobile), otp);
+}
+
+function readTestOtp(mobile) {
+  if (config.NODE_ENV !== 'test') return null;
+  return testIssuedOtps.get(String(mobile)) || null;
 }
 
 function safeEqual(left, right) {
@@ -86,6 +97,7 @@ const AuthService = {
       throw error;
     }
 
+    const release = inflight.begin(`partner-otp:${mobile}`);
     return (async () => {
       await otpGuard.checkSend('partner', mobile, req && req.body && req.body.deviceId);
       if (purpose === 'login') {
@@ -124,6 +136,7 @@ const AuthService = {
         email: email || '',
       });
       if (!devOtpEnabled) await deliverOtp(mobile, otp);
+      rememberTestOtp(mobile, otp);
 
       return {
         mobile,
@@ -132,7 +145,7 @@ const AuthService = {
         expiresAt: record.expires_at,
         ...(devOtpEnabled ? { devOtp: otp } : {}),
       };
-    })();
+    })().finally(release);
   },
 
   /**
@@ -311,6 +324,8 @@ const AuthService = {
     if (!user) throw ApiError.unauthorized('Account no longer exists');
     return user;
   },
+
+  readTestOtp,
 };
 
 module.exports = AuthService;

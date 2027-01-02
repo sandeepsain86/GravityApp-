@@ -13,6 +13,7 @@ import { CustomerSchedulePanel } from '../../../components/tracking/CustomerSche
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { useTheme } from '../../../theme/ThemeContext';
 import { getErrorMessage } from '../../../utils/errors';
+import { dialPhone, supportPhoneFromEnv } from '../../../constants/supportContact';
 import {
   isActiveJob,
   jobStatusLabel,
@@ -285,6 +286,20 @@ export function JobTrackingScreen() {
               style={[styles.helpButton, { borderColor: colors.primary, backgroundColor: colors.surface }]}
             >
               <Text style={[styles.helpButtonText, { color: colors.primary }]}>Need help with this service?</Text>
+            </Pressable>
+          ) : null}
+          {requestId ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Call support"
+              onPress={() => {
+                dialPhone(supportPhoneFromEnv()).catch((err) => {
+                  setError(getErrorMessage(err, 'Could not open the phone dialer.'));
+                });
+              }}
+              style={[styles.helpButton, { borderColor: colors.primary, backgroundColor: colors.surface }]}
+            >
+              <Text style={[styles.helpButtonText, { color: colors.primary }]}>Call support</Text>
             </Pressable>
           ) : null}
           {chatOpen && requestId ? <ChatScreen route={{ params: { type: 'job', jobId: requestId } }} /> : null}

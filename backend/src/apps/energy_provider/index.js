@@ -5,8 +5,11 @@ const config = require('../../config/energy_provider/env');
 const { getBaseUrl } = require('../../config/shared');
 const { notFound, errorHandler } = require('../../middleware/energy_provider/errorHandler');
 const { db } = require('../../db/energy_provider/index');
+const { apiLimiter } = require('../../middleware/energy_service/rateLimit.middleware');
+const { requestTiming } = require('../../middleware/requestTiming.middleware');
 
 const app = express();
+const { apiEnvelope } = require('../../middleware/apiEnvelope.middleware');
 
 const validateProductionConfiguration = () => {
   if (config.NODE_ENV !== 'production') return;
@@ -35,6 +38,9 @@ const validateProductionConfiguration = () => {
 
 // CORS configuration - allows mobile emulator/device access
 app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
+app.use(apiEnvelope);
+app.use(requestTiming);
+app.use(apiLimiter);
 
 // Body parsing
 app.use(express.json({ limit: '10mb' }));

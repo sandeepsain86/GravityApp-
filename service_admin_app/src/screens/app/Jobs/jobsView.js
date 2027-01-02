@@ -50,7 +50,7 @@ export function jobTimeline(job) {
   const sentAt = clockTime(job && job.createdAt);
   const steps = [
     { title: 'Request sent', detail: [sentAt, code ? `#${code}` : ''].filter(Boolean).join(' • ') },
-    { title: 'Specialist assigned', detail: job && job.engineerName ? `${name} accepted` : 'Pending' },
+    { title: 'Partner assigned', detail: job && job.engineerName ? `${name} accepted` : 'Pending' },
     { title: 'On the way', detail: [eta, distance].filter(Boolean).join(' • ') || 'Pending' },
     { title: 'Work in progress', detail: 'Pending' },
     { title: 'Job completed', detail: 'Pending' },

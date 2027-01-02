@@ -1,4 +1,5 @@
 const AppError = require('../../utils/energy_service/AppError');
+const { ApiError } = require('../../utils/energy_provider/apiError');
 const { logError } = require('../../utils/energy_service/logger');
 
 function notFoundHandler(req, res) {
@@ -46,7 +47,7 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  if (err instanceof AppError || err.isOperational) {
+  if (err instanceof AppError || err instanceof ApiError || err.isOperational) {
     const body = {
       success: false,
       error: {
@@ -61,11 +62,16 @@ function errorHandler(err, req, res, next) {
     return res.status(err.statusCode || err.status || 400).json(body);
   }
 
-  return res.status(500).json({
+  const databaseUnavailable = /ECONNREFUSED|ETIMEDOUT|ECONNRESET|57P01|57014|53300|connection timeout|statement timeout|canceling statement|database.*unavailable/i.test(
+    `${err.code || ''} ${err.message || ''}`,
+  );
+  return res.status(databaseUnavailable ? 503 : 500).json({
     success: false,
     error: {
-      code: 'INTERNAL_ERROR',
-      message: 'Something went wrong. Please try again.',
+      code: databaseUnavailable ? 'DATABASE_UNAVAILABLE' : 'INTERNAL_ERROR',
+      message: databaseUnavailable
+        ? 'Database is temporarily unavailable. Try again.'
+        : 'Something went wrong. Please try again.',
       requestId,
     },
   });

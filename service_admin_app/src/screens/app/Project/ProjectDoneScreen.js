@@ -74,7 +74,7 @@ export function ProjectDoneScreen() {
       onBack={backToProjects}
       footer={<Button title="Back to projects" onPress={backToProjects} />}
     >
-      <Text style={type.display} accessibilityRole="header">Booking Confirmed!</Text>
+      <Text style={type.display} accessibilityRole="header">Booking received</Text>
       <Facts
         rows={[
           { label: 'Reference', value: confirmation.projectRequestId },

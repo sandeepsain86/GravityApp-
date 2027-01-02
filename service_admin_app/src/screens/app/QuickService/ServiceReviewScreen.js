@@ -395,6 +395,12 @@ export function ServiceReviewScreen() {
             </Text>
           </View>
           <Text style={[type.small, { color: colors.textSecondary }]}>
+            Included: partner visit, diagnosis, and labour for the selected task.
+          </Text>
+          <Text style={[type.small, { color: colors.textSecondary }]}>
+            Not included: spare parts, materials, and extra work. Those appear only after you approve the partner estimate.
+          </Text>
+          <Text style={[type.small, { color: colors.textSecondary }]}>
             Travel or visit fees, if applicable, are calculated from the partner's GPS after the trip. Additional work is quoted after inspection.
           </Text>
           {recoveryBalance && Number(recoveryBalance.outstandingBalance || 0) > 0 ? (

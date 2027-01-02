@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const AppError = require('../../../utils/energy_service/AppError');
 const { withTransaction } = require('../../../utils/energy_service/transaction');
+const { db } = require('../../../db/energy_provider');
+const JobModel = require('../../../models/energy_provider/JobModel');
 const serviceModel = require('../../../models/energy_service/customer/service.model');
 const customerModel = require('../../../models/energy_service/customer/customer.model');
 const support = require('./support');
@@ -1381,8 +1383,12 @@ async function requestProviderCancellation(user, jobId, body = {}) {
       await client.query('DELETE FROM energy_provider.job_live_locations WHERE job_id = $1', [job.id]);
       await client.query('DELETE FROM energy_provider.job_workflow_steps WHERE job_id = $1', [job.id]);
       await client.query(
-        `UPDATE energy_provider.users SET is_busy = 0, updated_at = NOW() WHERE id = $1`,
-        [user.id],
+        `UPDATE energy_provider.users
+         SET is_busy = 0,
+             offer_penalty_points = COALESCE(offer_penalty_points, 0) + $2,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [user.id, penaltyPoints],
       );
       await client.query(
         `UPDATE public.service_requests
@@ -1516,12 +1522,15 @@ async function requestExpertAssistance(user, jobId, body = {}) {
 
 async function getProviderCancellationCase(user, jobId) {
   jobId = assertProviderJobId(jobId);
+  const job = await JobModel.findById(jobId);
+  if (!job) throw new AppError('Job not found.', 404, 'NOT_FOUND');
+  if (String(job.assigned_partner_id) !== String(user.id)) {
+    throw new AppError('You are not assigned to this job.', 403, 'FORBIDDEN');
+  }
+  if (db.driver !== 'postgres') {
+    return { cancellationCase: null, expertAssistance: null };
+  }
   return withTransaction(async (client) => {
-    const job = await client.query('SELECT * FROM energy_provider.jobs WHERE id = $1', [jobId]);
-    if (!job.rows[0]) throw new AppError('Job not found.', 404, 'NOT_FOUND');
-    if (String(job.rows[0].assigned_partner_id) !== String(user.id)) {
-      throw new AppError('You are not assigned to this job.', 403, 'FORBIDDEN');
-    }
     const cancellationCase = await latestCase(client, jobId);
     const assistance = await client.query(
       `SELECT id, fee_paise, payer, status, confirmed_at, resolved_at

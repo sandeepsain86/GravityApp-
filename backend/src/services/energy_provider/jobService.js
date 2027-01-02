@@ -49,6 +49,9 @@ const JobService = {
   customerPaymentStatus: (...args) => WorkflowService.customerPaymentStatus(...args),
   completeDemoCustomerPayment: (...args) => WorkflowService.completeDemoCustomerPayment(...args),
   completeJob: (...args) => WorkflowService.completeJob(...args),
+  requestStartOtp: (...args) => require('../energy_service/customer/service-trust.service').requestStartOtp(...args),
+  verifyStartOtp: (...args) => require('../energy_service/customer/service-trust.service').verifyStartOtp(...args),
+  markCustomerUnreachable: (...args) => require('../energy_service/customer/service-trust.service').markCustomerUnreachable(...args),
 };
 
 module.exports = JobService;

@@ -15,15 +15,24 @@ const notFound = (req, res) => {
 const errorHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
 
-  const status = Number(err.status) || 500;
+  const databaseUnavailable = /ECONNREFUSED|ETIMEDOUT|ECONNRESET|57P01|57014|53300|connection timeout|statement timeout|canceling statement|database.*unavailable/i.test(
+    `${err.code || ''} ${err.message || ''}`,
+  );
+  const status = databaseUnavailable ? 503 : (Number(err.status) || 500);
   if (status >= 500) {
     console.error('Unhandled error:', err);
   }
 
   return res.status(status).json({
     success: false,
-    message: err.message || 'Internal server error',
-    ...(err.details ? { details: err.details } : {}),
+    error: {
+      code: databaseUnavailable ? 'DATABASE_UNAVAILABLE' : (err.code || 'ERROR'),
+      message: databaseUnavailable
+        ? 'Database is temporarily unavailable. Try again.'
+        : (err.message || 'Internal server error'),
+      requestId: req.requestId,
+      ...(err.details ? { details: err.details } : {}),
+    },
   });
 };
 

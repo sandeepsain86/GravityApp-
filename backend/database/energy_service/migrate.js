@@ -75,8 +75,8 @@ async function restoreMissingDropdownSeeds(pool) {
         INSERT INTO service_request_statuses (code, name, sort_order) VALUES
           ('draft', 'Draft', 10),
           ('submitted', 'Submitted', 20),
-          ('searching', 'Finding a specialist', 30),
-          ('assigned', 'Specialist assigned', 40),
+          ('searching', 'Booking received', 30),
+          ('assigned', 'Partner assigned', 40),
           ('scheduled', 'Scheduled', 50),
           ('in_progress', 'In progress', 60),
           ('completed', 'Completed', 70),

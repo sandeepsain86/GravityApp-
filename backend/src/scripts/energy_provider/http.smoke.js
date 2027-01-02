@@ -5,22 +5,29 @@
  */
 
 const { state, check, request, seed, db, server, OtpModel } = require('./http.harness');
+const AuthService = require('../../services/energy_provider/authService');
+const UserModel = require('../../models/energy_provider/UserModel');
+const JobModel = require('../../models/energy_provider/JobModel');
+const JobCoreService = require('../../services/energy_provider/jobCoreService');
+const { PartnerResponseModel } = require('../../models/energy_provider/MarketplaceModels');
+const { advanceSequentialServiceOffers } = require('../../services/energy_provider/serviceOfferDispatch');
 
 let listener = null;
 
 const run = async () => {
   // The app boots and migrates the schema as soon as it is required.
   listener = await server;
-  await seed();
+  const fixtures = await seed();
 
   console.log('Health and auth');
   const otp = await request('POST', '/auth/otp/request', { body: { mobile: '9876543210' } });
   check('otp request succeeds', otp.status === 200, otp.body);
 
-  const otpCode = (await OtpModel.findLatestForMobile('9876543210')).code;
+  const otpCode = AuthService.readTestOtp('9876543210');
+  const storedOtp = await OtpModel.findLatestForMobile('9876543210');
   check(
     'test-mode OTP request stores the code without exposing it in the API response',
-    otp.status === 200 && !otp.body?.data?.devOtp && /^\d{6}$/.test(otpCode),
+    otp.status === 200 && !otp.body?.data?.devOtp && Boolean(storedOtp && storedOtp.code) && /^\d{6}$/.test(otpCode || ''),
   );
 
   const verify = await request('POST', '/auth/otp/verify', {
@@ -38,8 +45,9 @@ const run = async () => {
   const registration = await request('POST', '/registration/start', {
     body: { mobile: '9000000042', email: 'registration@example.com', role: 'service_partner' },
   });
-  const registrationOtp = (await OtpModel.findLatestForMobile('9000000042')).code;
-  check('registration start creates a draft without exposing its OTP', registration.status === 200 && !registration.body?.data?.devOtp && /^\d{6}$/.test(registrationOtp));
+  const registrationOtp = AuthService.readTestOtp('9000000042');
+  const storedRegistrationOtp = await OtpModel.findLatestForMobile('9000000042');
+  check('registration start creates a draft without exposing its OTP', registration.status === 200 && !registration.body?.data?.devOtp && Boolean(storedRegistrationOtp && storedRegistrationOtp.code) && /^\d{6}$/.test(registrationOtp || ''));
   const registrationId = registration.body?.data?.id;
   const registrationVerify = await request('POST', '/auth/otp/verify', {
     body: {
@@ -83,7 +91,7 @@ const run = async () => {
   const otherOtp = await request('POST', '/auth/otp/request', {
     body: { mobile: '9000000041', purpose: 'login' },
   });
-  const otherOtpCode = (await OtpModel.findLatestForMobile('9000000041')).code;
+  const otherOtpCode = AuthService.readTestOtp('9000000041');
   check('login OTP response omits the generated code in test mode', !otherOtp.body?.data?.devOtp);
   const otherLogin = await request('POST', '/auth/otp/verify', {
     body: { mobile: '9000000041', otp: otherOtpCode, purpose: 'login' },
@@ -111,7 +119,7 @@ const run = async () => {
   console.log('\nDelivery partner verification');
   const currentVerification = await request('GET', '/partner/delivery-verification', { token });
   check('delivery verification endpoint returns the current status', currentVerification.status === 200 && currentVerification.body?.data === null, currentVerification.body);
-  const licenseUpload = await request('POST', `/registration/${registrationId}/documents`, {
+  const licenseUpload = await request('POST', `/registration/${fixtures.partnerRegistrationId}/documents`, {
     token,
     body: {
       type: 'driving_license_photo',
@@ -119,6 +127,7 @@ const run = async () => {
       file: 'http-smoke-license',
     },
   });
+  check('owner can upload a driving license photo', licenseUpload.status === 200 && !!licenseUpload.body?.data?.id, licenseUpload.body);
   const verificationSubmission = await request('POST', '/partner/delivery-verification', {
     token,
     body: {
@@ -133,6 +142,13 @@ const run = async () => {
   check('pending service partners cannot access delivery requests', pendingDeliveryJobs.status === 403, pendingDeliveryJobs.body);
 
   console.log('\nJob marketplace');
+  await advanceSequentialServiceOffers({
+    db,
+    jobModel: JobModel,
+    userModel: UserModel,
+    partnerResponseModel: PartnerResponseModel,
+    listEligibleJobs: (partner) => JobCoreService.listEligibleOpenJobs(partner),
+  });
   const open = await request('GET', '/jobs/open', { token });
   check('open jobs are listed', open.status === 200 && open.body.data.length === 1);
   const jobId = open.body?.data?.[0]?.id;
@@ -158,7 +174,7 @@ const run = async () => {
   const adminOtp = await request('POST', '/auth/otp/request', {
     body: { mobile: '9000000015', purpose: 'login' },
   });
-  const adminOtpCode = (await OtpModel.findLatestForMobile('9000000015')).code;
+  const adminOtpCode = AuthService.readTestOtp('9000000015');
   check('administrator OTP response omits the generated code in test mode', !adminOtp.body?.data?.devOtp);
   const adminLogin = await request('POST', '/auth/otp/verify', {
     body: {
@@ -200,17 +216,27 @@ const run = async () => {
   check('workflow steps endpoint responds', steps.status === 200 && steps.body.data.length === 5);
 
   console.log('\nFive step workflow');
-  const checkin = await request('POST', `/jobs/${jobId}/workflow/check-in`, { token });
+  const checkin = await request('POST', `/jobs/${jobId}/workflow/check-in`, {
+    token,
+    body: {
+      location: {
+        latitude: 18.52,
+        longitude: 73.85,
+        accuracyM: 8,
+        capturedAt: Date.now(),
+      },
+    },
+  });
   check('check-in succeeds', checkin.status === 200, checkin.body);
 
   const locationUpdate = await request('POST', `/jobs/${jobId}/workflow/location`, {
     token,
-    body: { latitude: 18.5204, longitude: 73.8567 },
+    body: { latitude: 18.5204, longitude: 73.8567, accuracyM: 8, capturedAt: Date.now() },
   });
   check('active job accepts a valid live location', locationUpdate.status === 200, locationUpdate.body);
   const invalidLocation = await request('POST', `/jobs/${jobId}/workflow/location`, {
     token,
-    body: { latitude: 91, longitude: 73.8567 },
+    body: { latitude: 91, longitude: 73.8567, capturedAt: Date.now() },
   });
   check('live location rejects invalid coordinates', invalidLocation.status === 400, invalidLocation.body);
 

@@ -160,8 +160,9 @@ const translateSql = (sql, driver) => {
   }
 
   // PostgreSQL needs an explicit RETURNING clause to hand back the new id.
+  // Some tables use chat_id or key instead of id, so return the full row.
   if (/^\s*INSERT\s+INTO/i.test(result) && !/RETURNING/i.test(result)) {
-    result += ' RETURNING id';
+    result += ' RETURNING *';
   }
 
   return result;
@@ -178,7 +179,7 @@ class Database {
   }
 
 
-  async init() {
+  async init(options = {}) {
     if (this.ready) return;
     if (this.driver === 'postgres') {
       // eslint-disable-next-line global-require
@@ -193,9 +194,11 @@ class Database {
         max: 10,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 10000,
+        query_timeout: 10000,
+        statement_timeout: 10000,
         // Partner tables live in this schema of the shared database.
         // Service, website and superadmin tables stay in public.
-        options: '-c search_path=energy_provider',
+        options: '-c search_path=energy_provider -c statement_timeout=10000',
       });
       // A pool-level error handler prevents an idle client failure from
       // crashing the process.
@@ -226,7 +229,7 @@ class Database {
       this.sqlite.exec('PRAGMA foreign_keys = ON');
     }
     this.ready = true;
-    await this.migrate();
+    if (!options.skipMigrate) await this.migrate();
   }
 
   /** Create every table/index declared in schema.js (idempotent). */
@@ -249,25 +252,25 @@ class Database {
         const timestamp = new Date().toISOString();
         const threadSql = this.driver === 'mysql'
           ? `INSERT IGNORE INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
-             SELECT CONCAT('job:',id),'job',id,customer_user_id,assigned_partner_id,
+             SELECT CONCAT('job:',jobs.id),'job',jobs.id,customer_user_id,assigned_partner_id,
                     CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
              FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL`
           : this.driver === 'sqlite'
             ? `INSERT OR IGNORE INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
-               SELECT 'job:'||id,'job',id,customer_user_id,assigned_partner_id,
+               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
                       CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
                FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL`
             : `INSERT INTO chat_threads (chat_id,type,job_id,user_id,partner_id,status,created_at,updated_at)
-               SELECT 'job:'||id,'job',id,customer_user_id,assigned_partner_id,
+               SELECT 'job:'||jobs.id,'job',jobs.id,customer_user_id,assigned_partner_id,
                       CASE WHEN status IN ('accepted','in_progress') THEN 'open' ELSE 'closed' END,?,?
                FROM jobs WHERE customer_user_id IS NOT NULL AND assigned_partner_id IS NOT NULL
                ON CONFLICT(chat_id) DO NOTHING`;
         await this.run(threadSql, [timestamp, timestamp]);
         const msgId = this.driver === 'mysql'
-          ? `CONCAT('legacy-',id)`
+          ? `CONCAT('legacy-',job_messages.id)`
           : this.driver === 'sqlite'
-            ? `'legacy-'||id`
-            : `'legacy-'||id`;
+            ? `'legacy-'||job_messages.id`
+            : `'legacy-'||job_messages.id`;
         const messageSql = this.driver === 'mysql'
           ? `INSERT IGNORE INTO chat_messages (chat_id,sender_type,sender_id,body,client_msg_id,status,delivered_at,read_at,created_at)
              SELECT CONCAT('job:',job_id),sender_type,sender_id,body,${msgId},
@@ -291,7 +294,7 @@ class Database {
         );
       }
       const additiveColumns = {
-        users: ['current_latitude', 'current_longitude', 'location_accuracy_m', 'location_updated_at', 'rating_count'],
+        users: ['current_latitude', 'current_longitude', 'location_accuracy_m', 'location_updated_at', 'rating_count', 'offer_penalty_points'],
         job_ratings: ['customer_user_id', 'rating', 'created_at'],
         job_partner_responses: ['offer_expires_at'],
         jobs: [
@@ -302,8 +305,20 @@ class Database {
           'checked_in_accuracy_m',
           'checked_in_at',
           'cancellation_previous_stage',
+          'start_otp_verified_at',
+          'start_otp_latitude',
+          'start_otp_longitude',
+          'start_otp_accuracy_m',
+          'customer_unreachable_at',
+          'customer_unreachable_latitude',
+          'customer_unreachable_longitude',
+          'customer_unreachable_accuracy_m',
+          'preferred_partner_id',
+          'parent_job_id',
+          'booking_kind',
+          'warranty_until',
         ],
-        job_quotes: ['gst_rate', 'gst_amount', 'priority_surcharge', 'diagnosis_charge', 'additional_charges'],
+        job_quotes: ['gst_rate', 'gst_amount', 'priority_surcharge', 'diagnosis_charge', 'additional_charges', 'material_photo_ref', 'material_bill_ref'],
         earnings: ['cancellation_case_id'],
       }[tableName] || [];
       for (const columnName of additiveColumns) {
@@ -486,7 +501,7 @@ class Database {
         `ALTER TABLE ${quote(this.driver, 'users')} ADD COLUMN ${quote(this.driver, 'specialization_status')} ${renderType(this.driver, userSpecializationStatusColumn)} DEFAULT 'unsubmitted'`
       );
     }
-    for (const [tableName, columnName] of [['users', 'account_group_id'], ['users', 'qualification_details'], ['users', 'specialization_details'], ['users', 'service_area_details']]) {
+    for (const [tableName, columnName] of [['users', 'account_group_id'], ['users', 'qualification_details'], ['users', 'specialization_details'], ['users', 'service_area_details'], ['users', 'push_token']]) {
       if (await this.hasColumn(tableName, columnName)) continue;
       const spec = tables[tableName].columns[columnName];
       await this.run(
