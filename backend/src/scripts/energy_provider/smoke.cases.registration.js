@@ -110,6 +110,15 @@ module.exports = async function registrationCases() {
   const expertiseStart = await RegistrationService.start({ mobile: expertiseMobile, email: 'expertise@example.com', role: 'service_partner' });
   const expertiseVerified = await AuthService.verifyOtp({ mobile: expertiseMobile, otp: await readStoredOtp(expertiseMobile), purpose: 'registration' });
   const expertiseApplication = await RegistrationService.getById(expertiseVerified.registrationId);
+  const expertisePhoto = `data:image/png;base64,${Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString('base64')}`;
+  await RegistrationService.savePersonalDetails(expertiseApplication.id, {
+    fullName: 'Expertise Partner',
+    dateOfBirth: '1990-01-01',
+    address: 'Jaipur Road',
+    emergencyContactName: 'Expertise Emergency Contact',
+    emergencyContact: '9000000025',
+    profilePhotoBase64: expertisePhoto,
+  });
   await RegistrationService.saveProfessionalDetails(expertiseApplication.id, {
     experience: '3 – 5 years', qualification: 'ITI — Electrician Trade', partnerType: 'service_partner', businessName: 'Expertise Services', categories: ['VFD / Drives'],
   });

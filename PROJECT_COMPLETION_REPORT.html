@@ -42,7 +42,8 @@
   </section>
 
   <div class="note">
-    <strong>Latest verification · 2027-01-02:</strong> static route audit found 282 routes, 0 missing auth rules, 160 ownership-shaped routes with 0 missing static rules, and 0 missing idempotency rules. Backend suites: Superadmin 79/79 and customer/service 91/91 passed; partner unit tests passed 61/61, then its SQLite smoke test crashed during migration with <code>no such column: "scheduled_at"</code>, so HTTP smoke did not run. Energy Hub and Service Admin typechecks passed; focused workflow tests passed 5/5 and 1/1. Availability tests are included in the 91 passing customer/service tests. API-envelope/error focused tests passed 3/3 in an earlier run, not rerun here. The full HTTP route matrix remains <strong>not run</strong>: it performs migrations and test-data writes against configured DB pools, and no isolated disposable DB fixture was verified.
+    <strong>Latest verification · 2027-01-02:</strong> static route audit found 282 routes, 0 missing auth rules, 160 ownership-shaped routes with 0 missing static rules, and 0 missing idempotency rules. Backend suites: Superadmin 79/79 and customer/service 98/98 passed; partner unit tests passed 61/61, then its SQLite smoke test crashed during migration with <code>no such column: "scheduled_at"</code>, so HTTP smoke did not run. Service Admin onboarding/location regression tests passed 9/9 and changed mobile files pass ESLint. The full mobile suite passed 38/39 suites (122 tests); one unrelated suite could not load because the Notifee native module is unavailable in the Jest environment. Energy Hub and Service Admin typechecks passed in the earlier verification. API-envelope/error focused tests passed 3/3 in an earlier run, not rerun here. The full HTTP route matrix remains <strong>not run</strong>: it performs migrations and test-data writes against configured DB pools, and no isolated disposable DB fixture was verified.
+    <br><strong>Partner registration/approval targeted verification:</strong> 37/37 backend tests across registration, controller, PIN, dispatch, and online-state model checks passed; registration/status UI tests passed 19/19; Energy Hub typecheck passed. These focused checks do not resolve the provider SQLite smoke migration failure above.
   </div>
 
   <h2>Visual completion</h2>
@@ -100,8 +101,18 @@
     </tr>
     <tr>
       <td>Database support</td>
-      <td>Migrations 057–059 add job proof/rebooking/warranty/material fields and indexes, trigger-based cross-schema identity guards and indexes, and the partner push-token column.</td>
+      <td>Migrations 057–060 add job proof/rebooking/warranty/material fields and indexes, trigger-based cross-schema identity guards and indexes, the partner push-token column, and Service Admin profile/company/site onboarding fields. Migration 061 adds structured partner service-area/PIN persistence.</td>
       <td>Migration files exist, but this update did not apply or verify them against PostgreSQL or run a migration/rollback drill.</td>
+    </tr>
+    <tr>
+      <td>Service Admin onboarding</td>
+      <td>Profile drafts and submitted details persist on the existing user record; company PAN/business type and site PIN/contact/GPS details are wired through existing APIs. The dashboard opens the pending-profile popup, Save Draft persists, and site creation requires valid GPS coordinates or a landmark.</td>
+      <td>Backend service suite 98/98, onboarding/location regression tests 9/9, and changed-file ESLint pass. Full mobile suite has one pre-existing Jest/native Notifee environment failure; PostgreSQL migration application is not verified.</td>
+    </tr>
+    <tr>
+      <td>Partner registration and approval</td>
+      <td>Registration now makes role-required documents explicit (five for service partners), distinguishes saving a draft from submitting a complete application, and explains that application and expertise are reviewed separately. Submission requires complete profile/payout/service-area details and required documents. Online availability and job eligibility require an approved application, approved expertise, and complete current requirements; role switching cannot bypass these checks. The dashboard explains pending, needs-information, rejected, and incomplete-profile lock states.</td>
+      <td>Focused backend checks 37/37, registration/status UI tests 19/19, and Energy Hub typecheck pass. These improve validation/eligibility accuracy and behavior clarity; no performance benchmark or device E2E was run, so no performance gain is claimed. Migration 061 is present but PostgreSQL application is unverified.</td>
     </tr>
     <tr>
       <td>Support / app UX</td>
@@ -119,7 +130,7 @@
     <tr><td>Error envelope</td><td><span class="status partial">Partial</span></td><td>Focused middleware tests pass 3/3 and error responses are normalized. End-to-end consistency across all live routes is not proven.</td></tr>
     <tr><td>DB timeout/hang</td><td><span class="status partial">Partial</span></td><td>Timeout config + safe 503 test. Full live DB down/hang audit pending.</td></tr>
     <tr><td>Full backend suite</td><td><span class="status partial">Partial</span></td><td>Superadmin 79/79 and customer/service 91/91 pass. Provider unit tests 61/61 pass, but the SQLite smoke test crashes on missing <code>scheduled_at</code>; HTTP smoke did not run. Full HTTP matrix not run pending a verified isolated DB fixture.</td></tr>
-    <tr><td>Latest mobile check</td><td><span class="status strong">Focused checks pass</span></td><td>Energy Hub and Service Admin typechecks pass; focused field workflow 5/5 and slot UI 1/1 pass. This is not a full app suite or device E2E.</td></tr>
+    <tr><td>Latest mobile check</td><td><span class="status partial">Focused pass; full suite blocked</span></td><td>Service Admin onboarding/location tests 9/9 and changed-file ESLint pass. Full app suite passed 38/39 suites (122 tests); one suite is blocked by the unavailable Notifee native module in Jest. Earlier typechecks and focused field workflow/slot UI tests passed. No device E2E is implied.</td></tr>
     <tr><td>Live PostgreSQL restore</td><td><span class="status pending">Pending</span></td><td>SQLite restore pass. Live PostgreSQL backup/restore drill pending.</td></tr>
     <tr><td>Real device E2E</td><td><span class="status pending">Pending</span></td><td>Android/iOS FCM killed/background/open, expired token, live login/logout not complete.</td></tr>
   </table>
@@ -148,7 +159,9 @@
     <tr><td>Mobile typechecks</td><td class="ok">Both pass (latest)</td><td>Energy Hub and Service Admin `tsc --noEmit`; full mobile suites/device flows not implied.</td></tr>
     <tr><td>Previous matrix run</td><td class="warn">8/8 pass (earlier)</td><td>Earlier result predates the expanded critical HTTP matrix; do not treat it as the latest full matrix result.</td></tr>
     <tr><td>Expanded critical HTTP matrix</td><td class="bad">Not run</td><td>It performs migrations and test-data writes through configured DB pools. No verified isolated disposable fixture was available; no table-drop behavior was verified in this review.</td></tr>
-    <tr><td>Customer/service backend suite</td><td class="ok">91/91 pass (latest)</td><td>Includes the 3 service-availability cases; HTTP matrix and live DB behavior are not implied.</td></tr>
+    <tr><td>Customer/service backend suite</td><td class="ok">98/98 pass (latest)</td><td>Includes profile/company/site persistence, request validation, and location regression coverage. HTTP matrix and live DB behavior are not implied.</td></tr>
+    <tr><td>Service Admin onboarding/location</td><td class="ok">9/9 tests pass; changed-file ESLint passes</td><td>Draft visibility, site PIN payload, location fallback, controller forwarding, and submission completeness. Full mobile suite has one unrelated native Notifee environment failure.</td></tr>
+    <tr><td>Partner registration/approval</td><td class="ok">37/37 backend; 19/19 focused mobile tests</td><td>Required-doc submission gate, expertise/application approval gating, role-switch offline guard, and idempotent online state. Energy Hub typecheck passes; full provider smoke remains blocked by the documented SQLite migration issue.</td></tr>
     <tr><td>Cross-user chat</td><td class="ok">11/11 pass</td><td>Other customer/partner denied.</td></tr>
     <tr><td>Job accept atomic</td><td class="ok">1/1 pass</td><td>Concurrent losing accept cannot clear winner.</td></tr>
     <tr><td>Idempotency replay</td><td class="ok">1/1 pass</td><td>Same request ID replay response.</td></tr>
@@ -178,7 +191,7 @@
   <p><strong>Current product has meaningful strong areas, and field-proof, scheduling, rebook/warranty, request-validation, and schema-guard code is present.</strong> Superadmin and customer/service test suites, partner unit tests, focused mobile tests, and both mobile typechecks pass; the partner SQLite smoke step currently fails and its HTTP smoke did not run. “Full production complete” claim nahi: full actual 282-route API matrix, migration application/verification, live PostgreSQL restore, full real-device E2E, declarative cross-schema FK coverage, and endpoint-wide envelope verification remain pending.</p>
   <p><strong>Overall rough readiness: 77% (previous estimate, not recalculated).</strong> Is report update se overall completion percentage independently establish nahi hota.</p>
 
-  <div class="footer">Updated 2027-01-02 · Static audit, backend suites, focused mobile tests and both mobile typechecks run for this update. Percentages remain rough prior estimates, not code coverage or a full completion measurement.</div>
+  <div class="footer">Updated 2027-01-02 · Static audit, backend suites, focused onboarding/mobile tests and changed-file lint run for this update. Percentages remain rough prior estimates, not code coverage or a full completion measurement.</div>
 </main>
 </body>
 </html>

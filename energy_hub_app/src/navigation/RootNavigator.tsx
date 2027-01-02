@@ -47,7 +47,7 @@ import { chatSystem } from '../services/chat';
 
 export type RootStackParamList = {
   Splash: undefined;
-  Home: undefined;
+  Home: { approvalPending?: boolean } | undefined;
   GetStarted: undefined;
   Login: undefined;
   Otp: { mobile: string; purpose: 'login' | 'registration'; devOtp?: string };
@@ -156,6 +156,7 @@ const TAB_BAR_HIDDEN_ROUTES = new Set([
   'RoleSelect',
   'Register',
   'PersonalInfo',
+  'UserProfileSetup',
   'Status',
   'JobDetail',
   'MaskedCall',
@@ -227,6 +228,13 @@ export const RootNavigator: React.FC = () => {
     jobPopup?.setNavigationRef(navigationRef);
   }, [jobPopup, navigationRef]);
   const [currentRoute, setCurrentRoute] = React.useState<{ name: string; params?: object } | null>(null);
+  const homeApprovalState = currentRoute?.name === 'Home'
+    ? (currentRoute.params as { approvalPending?: boolean } | undefined)?.approvalPending
+    : undefined;
+  const partnerApprovalPending = activeRole !== 'admin'
+    && (homeApprovalState === true
+      || (homeApprovalState !== false
+        && ['pending', 'under_review', 'needs_information'].includes(user?.status || '')));
   const wasAuthenticated = React.useRef(isAuthenticated);
   const previousRole = React.useRef(activeRole);
 
@@ -267,16 +275,7 @@ export const RootNavigator: React.FC = () => {
           ? {
             name: 'Home' as const,
           }
-          : user?.status === 'under_review'
-            ? {
-              name: 'Status' as const,
-              params: {
-                registrationId: String(registrationDraft?.registrationId || ''),
-                status: 'under_review',
-                partnerName: registrationDraft?.personalDetails?.fullName || '',
-              },
-            }
-            : roleLandingRoute());
+          : roleLandingRoute());
       navigationRef.reset({
         index: 0,
         routes: [initialRoute],
@@ -360,7 +359,11 @@ export const RootNavigator: React.FC = () => {
             AuthenticatedScreens
           )}
         </Stack.Navigator>
-        {!isLoading && isAuthenticated && currentRoute && !TAB_BAR_HIDDEN_ROUTES.has(currentRoute.name) ? (
+        {!isLoading
+          && isAuthenticated
+          && currentRoute
+          && !TAB_BAR_HIDDEN_ROUTES.has(currentRoute.name)
+          && !(currentRoute.name === 'Home' && partnerApprovalPending) ? (
           <PartnerNavigationBar
             currentRouteName={currentRoute.name}
             currentRouteParams={currentRoute.params}

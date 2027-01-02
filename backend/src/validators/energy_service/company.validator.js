@@ -41,6 +41,10 @@ const companyFields = {
   country: optionalText(2, 80),
   pincode: z.string().trim().regex(/^[A-Za-z0-9 -]{4,12}$/, 'Enter a valid pincode.').optional(),
   address: optionalText(5, 500),
+  businessType: z.string().trim().min(2).max(32).optional(),
+  panNumber: z.string().trim().toUpperCase()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN number.')
+    .optional(),
 };
 
 const createCompanySchema = requestSchema(z.object({

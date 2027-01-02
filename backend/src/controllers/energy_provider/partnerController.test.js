@@ -7,7 +7,7 @@ const DocumentModel = require('../../models/energy_provider/DocumentModel');
 const { db } = require('../../db/energy_provider/index');
 const { readPartnerSummary } = require('../../models/partner-rating-summary');
 const RegistrationService = require('../../services/energy_provider/registrationService');
-const { getProfile } = require('./partnerController');
+const { getProfile, setOnlineStatus } = require('./partnerController');
 
 async function fetchProfile(t, user, personalDetails, applicationStatus = 'draft', professionalDetails = {}, bankDetails = {}) {
   const previousReady = db.ready;
@@ -147,6 +147,37 @@ test('partner profile falls back to registration business and bank details', asy
   assert.equal(profile.bankDetails.accountNumberMasked, '•••• 1234');
   assert.equal(profile.bankDetails.bankName, 'Example Bank');
   assert.equal(profile.bankDetails.ifscCode, 'ABCD0123456');
+});
+
+test('partner profile restores PINs from legacy formatted service-area text', async (t) => {
+  const profile = await fetchProfile(t, {
+    id: 15,
+    mobile: '9876543210',
+    service_area_details: null,
+    service_areas: 'Jaipur (302001), Ajmer',
+  }, {});
+
+  assert.deepEqual(profile.serviceAreaDetails, [
+    { name: 'Jaipur', pincode: '302001' },
+    { name: 'Ajmer', pincode: '' },
+  ]);
+  assert.deepEqual(profile.serviceAreas, ['Jaipur (302001)', 'Ajmer']);
+});
+
+test('online status controller refuses requests when approval checks fail', async (t) => {
+  const approvalError = Object.assign(new Error('Expertise approval is required'), { status: 403 });
+  t.mock.method(RegistrationService, 'assertCanGoOnline', async () => { throw approvalError; });
+  const setOnline = t.mock.method(UserModel, 'setOnline', async () => ({}));
+  let forwardedError;
+
+  await setOnlineStatus(
+    { user: { id: 17 }, body: { online: true } },
+    { json: (body) => body },
+    (error) => { forwardedError = error; },
+  );
+
+  assert.equal(forwardedError, approvalError);
+  assert.equal(setOnline.mock.callCount(), 0);
 });
 
 test('partner profile update preserves parsed registration details', async (t) => {

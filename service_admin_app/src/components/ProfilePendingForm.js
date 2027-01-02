@@ -4,7 +4,9 @@ import { profileApi, companyApi, siteApi } from '../api/resources';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../theme/ThemeContext';
 import { getErrorMessage } from '../utils/errors';
+import { formatCoordinate } from '../utils/format';
 import { pickProfilePhoto } from '../utils/pickPhoto';
+import { captureCurrentLocation } from '../location/gps';
 import { isValidGstin, normalizeGstin } from '../utils/gst';
 import { companyIndustryOptions } from '../utils/companyIndustries';
 import { useCatalog } from '../flows/useCatalog';
@@ -13,6 +15,7 @@ import { Banner } from './Banner';
 import { Button } from './ui/Button';
 import { Select } from './ui/Select';
 import { TextField } from './TextField';
+import { LocationCard } from './ui/LocationCard';
 
 const INDIAN_STATES = [
   'Rajasthan', 'Delhi', 'Maharashtra', 'Gujarat', 'Uttar Pradesh', 'Punjab',
@@ -37,10 +40,11 @@ const BANK_OPTIONS = ['SBI', 'HDFC', 'ICICI', 'PNB', 'Axis', 'Other']
   .map((bank) => ({ value: bank.toLowerCase(), label: bank }));
 
 const SITE_TYPE_OPTIONS = [
-  { value: 'home', label: 'Home' },
-  { value: 'office', label: 'Office' },
   { value: 'factory', label: 'Factory' },
-  { value: 'shop', label: 'Shop' },
+  { value: 'plant', label: 'Plant' },
+  { value: 'warehouse', label: 'Warehouse' },
+  { value: 'office', label: 'Office' },
+  { value: 'other', label: 'Other' },
 ];
 
 const EXPERTISE_OPTIONS = [
@@ -64,7 +68,7 @@ const TAB_FIELDS = {
   business: ['companyName', 'industry', 'gstNumber', 'businessType', 'panNumber'],
   bank: ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode', 'branchName', 'upiId'],
   documents: ['aadhaarNumber', 'aadhaarFile'],
-  sites: ['siteName', 'siteAddress', 'siteCity', 'siteType', 'siteLandmark', 'siteContactPerson', 'siteContactNumber'],
+  sites: ['siteName', 'siteAddress', 'siteCity', 'sitePincode', 'siteType', 'siteLandmark', 'siteContactPerson', 'siteContactNumber'],
   expertise: ['expertise'],
 };
 
@@ -77,10 +81,20 @@ function emptyValues() {
     businessType: '', gstNumber: '', panNumber: '', businessEmail: '', businessPhone: '', businessAddress: '',
     accountHolderName: '', bankName: '', accountNumber: '', confirmAccountNumber: '', ifscCode: '', branchName: '', upiId: '',
     aadhaarNumber: '',
-    siteName: '', siteAddress: '', siteCity: '', siteType: '', siteLandmark: '', siteUseGps: false, siteContactPerson: '', siteContactNumber: '',
+    siteName: '', siteAddress: '', siteCity: '', sitePincode: '', siteType: '', siteLandmark: '',
+    siteLatitude: null, siteLongitude: null, siteContactPerson: '', siteContactNumber: '',
     expertise: [],
     aadhaarFile: null, panFile: null, addressFile: null, licenseFile: null,
   };
+}
+
+const PROFILE_DETAIL_KEYS = Object.keys(emptyValues());
+
+function profileDetailsPayload(values) {
+  return PROFILE_DETAIL_KEYS.reduce((details, key) => {
+    details[key] = values[key];
+    return details;
+  }, {});
 }
 
 function fieldLabel(key) {
@@ -91,7 +105,9 @@ function fieldLabel(key) {
     companyName: 'Company / business name', designation: 'Designation', workAddress: 'Work address',
     workTimeFrom: 'Working time from', workTimeTo: 'Working time to', businessType: 'Business type',
     gstNumber: 'GST number', panNumber: 'PAN number', siteName: 'Site name', siteAddress: 'Site address',
-    siteCity: 'Site city', siteType: 'Site type', expertise: 'Expertise (select at least one)',
+    siteCity: 'Site city', sitePincode: 'Site PIN code', siteType: 'Site type',
+    siteContactPerson: 'Site contact person', siteContactNumber: 'Site contact number',
+    expertise: 'Expertise (select at least one)',
   };
   return labels[key] || key;
 }
@@ -99,8 +115,9 @@ function fieldLabel(key) {
 function requiredField(key) {
   const required = new Set([
     'firstName', 'lastName', 'mobile', 'email', 'gender', 'dob', 'address', 'city', 'state', 'pincode',
-    'profession', 'experience', 'businessType', 'panNumber', 'aadhaarNumber', 'aadhaarFile',
-    'siteName', 'siteAddress', 'siteCity', 'siteType', 'expertise',
+    'profession', 'experience', 'companyName', 'businessType', 'industry', 'gstNumber',
+    'panNumber', 'aadhaarNumber', 'aadhaarFile',
+    'siteName', 'siteAddress', 'siteCity', 'sitePincode', 'siteType', 'expertise',
   ]);
   return required.has(key);
 }
@@ -120,24 +137,75 @@ export function ProfilePendingForm({
   const [activeTab, setActiveTab] = useState(0);
   const [fieldErrors, setFieldErrors] = useState({});
   const scrollRef = useRef(null);
+  const [companyId, setCompanyId] = useState(null);
+  const [siteId, setSiteId] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
 
   useEffect(() => {
     let mounted = true;
-    profileApi.get().then((data) => {
+    profileApi.get().then(async (data) => {
       if (!mounted || !data) return;
       const saved = data.profile || data.user || {};
+      const details = data.profileDetails || {};
+      const company = data.company || null;
+      let savedSite = null;
+      if (company && company.id) {
+        setCompanyId(company.id);
+        try {
+          const siteResult = await siteApi.list(company.id);
+          const savedSites = Array.isArray(siteResult && siteResult.sites) ? siteResult.sites : [];
+          savedSite = savedSites.find((site) => site.isPrimary) || savedSites[0] || null;
+          setSiteId(savedSite && savedSite.id ? savedSite.id : null);
+        } catch (error) {
+          if (mounted) setFormError(getErrorMessage(error));
+        }
+      }
+      const fullNameParts = String(saved.fullName || '').trim().split(/\s+/).filter(Boolean);
+      const savedValue = (key, fallback) => {
+        const value = details[key];
+        return Object.prototype.hasOwnProperty.call(details, key)
+          && value !== null && value !== undefined && value !== ''
+          ? value
+          : fallback;
+      };
       setValues((current) => ({
         ...current,
-        firstName: saved.fullName ? String(saved.fullName).split(/\s+/)[0] || '' : current.firstName,
-        lastName: saved.fullName && String(saved.fullName).trim().split(/\s+/).length > 1
-          ? String(saved.fullName).trim().split(/\s+/).slice(-1)[0]
-          : current.lastName,
-        mobile: saved.phone || current.mobile,
-        email: saved.email || current.email,
+        ...Object.keys(emptyValues()).reduce((result, key) => {
+          result[key] = savedValue(key, current[key]);
+          return result;
+        }, {}),
+        firstName: savedValue('firstName', fullNameParts[0] || current.firstName),
+        middleName: savedValue('middleName', fullNameParts.length > 2 ? fullNameParts.slice(1, -1).join(' ') : current.middleName),
+        lastName: savedValue('lastName', fullNameParts.length > 1 ? fullNameParts[fullNameParts.length - 1] : current.lastName),
+        mobile: savedValue('mobile', saved.phone || current.mobile),
+        email: savedValue('email', saved.email || current.email),
+        companyName: savedValue('companyName', company && company.companyName || current.companyName),
+        industry: savedValue('industry', company && company.industry || current.industry),
+        businessType: savedValue('businessType', company && company.businessType || current.businessType),
+        gstNumber: savedValue('gstNumber', company && (company.gstNumber || company.gst) || current.gstNumber),
+        panNumber: savedValue('panNumber', company && company.panNumber || current.panNumber),
+        city: savedValue('city', company && company.city || current.city),
+        state: savedValue('state', company && company.state || current.state),
+        pincode: savedValue('pincode', company && company.pincode || current.pincode),
+        siteName: savedValue('siteName', savedSite && savedSite.siteName || current.siteName),
+        siteAddress: savedValue('siteAddress', savedSite && (savedSite.fullAddress || savedSite.address) || current.siteAddress),
+        siteCity: savedValue('siteCity', savedSite && savedSite.city || current.siteCity),
+        sitePincode: savedValue('sitePincode', savedSite && savedSite.pincode || current.sitePincode),
+        siteType: savedValue('siteType', savedSite && savedSite.siteType || current.siteType),
+        siteLandmark: savedValue('siteLandmark', savedSite && savedSite.landmark || current.siteLandmark),
+        siteLatitude: savedValue('siteLatitude', savedSite && savedSite.latitude),
+        siteLongitude: savedValue('siteLongitude', savedSite && savedSite.longitude),
+        siteContactPerson: savedValue('siteContactPerson', savedSite && savedSite.siteContactName || current.siteContactPerson),
+        siteContactNumber: savedValue('siteContactNumber', savedSite && savedSite.siteContactPhone || current.siteContactNumber),
+        confirmAccountNumber: savedValue('confirmAccountNumber', details.accountNumber || current.confirmAccountNumber),
       }));
-    }).catch(() => { });
+    }).catch((error) => {
+      if (mounted) setFormError(getErrorMessage(error));
+    });
     return () => { mounted = false; };
-  }, []);
+  }, [setFormError]);
 
   const totalRequired = useMemo(() => TABS.filter((tab) => tab.required).length, []);
   const completedTabs = useMemo(
@@ -159,7 +227,8 @@ export function ProfilePendingForm({
       case 'documents':
         return !!(current.aadhaarNumber.trim() && current.aadhaarFile);
       case 'sites':
-        return !!(current.siteName.trim() && current.siteAddress.trim() && current.siteCity.trim() && current.siteType);
+        return !!(current.siteName.trim() && current.siteAddress.trim() && current.siteCity.trim()
+          && current.sitePincode.trim() && current.siteType);
       case 'expertise':
         return (current.expertise || []).length > 0;
       default:
@@ -171,12 +240,20 @@ export function ProfilePendingForm({
     setValues((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => ({ ...current, [key]: '' }));
     setFormError('');
+    setSaveMessage('');
   }
 
   async function pickDocument(key) {
     try {
       const image = await pickProfilePhoto(false);
-      if (image) setValues((current) => ({ ...current, [key]: image }));
+      if (image && image.length > 900_000) {
+        setPhotoPickError('Choose a smaller document image (under 900 KB).');
+        return;
+      }
+      if (image) {
+        setValues((current) => ({ ...current, [key]: image }));
+        setPhotoPickError('');
+      }
     } catch (err) {
       setPhotoPickError(getErrorMessage(err));
     }
@@ -184,12 +261,34 @@ export function ProfilePendingForm({
 
   const [photoPickError, setPhotoPickError] = useState('');
 
+  async function pinSiteLocation() {
+    setLocating(true);
+    setLocationNote('');
+    try {
+      const result = await captureCurrentLocation();
+      if (result.status === 'granted') {
+        setValue('siteLatitude', result.latitude);
+        setValue('siteLongitude', result.longitude);
+        setLocationNote(`Pinned at ${formatCoordinate(result.latitude)}, ${formatCoordinate(result.longitude)}.`);
+      } else {
+        setLocationNote(result.message || 'GPS is unavailable. Add a nearby landmark instead.');
+      }
+    } catch (error) {
+      setLocationNote(getErrorMessage(error));
+    } finally {
+      setLocating(false);
+    }
+  }
+
   function validate() {
     const errors = {};
     if (!values.firstName.trim() || values.firstName.trim().length < 2) errors.firstName = 'Enter your first name.';
     if (!values.lastName.trim() || values.lastName.trim().length < 2) errors.lastName = 'Enter your last name.';
-    if (!/^\d{10}$/.test(values.mobile.replace(/\D/g, ''))) errors.mobile = 'Enter a 10-digit mobile number.';
-    if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) errors.email = 'Enter a valid email.';
+    const mobileDigits = values.mobile.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(mobileDigits.length === 12 && mobileDigits.startsWith('91')
+      ? mobileDigits.slice(2)
+      : mobileDigits)) errors.mobile = 'Enter a 10-digit mobile number.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) errors.email = 'Enter a valid email.';
     if (!values.gender) errors.gender = 'Select your gender.';
     if (!values.dob) errors.dob = 'Enter your date of birth.';
     if (!values.address.trim()) errors.address = 'Enter your full address.';
@@ -199,20 +298,54 @@ export function ProfilePendingForm({
     if (!values.profession.trim()) errors.profession = 'Enter your profession.';
     if (!values.experience) errors.experience = 'Select your experience.';
     if (!values.businessType) errors.businessType = 'Select your business type.';
+    if (!values.companyName.trim()) errors.companyName = 'Enter your company or business name.';
     if (!values.industry) errors.industry = 'Select your industry type.';
     if (!isValidGstin(values.gstNumber)) errors.gstNumber = 'Enter a valid 15-character GSTIN (e.g. 27AAPFU0939F1ZV).';
-    if (!values.panNumber.trim()) errors.panNumber = 'Enter your PAN number.';
-    if (!values.aadhaarNumber.trim()) errors.aadhaarNumber = 'Enter your Aadhaar number.';
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(values.panNumber.trim())) errors.panNumber = 'Enter a valid 10-character PAN number.';
+    if (!/^\d{12}$/.test(values.aadhaarNumber.trim())) errors.aadhaarNumber = 'Enter a valid 12-digit Aadhaar number.';
     if (!values.aadhaarFile) errors.aadhaarFile = 'Upload your Aadhaar card photo.';
     if (!values.siteName.trim()) errors.siteName = 'Enter the site name.';
     if (!values.siteAddress.trim()) errors.siteAddress = 'Enter the site address.';
     if (!values.siteCity.trim()) errors.siteCity = 'Enter the site city.';
+    if (!/^\d{6}$/.test(values.sitePincode.trim())) errors.sitePincode = 'Enter a 6-digit site PIN code.';
     if (!values.siteType) errors.siteType = 'Select the site type.';
-    if (!values.siteLandmark.trim() && !values.siteUseGps) {
+    const hasSiteLatitude = Number.isFinite(values.siteLatitude)
+      && values.siteLatitude >= -90 && values.siteLatitude <= 90;
+    const hasSiteLongitude = Number.isFinite(values.siteLongitude)
+      && values.siteLongitude >= -180 && values.siteLongitude <= 180;
+    if (hasSiteLatitude !== hasSiteLongitude) {
+      errors.siteLandmark = 'Use GPS or add a nearby landmark.';
+    } else if (!(hasSiteLatitude && hasSiteLongitude) && values.siteLandmark.trim().length < 2) {
       errors.siteLandmark = 'Add a nearby landmark or use GPS.';
+    }
+    if (values.siteContactNumber.trim() && !/^\d{10}$/.test(values.siteContactNumber.replace(/\D/g, ''))) {
+      errors.siteContactNumber = 'Enter a 10-digit site contact number.';
+    }
+    const bankStarted = ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode']
+      .some((key) => String(values[key] || '').trim());
+    if (bankStarted) {
+      if (!values.accountHolderName.trim()) errors.accountHolderName = 'Enter the account holder name.';
+      if (!values.bankName) errors.bankName = 'Select your bank.';
+      if (!/^\d{9,18}$/.test(values.accountNumber.trim())) errors.accountNumber = 'Enter a valid bank account number.';
+      if (values.confirmAccountNumber !== values.accountNumber) errors.confirmAccountNumber = 'Account numbers do not match.';
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(values.ifscCode.trim())) errors.ifscCode = 'Enter a valid IFSC code.';
     }
     if (!(values.expertise || []).length) errors.expertise = 'Select at least one expertise.';
     return errors;
+  }
+
+  async function saveDraft() {
+    setSubmitting(true);
+    setFormError('');
+    setSaveMessage('');
+    try {
+      await profileApi.update({ profileDetails: profileDetailsPayload(values) });
+      setSaveMessage('Draft saved. You can finish and submit it later.');
+    } catch (error) {
+      setFormError(getErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function submit() {
@@ -230,32 +363,80 @@ export function ProfilePendingForm({
     }
     setSubmitting(true);
     setFormError('');
+    setSaveMessage('');
     try {
-      // 1) Company details (backend needs GSTIN + industry + city)
-      const company = await companyApi.create({
+      const details = profileDetailsPayload(values);
+      await profileApi.update({ profileDetails: details });
+
+      const companyFields = {
         companyName: values.companyName.trim(),
         gst: normalizeGstin(values.gstNumber),
         industry: values.industry,
-        city: values.siteCity.trim() || values.city.trim(),
-      });
-      // 2) Primary site for that company
-      await siteApi.create(company && company.id ? company.id : (company && company.company && company.company.id) || '', {
+        city: values.city.trim(),
+        state: values.state,
+        pincode: values.pincode.trim(),
+        address: values.businessAddress.trim() || values.address.trim(),
+        businessType: values.businessType,
+        panNumber: values.panNumber.trim().toUpperCase(),
+      };
+      let companyResult;
+      if (companyId) {
+        companyResult = await companyApi.update(companyId, companyFields);
+      } else {
+        try {
+          companyResult = await companyApi.create(companyFields);
+        } catch (error) {
+          if (error.code !== 'COMPANY_EXISTS') throw error;
+          const owned = await companyApi.mine();
+          const gstNumber = normalizeGstin(companyFields.gst);
+          const existingCompany = (owned.companies || []).find((item) => (
+            normalizeGstin(item.gstNumber || item.gst || '') === gstNumber
+          ));
+          if (!existingCompany) throw error;
+          companyResult = { company: existingCompany };
+        }
+      }
+      const savedCompany = companyResult && (companyResult.company || companyResult);
+      const savedCompanyId = savedCompany && savedCompany.id || companyId;
+      if (!savedCompanyId) throw new Error('The company was saved but its ID was not returned.');
+      setCompanyId(savedCompanyId);
+
+      let savedSiteId = siteId;
+      if (!savedSiteId) {
+        const existingSites = await siteApi.list(savedCompanyId);
+        const rows = Array.isArray(existingSites && existingSites.sites) ? existingSites.sites : [];
+        const existingSite = rows.find((site) => site.isPrimary) || rows[0];
+        savedSiteId = existingSite && existingSite.id;
+      }
+      const siteFields = {
         siteName: values.siteName.trim(),
         fullAddress: values.siteAddress.trim(),
         city: values.siteCity.trim(),
-        landmark: values.siteLandmark.trim(),
-        latitude: null,
-        longitude: null,
+        state: values.state,
+        pincode: values.sitePincode.trim(),
+        landmark: values.siteLandmark.trim() || undefined,
+        latitude: values.siteLatitude,
+        longitude: values.siteLongitude,
+        siteContactName: values.siteContactPerson.trim(),
+        siteContactPhone: values.siteContactNumber.trim(),
         siteType: values.siteType,
         isPrimary: true,
-      });
-      // 3) Full profile save
+      };
+      if (savedSiteId) await siteApi.update(savedSiteId, siteFields);
+      else {
+        const siteResult = await siteApi.create(savedCompanyId, siteFields);
+        savedSiteId = siteResult && siteResult.site && siteResult.site.id;
+      }
+      setSiteId(savedSiteId || null);
+
       await profileApi.update({
         fullName: [values.firstName, values.middleName, values.lastName].filter(Boolean).join(' ').trim(),
+        email: values.email.trim(),
+        profileDetails: details,
+        submitProfile: true,
       });
-      await refreshAccount().catch(() => { });
+      await refreshAccount();
       if (onSubmittedRef.current) onSubmittedRef.current();
-      if (onSubmitted) onSubmitted();
     } catch (err) {
       setFormError(getErrorMessage(err));
     } finally {
@@ -373,6 +554,18 @@ export function ProfilePendingForm({
             error={error}
           />
         );
+      case 'sitePincode':
+        return (
+          <TextField
+            key={field}
+            label="Site PIN code *"
+            value={value}
+            onChangeText={(next) => setValue(field, next.replace(/\D/g, '').slice(0, 6))}
+            keyboardType="number-pad"
+            maxLength={6}
+            error={error}
+          />
+        );
       case 'aadhaarFile':
         return (
           <View key={field} style={styles.docRow}>
@@ -423,8 +616,12 @@ export function ProfilePendingForm({
             key={field}
             label={`${fieldLabel(field)}${requiredField(field) ? ' *' : ''}`}
             value={value}
-            onChangeText={(next) => setValue(field, next)}
+            onChangeText={(next) => setValue(
+              field,
+              field === 'siteContactNumber' ? next.replace(/\D/g, '').slice(0, 10) : next,
+            )}
             keyboardType={['mobile', 'businessPhone', 'siteContactNumber', 'pincode'].includes(field) ? 'phone-pad' : 'default'}
+            maxLength={field === 'siteContactNumber' ? 10 : undefined}
             error={error}
             multiline={['address', 'siteAddress', 'workAddress', 'businessAddress'].includes(field)}
           />
@@ -492,10 +689,32 @@ export function ProfilePendingForm({
             Add your primary site. More sites can be added later from Sites.
           </Text>
         ) : null}
+        {tabKey === 'sites' ? (
+          <LocationCard
+            ready={Number.isFinite(values.siteLatitude) && Number.isFinite(values.siteLongitude)}
+            loading={locating}
+            detail={Number.isFinite(values.siteLatitude) && Number.isFinite(values.siteLongitude)
+              ? `${formatCoordinate(values.siteLatitude)}, ${formatCoordinate(values.siteLongitude)}`
+              : ''}
+            actionLabel={Number.isFinite(values.siteLatitude) && Number.isFinite(values.siteLongitude)
+              ? 'Update GPS'
+              : 'Use GPS'}
+            onPress={pinSiteLocation}
+          />
+        ) : null}
+        {tabKey === 'sites' && locationNote ? (
+          <Text style={[styles.note, { color: colors.textSecondary }]}>{locationNote}</Text>
+        ) : null}
         {(TAB_FIELDS[tabKey] || []).map((field) => renderField(field))}
         <Banner message={formError || photoPickError} />
+        {saveMessage ? <Text style={[styles.note, { color: colors.success || colors.textSecondary }]}>{saveMessage}</Text> : null}
         <View style={styles.actions}>
-          <Button title="Save Draft" variant="secondary" onPress={() => { }} disabled={submitting} />
+          <Button
+            title={submitting ? 'Saving…' : 'Save Draft'}
+            variant="secondary"
+            onPress={saveDraft}
+            disabled={submitting}
+          />
           <Button
             title={submitting ? 'Submitting…' : 'Save & Submit for Approval'}
             onPress={submit}

@@ -152,6 +152,7 @@ const RegistrationModel = {
       professionalDetails: parseJson(row.professional_details, null),
       bankDetails: parseJson(row.bank_details, null),
       serviceAreas: row.service_areas,
+      serviceAreaDetails: parseJson(row.service_area_details, []),
       travelRadiusKm: row.travel_radius_km,
       categories: parseJson(row.categories, []),
       specializations: normalizeSpecializations(row.specializations),

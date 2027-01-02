@@ -14,6 +14,7 @@ const { normalizeIndianMobile } = require('../../utils/energy_provider/phone');
 const { normalizeDateOfBirth } = require('../../utils/energy_provider/dateOfBirth');
 const { ApiError, isValidEmail, isValidIfsc, isValidMobile } = require('../../utils/energy_provider/apiError');
 const { isValidGstin, normalizeGstin } = require('../../utils/energy_service/gst');
+const { db } = require('../../db/energy_provider/index');
 const identityRoleGuard = require('../identityRoleGuard');
 const {
   REQUIRED_DOCUMENTS,
@@ -34,6 +35,58 @@ function decodeObject(value) {
     return {};
   }
 }
+
+const normalizeServiceArea = (area) => {
+  const rawName = typeof area === 'string' ? area.trim() : String(area?.name || '').trim();
+  const match = /^(.*?)\s+\((\d{6})\)$/.exec(rawName);
+  const name = (match ? match[1] : rawName).trim();
+  const pincode = String(
+    typeof area === 'object' && area !== null ? area.pincode || (match && match[2]) || '' : (match && match[2]) || '',
+  ).trim();
+  return { name, pincode };
+};
+
+const missingSubmissionRequirements = (application, documents) => {
+  const data = RegistrationModel.toApi(application);
+  const personal = data.personalDetails || {};
+  const professional = data.professionalDetails || {};
+  const bank = data.bankDetails || {};
+  const missing = [];
+  const requiredDocuments = REQUIRED_DOCUMENTS[application.partner_role] || REQUIRED_DOCUMENTS.service_partner;
+  const hasDocument = (type) => documents.some((document) => (
+    document.doc_type === type && document.status !== 'rejected'
+  ));
+
+  if (!String(personal.profilePhoto || '').trim()) missing.push('profile photo');
+  if (!String(personal.fullName || '').trim()) missing.push('full name');
+  if (!String(personal.dateOfBirth || '').trim()) missing.push('date of birth');
+  if (!String(personal.address || '').trim()) missing.push('address');
+  if (!String(personal.emergencyContactName || '').trim()) missing.push('emergency contact name');
+  if (!String(personal.emergencyContact || '').trim()) missing.push('emergency contact number');
+  if (!String(professional.businessName || '').trim()) missing.push('business name');
+  if (!String(professional.experience || '').trim()) missing.push('experience');
+  if (!String(professional.qualification || '').trim()) missing.push('qualification');
+  if (!['pending', 'approved'].includes(application.specialization_status)) {
+    missing.push('expertise submission for Super Admin review');
+  }
+  if (!String(bank.accountHolderName || '').trim()
+    || !String(bank.accountNumber || '').trim()
+    || !String(bank.ifscCode || '').trim()) {
+    missing.push('complete bank and payout details');
+  }
+  const serviceAreaDetails = Array.isArray(data.serviceAreaDetails) ? data.serviceAreaDetails : [];
+  if (
+    ['service_partner', 'repairing_partner'].includes(application.partner_role)
+    && !serviceAreaDetails.some((area) => area && String(area.name || '').trim())
+    && !String(data.serviceAreas || '').trim()
+  ) {
+    missing.push('at least one service area');
+  }
+  for (const document of requiredDocuments.filter((item) => item.required)) {
+    if (!hasDocument(document.type)) missing.push(document.label);
+  }
+  return missing;
+};
 
 const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_SELECTED_CATEGORIES = 3;
@@ -410,23 +463,19 @@ const RegistrationService = {
           .split(',')
           .map((value) => value.trim())
           .filter(Boolean);
+    if (rawAreas.length > 50) throw ApiError.badRequest('Select no more than 50 service areas');
     const uniqueAreaMap = new Map();
     for (const rawArea of rawAreas) {
-      if (typeof rawArea === 'string') {
-        const name = rawArea.trim();
-        if (name) uniqueAreaMap.set(name.toLowerCase(), name);
-      } else if (rawArea && typeof rawArea === 'object') {
-        const name = String(rawArea.name || '').trim();
-        const pincode = String(rawArea.pincode || '').trim();
-        if (name) {
-          const key = `${name.toLowerCase()}|${pincode}`;
-          uniqueAreaMap.set(key, pincode ? `${name} (${pincode})` : name);
-        }
+      const area = normalizeServiceArea(rawArea);
+      if (!area.name) continue;
+      if (area.pincode && !/^\d{6}$/.test(area.pincode)) {
+        throw ApiError.badRequest('Every service area PIN code must contain 6 digits');
       }
+      uniqueAreaMap.set(`${area.name.toLowerCase()}|${area.pincode}`, area);
     }
-    const areas = [...uniqueAreaMap.values()];
+    const areaDetails = [...uniqueAreaMap.values()];
 
-    if (!areas.length) {
+    if (!areaDetails.length) {
       throw ApiError.badRequest('Please select at least one service area');
     }
 
@@ -435,18 +484,26 @@ const RegistrationService = {
       throw ApiError.badRequest('Invalid maximum travel radius');
     }
 
-    const updated = await RegistrationModel.updateById(id, {
-      service_areas: areas.join(', '),
-      travel_radius_km: radius,
-      current_step: Math.max(application.current_step, 4),
-    });
-
-    if (application.user_id) {
-      await UserModel.updateById(application.user_id, {
-        service_areas: areas.join(', '),
+    const serviceAreasText = areaDetails
+      .map(({ name, pincode }) => pincode ? `${name} (${pincode})` : name)
+      .join(', ');
+    const updated = await db.transaction(async (handle) => {
+      const registration = await RegistrationModel.updateById(id, {
+        service_areas: serviceAreasText,
+        service_area_details: areaDetails,
         travel_radius_km: radius,
-      });
-    }
+        current_step: Math.max(application.current_step, 4),
+      }, handle);
+
+      if (application.user_id) {
+        await UserModel.updateById(application.user_id, {
+          service_areas: serviceAreasText,
+          service_area_details: areaDetails,
+          travel_radius_km: radius,
+        }, handle);
+      }
+      return registration;
+    });
 
     return RegistrationModel.toApi(updated);
   },
@@ -555,50 +612,35 @@ const RegistrationService = {
     if (!application.professional_details) {
       throw ApiError.badRequest('Professional details are required before submitting');
     }
-    const professionalDetails = RegistrationModel.toApi(application).professionalDetails || {};
-    if (!String(professionalDetails.businessName || '').trim()) {
-      throw ApiError.badRequest('Business name is required before submitting');
-    }
-    if (application.status === 'approved') {
-      if (!application.bank_details) {
-        throw ApiError.badRequest('Complete your bank and payout details before resubmitting');
-      }
-      if (!['pending', 'approved'].includes(application.specialization_status)) {
-        throw ApiError.badRequest('Submit your expertise for administrator approval before resubmitting');
-      }
-      const requiredDocuments = REQUIRED_DOCUMENTS[application.partner_role] || REQUIRED_DOCUMENTS.service_partner || [];
-      const uploadedDocuments = await DocumentModel.findByApplication(id);
-      const missingDocuments = requiredDocuments
-        .filter((document) => document.required)
-        .filter((document) => !uploadedDocuments.some((uploaded) => uploaded.doc_type === document.type));
-      if (missingDocuments.length) {
-        throw ApiError.badRequest(`Complete required documents before resubmitting: ${missingDocuments.map((document) => document.label).join(', ')}`);
-      }
-      if (
-        ['service_partner', 'repairing_partner'].includes(application.partner_role)
-        && !application.service_areas
-      ) {
-        throw ApiError.badRequest('Complete at least one service area before resubmitting');
-      }
+    const uploadedDocuments = await DocumentModel.findByApplication(id);
+    const missingRequirements = missingSubmissionRequirements(application, uploadedDocuments);
+    if (missingRequirements.length) {
+      throw ApiError.badRequest(
+        `Complete your profile before submitting for approval: ${missingRequirements.join(', ')}`,
+      );
     }
 
     const referenceId = application.reference_id || `EN-PARTNER-${10000 + Number(id)}`;
 
-    const updated = await RegistrationModel.updateById(id, {
-      status: 'under_review',
-      consent: true,
-      reference_id: referenceId,
-      submitted_at: new Date().toISOString(),
-    });
-
-    if (application.user_id) {
-      await UserModel.updateById(application.user_id, {
+    const updated = await db.transaction(async (handle) => {
+      const submitted = await RegistrationModel.updateById(id, {
         status: 'under_review',
-        role: application.partner_role,
-        partner_since: new Date().toISOString(),
+        consent: true,
         reference_id: referenceId,
-      });
-    }
+        submitted_at: new Date().toISOString(),
+      }, handle);
+
+      if (application.user_id) {
+        await UserModel.updateById(application.user_id, {
+          status: 'under_review',
+          role: application.partner_role,
+          partner_since: new Date().toISOString(),
+          reference_id: referenceId,
+          is_online: false,
+        }, handle);
+      }
+      return submitted;
+    });
 
     await AuditLogModel.create({
       actorId: application.user_id,
@@ -609,6 +651,29 @@ const RegistrationService = {
     });
 
     return RegistrationModel.toApi(updated);
+  },
+
+  async assertCanGoOnline(userId) {
+    const user = await UserModel.findById(userId);
+    if (!user) throw ApiError.notFound('Account not found');
+    if (user.status !== 'approved') {
+      throw ApiError.forbidden('Your partner application must be approved before going online');
+    }
+    if (user.specialization_status !== 'approved') {
+      throw ApiError.forbidden('Your expertise must be approved by Super Admin before going online');
+    }
+    const application = await RegistrationModel.findLatestByUserAndRole(user.id, user.role);
+    if (!application || application.status !== 'approved') {
+      throw ApiError.forbidden('Your partner application must be approved before going online');
+    }
+    const documents = await DocumentModel.findByApplication(application.id);
+    const missingRequirements = missingSubmissionRequirements(application, documents);
+    if (missingRequirements.length) {
+      throw ApiError.forbidden(
+        `Complete your profile before going online: ${missingRequirements.join(', ')}`,
+      );
+    }
+    return user;
   },
 
   /** Application status with a human readable message. */
@@ -678,9 +743,19 @@ const RegistrationService = {
     if (!Object.entries(currentCategories).some(([key, value]) => !['approvalStatus', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewReason'].includes(key) && value && typeof value === 'object')) {
       throw ApiError.badRequest('Select at least one expertise category or skill');
     }
-    const updated = await RegistrationModel.updateById(id, {
-      specializations: normalized,
-      specialization_status: 'pending',
+    const updated = await db.transaction(async (handle) => {
+      const saved = await RegistrationModel.updateById(id, {
+        specializations: normalized,
+        specialization_status: 'pending',
+      }, handle);
+      if (application.user_id) {
+        await UserModel.updateById(application.user_id, {
+          specializationStatus: 'pending',
+          specializationDetails: {},
+          is_online: false,
+        }, handle);
+      }
+      return saved;
     });
     await AuditLogModel.create({
       actorId: application.user_id,
@@ -789,7 +864,12 @@ const RegistrationService = {
       }
     }
     if (currentUser.id !== nextUser.id) await UserModel.setOnline(currentUser.id, false);
-    await UserModel.setOnline(nextUser.id, true);
+    const requiredDocuments = await DocumentModel.findByApplication(application.id);
+    const canGoOnline = nextUser.status === 'approved'
+      && nextUser.specialization_status === 'approved'
+      && application.specialization_status === 'approved'
+      && missingSubmissionRequirements(application, requiredDocuments).length === 0;
+    await UserModel.setOnline(nextUser.id, canGoOnline);
     nextUser = await UserModel.findById(nextUser.id);
     const token = require('../../utils/energy_provider/jwt').signAccessToken(
       { userId: nextUser.id, mobile: nextUser.mobile, role: nextUser.role },
@@ -906,9 +986,9 @@ const RegistrationService = {
       dbUpdates.service_area_details = serviceAreaDetails;
       dbUpdates.service_areas = serviceAreaDetails.map((area) => `${area.name} (${area.pincode})`).join(', ');
     }
-    const updated = await UserModel.updateById(user.id, dbUpdates);
     const registrations = await RegistrationModel.findByMobile(user.mobile);
     const registration = registrations.find((entry) => entry.partner_role === user.role && String(entry.account_group_id || entry.user_id) === String(user.account_group_id || user.id));
+    let updated;
     if (registration && ['draft', 'approved'].includes(registration.status)) {
       const registrationUpdates = {};
       const registrationApi = RegistrationModel.toApi(registration);
@@ -956,7 +1036,22 @@ const RegistrationService = {
         registrationUpdates.service_area_details = serviceAreaDetails;
         registrationUpdates.service_areas = dbUpdates.service_areas;
       }
-      if (Object.keys(registrationUpdates).length) await RegistrationModel.updateById(registration.id, registrationUpdates);
+      if (serviceAreaDetails) {
+        updated = await db.transaction(async (handle) => {
+          const savedUser = await UserModel.updateById(user.id, dbUpdates, handle);
+          if (Object.keys(registrationUpdates).length) {
+            await RegistrationModel.updateById(registration.id, registrationUpdates, handle);
+          }
+          return savedUser;
+        });
+      } else {
+        updated = await UserModel.updateById(user.id, dbUpdates);
+        if (Object.keys(registrationUpdates).length) {
+          await RegistrationModel.updateById(registration.id, registrationUpdates);
+        }
+      }
+    } else {
+      updated = await UserModel.updateById(user.id, dbUpdates);
     }
     return {
       id: updated.id,
@@ -978,6 +1073,7 @@ const RegistrationService = {
       },
       specializationDetails: updated.specialization_details || {},
       serviceAreas: updated.service_area_details || [],
+      serviceAreaDetails: updated.service_area_details || [],
     };
   },
 

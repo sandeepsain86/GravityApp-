@@ -46,6 +46,7 @@ const UserModel = {
          FROM \`${TABLE}\`
         WHERE \`role\` = ?
           AND \`status\` = 'approved'
+          AND \`specialization_status\` = 'approved'
           AND \`is_online\` = 1
           AND \`is_busy\` = 0`,
       [role]
@@ -73,6 +74,7 @@ const UserModel = {
          FROM \`${TABLE}\`
         WHERE \`role\` = ?
           AND \`status\` = 'approved'
+          AND \`specialization_status\` = 'approved'
           AND \`is_online\` = 1
           AND \`is_busy\` = 0
           AND \`current_latitude\` IS NOT NULL
@@ -192,7 +194,7 @@ const UserModel = {
   },
 
   setOnline: async (id, online, handle = db) => {
-    await handle.run(
+    const result = await handle.run(
       `UPDATE \`${TABLE}\`
           SET \`is_online\` = ?,
               \`current_latitude\` = CASE WHEN ? = 0 THEN NULL ELSE \`current_latitude\` END,
@@ -200,9 +202,33 @@ const UserModel = {
               \`location_accuracy_m\` = CASE WHEN ? = 0 THEN NULL ELSE \`location_accuracy_m\` END,
               \`location_updated_at\` = CASE WHEN ? = 0 THEN NULL ELSE \`location_updated_at\` END,
               \`updated_at\` = ?
-        WHERE \`id\` = ? AND (? = 1 OR \`is_busy\` = 0)`,
-      [online ? 1 : 0, online ? 1 : 0, online ? 1 : 0, online ? 1 : 0, online ? 1 : 0, nowIso(), id, online ? 1 : 0]
+        WHERE \`id\` = ?
+          AND (? = 1 OR \`is_busy\` = 0)
+          AND (? = 0 OR (\`status\` = 'approved' AND \`specialization_status\` = 'approved'))`,
+      [
+        online ? 1 : 0,
+        online ? 1 : 0,
+        online ? 1 : 0,
+        online ? 1 : 0,
+        online ? 1 : 0,
+        nowIso(),
+        id,
+        online ? 1 : 0,
+        online ? 1 : 0,
+      ]
     );
+    if (online && !result.affectedRows) {
+      const current = await UserModel.findById(id, handle);
+      if (
+        !current
+        || current.status !== 'approved'
+        || current.specialization_status !== 'approved'
+        || Number(current.is_online) !== 1
+      ) {
+        return null;
+      }
+      return current;
+    }
     return UserModel.findById(id, handle);
   },
 

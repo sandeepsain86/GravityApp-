@@ -40,6 +40,8 @@ const createSiteSchema = requestSchema(
     latitude: optionalLatitudeSchema,
     longitude: optionalLongitudeSchema,
     landmark: landmarkSchema,
+    siteContactName: z.string().trim().max(120).optional(),
+    siteContactPhone: z.string().trim().max(24).optional(),
     siteType: siteTypeSchema,
     isPrimary: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),
@@ -48,7 +50,7 @@ const createSiteSchema = requestSchema(
     path: ['address'],
   }).refine((data) => (
     (data.latitude !== undefined && data.longitude !== undefined)
-    || data.landmark
+    || (data.latitude === undefined && data.longitude === undefined && data.landmark)
   ), {
     message: 'Use GPS coordinates or add a nearby landmark.',
     path: ['landmark'],
@@ -72,6 +74,8 @@ const updateSiteSchema = requestSchema(
     latitude: optionalLatitudeSchema,
     longitude: optionalLongitudeSchema,
     landmark: landmarkSchema,
+    siteContactName: z.string().trim().max(120).optional(),
+    siteContactPhone: z.string().trim().max(24).optional(),
     siteType: siteTypeSchema.optional(),
     isPrimary: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),

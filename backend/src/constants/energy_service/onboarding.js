@@ -85,6 +85,7 @@ async function onboardingFlags(user, siteCount = 0) {
     companyCompleted: Boolean(user && user.company_id),
     sitesCompleted: Number(siteCount) > 0,
     profileCompleted: hasProfile(user),
+    profileDetailsCompleted: Boolean(user && user.profile_details_completed),
   };
 }
 

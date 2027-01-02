@@ -7,6 +7,7 @@ function db(client) {
 const COLUMNS = `
   u.id, u.company_id, u.role_id, u.name, u.email, u.phone, u.secondary_phone, u.password_hash,
   u.email_verified, u.phone_verified, u.status, u.avatar_url, u.push_token, u.last_login_at,
+  COALESCE(u.profile_details->>'status' = 'submitted', FALSE) AS profile_details_completed,
   ARRAY(SELECT cm.company_id FROM company_members cm WHERE cm.user_id = u.id) AS company_ids,
   (SELECT c.approval_status FROM companies c WHERE c.id = u.company_id) AS company_approval_status,
   (SELECT c.approval_reason FROM companies c WHERE c.id = u.company_id) AS company_approval_reason,
@@ -106,6 +107,25 @@ async function updateProfile(id, { name, email, phone, avatarUrl, secondaryPhone
   return findById(id, client);
 }
 
+async function getProfileDetails(id, client) {
+  const result = await db(client).query(
+    `SELECT profile_details FROM users WHERE id = $1`,
+    [id],
+  );
+  return result.rows[0] ? result.rows[0].profile_details || {} : null;
+}
+
+async function updateProfileDetails(id, details, client) {
+  const result = await db(client).query(
+    `UPDATE users
+     SET profile_details = $2::jsonb,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [id, JSON.stringify(details)],
+  );
+  return result.rowCount > 0;
+}
+
 async function updatePassword(id, passwordHash, client) {
   await db(client).query(
     `UPDATE users SET password_hash = $2 WHERE id = $1`,
@@ -192,6 +212,8 @@ module.exports = {
   listByCompany,
   create,
   updateProfile,
+  getProfileDetails,
+  updateProfileDetails,
   updatePassword,
   updatePushToken,
   setEmailVerified,

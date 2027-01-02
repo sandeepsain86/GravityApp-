@@ -6,16 +6,17 @@ function db(client) {
 
 const COLUMNS = `
   id, company_id, site_name, site_type, address, landmark, city, state, country, pincode,
-  latitude, longitude, is_primary, status, created_at, updated_at
+  latitude, longitude, site_contact_name, site_contact_phone, is_primary, status,
+  created_at, updated_at
 `;
 
 async function create(record, client) {
   const result = await db(client).query(
     `INSERT INTO sites (
        company_id, site_name, site_type, address, landmark, city, state, country, pincode,
-       latitude, longitude, is_primary, status
+       latitude, longitude, site_contact_name, site_contact_phone, is_primary, status
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      RETURNING ${COLUMNS}`,
     [
       record.companyId,
@@ -29,6 +30,8 @@ async function create(record, client) {
       record.pincode || null,
       record.latitude,
       record.longitude,
+      record.siteContactName || null,
+      record.siteContactPhone || null,
       record.isPrimary,
       record.status || 'active',
     ],
@@ -67,10 +70,10 @@ async function copyByCompany(sourceCompanyId, targetCompanyId, client) {
   const result = await db(client).query(
     `INSERT INTO sites (
        company_id, site_name, site_type, address, landmark, city, state, country, pincode,
-       latitude, longitude, is_primary, status
+       latitude, longitude, site_contact_name, site_contact_phone, is_primary, status
      )
      SELECT $2, site_name, site_type, address, landmark, city, state, country, pincode,
-            latitude, longitude, is_primary, status
+            latitude, longitude, site_contact_name, site_contact_phone, is_primary, status
      FROM sites
      WHERE company_id = $1
      RETURNING id`,
@@ -101,8 +104,10 @@ async function update(id, fields, client) {
          pincode = COALESCE($9, pincode),
          latitude = COALESCE($10, latitude),
          longitude = COALESCE($11, longitude),
-         is_primary = COALESCE($12, is_primary),
-         status = COALESCE($13, status)
+         site_contact_name = COALESCE($12, site_contact_name),
+         site_contact_phone = COALESCE($13, site_contact_phone),
+         is_primary = COALESCE($14, is_primary),
+         status = COALESCE($15, status)
      WHERE id = $1
      RETURNING ${COLUMNS}`,
     [
@@ -117,6 +122,8 @@ async function update(id, fields, client) {
       fields.pincode,
       fields.latitude,
       fields.longitude,
+      fields.siteContactName,
+      fields.siteContactPhone,
       fields.isPrimary,
       fields.status,
     ],

@@ -11,6 +11,31 @@ const { readPartnerSummary } = require('../../models/partner-rating-summary');
 const RegistrationService = require('../../services/energy_provider/registrationService');
 const { asyncHandler, ok, ApiError } = require('../../utils/energy_provider/apiError');
 
+const parseServiceAreaList = (value) => {
+  let areas = Array.isArray(value) ? value : null;
+  if (!areas && (typeof value !== 'string' || !value.trim())) return [];
+  if (!areas) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) areas = parsed;
+    } catch {}
+  }
+  if (!areas) {
+    areas = value.split(',');
+  }
+  return areas.map((area) => {
+    const rawName = typeof area === 'string' ? area.trim() : String(area?.name || '').trim();
+    const match = /^(.*?)\s+\((\d{6})\)$/.exec(rawName);
+    const name = (match ? match[1] : rawName).trim();
+    return {
+      name,
+      pincode: String(
+        typeof area === 'object' && area !== null ? area.pincode || (match && match[2]) || '' : (match && match[2]) || '',
+      ).trim(),
+    };
+  }).filter((area) => area.name);
+};
+
 /** GET /api/v1/partner/profile */
 const getProfile = asyncHandler(async (req, res) => {
   const user = await UserModel.findById(req.user.id);
@@ -41,15 +66,13 @@ const getProfile = asyncHandler(async (req, res) => {
     registrationId: registrations.find((registration) => String(registration.user_id) === String(account.id) && registration.partner_role === account.role)?.id || null,
   }])).values()];
   const bankAccount = String(user.bank_account_number || '');
-  let serviceAreaDetails = [];
-  if (Array.isArray(user.service_area_details)) {
-    serviceAreaDetails = user.service_area_details;
-  } else if (typeof user.service_area_details === 'string') {
-    try {
-      const parsed = JSON.parse(user.service_area_details);
-      if (Array.isArray(parsed)) serviceAreaDetails = parsed;
-    } catch {}
-  }
+  const userServiceAreaDetails = parseServiceAreaList(user.service_area_details);
+  const applicationServiceAreaDetails = parseServiceAreaList(application?.service_area_details);
+  const serviceAreaDetails = userServiceAreaDetails.length
+    ? userServiceAreaDetails
+    : applicationServiceAreaDetails.length
+      ? applicationServiceAreaDetails
+      : parseServiceAreaList(user.service_areas || application?.service_areas);
   const firstServiceArea = serviceAreaDetails[0];
   const derivedCity = String(firstServiceArea?.name || '').trim();
   const derivedState = '';
@@ -100,7 +123,9 @@ const getProfile = asyncHandler(async (req, res) => {
     isOnline: !!user.is_online,
     isBusy: !!user.is_busy,
     travelRadiusKm: user.travel_radius_km,
-    serviceAreas: user.service_areas ? user.service_areas.split(',').map((area) => area.trim()).filter(Boolean) : [],
+    serviceAreas: serviceAreaDetails.length
+      ? serviceAreaDetails.map(({ name, pincode }) => pincode ? `${name} (${pincode})` : name)
+      : (user.service_areas || '').split(',').map((area) => area.trim()).filter(Boolean),
     serviceAreaDetails,
     partnerSince: user.partner_since,
   });
@@ -117,15 +142,15 @@ const setOnlineStatus = asyncHandler(async (req, res) => {
   if (typeof online !== 'boolean') {
     throw ApiError.badRequest('Online status must be true or false');
   }
-  if (online && req.user.status !== 'approved') {
-    throw ApiError.forbidden('Your partner application must be approved before going online');
-  }
-
-  if (!online && req.user.is_busy) {
+  const currentUser = online
+    ? await RegistrationService.assertCanGoOnline(req.user.id)
+    : await UserModel.findById(req.user.id);
+  if (!currentUser) throw ApiError.notFound('Account not found');
+  if (!online && currentUser.is_busy) {
     throw ApiError.conflict('Complete your active job before going offline');
   }
 
-  const user = await UserModel.setOnline(req.user.id, online);
+  const user = await UserModel.setOnline(currentUser.id, online);
   if (!user) throw ApiError.notFound('Account not found');
   if (!online && user.is_busy) {
     throw ApiError.conflict('Complete your active job before going offline');

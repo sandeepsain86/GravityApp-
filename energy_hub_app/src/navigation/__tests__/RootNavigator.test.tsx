@@ -14,6 +14,12 @@ jest.mock('@react-native-firebase/messaging', () => ({
 jest.mock('../../services/push', () => ({
   initializePush: jest.fn(() => Promise.resolve(jest.fn())),
 }));
+jest.mock('../../services/chat', () => ({
+  chatSystem: {
+    connect: jest.fn(),
+    setAppState: jest.fn(),
+  },
+}));
 import { UserPreferencesProvider } from '../../providers/UserPreferencesProvider';
 import { apiService } from '../../services/api';
 
@@ -232,8 +238,92 @@ describe('RootNavigator', () => {
     });
 
     expect(await screen.findByText('Your profile')).toBeTruthy();
+    expect(screen.queryByLabelText('New Jobs')).toBeNull();
     expect(mockAuthState.clearPostLoginRoute).toHaveBeenCalledTimes(1);
     expect(mockAuthState.postLoginRoute).toBeNull();
+  });
+
+  it('opens the dashboard with a locked pending-approval popup for submitted applications', async () => {
+    jest.useFakeTimers();
+    mockAuthState.isLoading = false;
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = {
+      id: '12',
+      mobile: '6377595936',
+      role: 'service_partner',
+      status: 'under_review',
+      token: 'partner-token',
+      refreshToken: 'partner-refresh-token',
+    };
+    mockAuthState.postLoginRoute = null;
+    const completeProfile = {
+      role: 'service_partner',
+      status: 'under_review',
+      registrationStatus: 'under_review',
+      registrationId: 'reg-12',
+      fullName: 'Test Partner',
+      dateOfBirth: '01/01/1990',
+      address: 'Jaipur',
+      emergencyContactName: 'Emergency Contact',
+      emergencyContact: '9876543201',
+      profilePhoto: 'https://example.com/photo.jpg',
+      businessName: 'Test Services',
+      yearsExperience: '1-3 years',
+      qualification: 'ITI',
+      serviceAreaDetails: [{ name: 'Jaipur', pincode: '302001' }],
+      bankDetails: {
+        accountHolderName: 'Test Partner',
+        accountNumberMasked: '•••• 1234',
+        ifscCode: 'TEST0001234',
+      },
+      specializationStatus: 'pending',
+      documents: [
+        { type: 'id_proof', status: 'pending' },
+        { type: 'address_proof', status: 'pending' },
+        { type: 'educational_certificate', status: 'pending' },
+        { type: 'certification', status: 'pending' },
+        { type: 'cancelled_cheque', status: 'pending' },
+      ],
+      roleAccounts: [],
+    };
+    jest.mocked(apiService.getProfile)
+      .mockResolvedValueOnce({
+        data: completeProfile,
+      })
+      .mockResolvedValueOnce({
+        data: completeProfile,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          ...completeProfile,
+          status: 'approved',
+          registrationStatus: 'approved',
+          specializationStatus: 'approved',
+        },
+      });
+
+    const screen = renderNavigator();
+
+    expect((await screen.findAllByText('Application under review')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Please wait for approval')).toBeTruthy();
+    expect(screen.getByText(/40 to 48 hours/)).toBeTruthy();
+    expect(screen.queryByLabelText('Close profile completion')).toBeNull();
+    expect(screen.queryByLabelText('New Jobs')).toBeNull();
+    expect(screen.getByLabelText('Refresh approval status')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Refresh approval status'));
+    await waitFor(() => expect(apiService.getProfile).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Please wait for approval')).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.queryByText('Please wait for approval')).toBeNull());
+    expect(await screen.findByLabelText('New Jobs')).toBeTruthy();
+    screen.unmount();
+    jest.useRealTimers();
   });
 
   it('opens the dashboard completion flow for a pending persisted registration', async () => {

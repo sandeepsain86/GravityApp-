@@ -6,16 +6,17 @@ function db(client) {
 
 const COLUMNS = `
   id, company_name, legal_name, gst_number, industry, city, state, country,
-  pincode, address, status, approval_status, approval_reason, created_at, updated_at
+  pincode, address, business_type, status, approval_status, approval_reason,
+  created_at, updated_at
 `;
 
 async function create(record, client) {
   const result = await db(client).query(
     `INSERT INTO companies (
        company_name, legal_name, gst_number, industry, city, state, country,
-       pincode, address, status, approval_status, owner_user_id
+       pincode, address, business_type, pan_number, status, approval_status, owner_user_id
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING ${COLUMNS}`,
     [
       record.companyName,
@@ -27,6 +28,8 @@ async function create(record, client) {
       record.country || 'India',
       record.pincode || null,
       record.address || null,
+      record.businessType || null,
+      record.panNumber || null,
       record.status || 'active',
       record.approvalStatus || 'approved',
       record.ownerUserId || null,
@@ -55,6 +58,7 @@ async function listByUser(userId, client) {
   const result = await db(client).query(
     `SELECT c.id, c.company_name, c.legal_name, c.gst_number, c.industry, c.city,
             c.state, c.country, c.pincode, c.address, c.status, c.approval_status,
+            c.business_type,
             c.approval_reason, c.created_at, c.updated_at
      FROM companies c
      JOIN company_members cm ON cm.company_id = c.id
@@ -77,7 +81,9 @@ async function update(id, fields, client) {
          country = COALESCE($8, country),
          pincode = COALESCE($9, pincode),
          address = COALESCE($10, address),
-         status = COALESCE($11, status)
+         status = COALESCE($11, status),
+         business_type = COALESCE($12, business_type),
+         pan_number = COALESCE($13, pan_number)
      WHERE id = $1
      RETURNING ${COLUMNS}`,
     [
@@ -92,6 +98,8 @@ async function update(id, fields, client) {
       fields.pincode,
       fields.address,
       fields.status,
+      fields.businessType,
+      fields.panNumber,
     ],
   );
   return result.rows[0] || null;

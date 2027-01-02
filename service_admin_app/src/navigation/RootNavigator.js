@@ -3,6 +3,7 @@ import { Text } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import {
   isOnboardingComplete,
+  hasPendingProfileDetails,
   onboardingRouteForStatus,
   pendingOnboardingDetails,
   shouldShowSetupReminder,
@@ -37,14 +38,15 @@ export function RootNavigator() {
     ? 'OnboardingComplete'
     : onboardingRouteForStatus(onboardingStatus);
 
-  const profilePendingSetup = status === 'authenticated'
-    && showOnboarding
-    && pendingDetails.length > 0;
-
   // Personal details are collected on their own screen before the dashboard;
   // every remaining pending step (company, sites, full profile) is filled in
   // the profile-pending popup over the dashboard instead of separate screens.
-  const personalDetailsPending = profilePendingSetup && pendingDetails.includes('Personal profile');
+  const personalDetailsPending = status === 'authenticated'
+    && showOnboarding
+    && pendingDetails.includes('Personal profile');
+  const profilePendingSetup = status === 'authenticated'
+    && !personalDetailsPending
+    && ((showOnboarding && pendingDetails.length > 0) || hasPendingProfileDetails(onboarding));
   const shouldShowOnboardingScreens = Boolean(showOnboarding && personalDetailsPending);
 
   useEffect(() => {

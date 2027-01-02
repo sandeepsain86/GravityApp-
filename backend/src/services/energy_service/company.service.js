@@ -19,6 +19,7 @@ function toPublicCompany(row) {
     gst: row.gst_number,
     gstin: row.gst_number,
     gstNumber: row.gst_number,
+    businessType: row.business_type,
     industry: row.industry,
     city: row.city,
     state: row.state,
@@ -77,6 +78,8 @@ async function createCompany(user, input, req) {
         country: input.country,
         pincode: input.pincode,
         address: input.address,
+        businessType: input.businessType,
+        panNumber: input.panNumber ? String(input.panNumber).trim().toUpperCase() : undefined,
         status: 'active',
         approvalStatus: 'approved',
         ownerUserId: user.id,
@@ -183,6 +186,8 @@ async function updateCompany(user, companyId, input, req) {
       country: input.country,
       pincode: input.pincode,
       address: input.address,
+      businessType: input.businessType,
+      panNumber: input.panNumber ? String(input.panNumber).trim().toUpperCase() : undefined,
       status: input.status,
     }, client);
     if (!company) throw new AppError('Company not found.', 404, 'NOT_FOUND');

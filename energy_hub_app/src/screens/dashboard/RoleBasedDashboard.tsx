@@ -38,6 +38,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const [partnerProfile, setPartnerProfile] = useState<any>(null);
   const [profileLoadError, setProfileLoadError] = useState('');
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
+  const [approvalRefreshing, setApprovalRefreshing] = useState(false);
   const [selectedCompletionTab, setSelectedCompletionTab] = useState('personal');
   const [switchingRole, setSwitchingRole] = useState('');
   const [recommendedJobs, setRecommendedJobs] = useState<any[]>([]);
@@ -49,6 +50,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
   const seenNotificationIdsRef = useRef(new Set<string>());
   const alertedNotificationIdsRef = useRef(new Set<string>());
   const hasShownCompletionModalRef = useRef(false);
+  const approvalRefreshInFlightRef = useRef(false);
 
   const loadDashboard = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -141,20 +143,44 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
     ['pending', 'approved'].includes(profile.specializationStatus || ''),
   );
   const isRegistrationDraft = ['draft', 'needs_information'].includes(registrationStatus);
-  const isApplicationUnderReview = registrationStatus === 'under_review' || profile.status === 'under_review';
+  const isApplicationUnderReview = ['pending', 'under_review'].includes(registrationStatus)
+    || profile.status === 'under_review';
+  const isApproved = registrationStatus
+    ? registrationStatus === 'approved' && profile.status === 'approved'
+    : profile.status === 'approved';
   const isExpertiseUnderReview = !isRegistrationDraft
     && profile.status === 'approved'
     && profile.specializationStatus === 'pending';
   const isExpertiseRejected = !isRegistrationDraft
     && profile.status === 'approved'
     && profile.specializationStatus === 'rejected';
-  const isApproved = profile.status === 'approved' || profile.registrationStatus === 'approved';
   const isWaitingForApproval = isApplicationUnderReview || isExpertiseUnderReview;
   const canEditProfileCompletion = isRegistrationDraft || isApproved || isExpertiseRejected;
   const canReceiveJobs = !profileLoadError
-    && profile.status === 'approved'
+    && isApproved
+    && !isRegistrationDraft
+    && !isWaitingForApproval
     && profileCompletion.percentage === 100
     && profile.specializationStatus === 'approved';
+  const availabilityLockReason = profileLoadError
+    ? 'Refresh your profile status before changing availability.'
+    : isApplicationUnderReview
+      ? 'Your partner application and required documents are with Super Admin for approval.'
+      : registrationStatus === 'needs_information'
+        ? 'Super Admin requested more information. Update your application and resubmit it before going online.'
+        : registrationStatus === 'rejected' || profile.status === 'rejected'
+          ? 'Your partner application is not approved. Review the decision and contact support if you need help.'
+      : !isApproved
+        ? 'Super Admin must approve your partner application before you can go online.'
+        : isExpertiseUnderReview
+          ? 'Your partner application is approved; expertise approval is still pending with Super Admin.'
+          : isExpertiseRejected
+            ? 'Update your expertise and wait for Super Admin approval before going online.'
+            : profile.specializationStatus !== 'approved'
+              ? 'Submit your expertise for Super Admin review, then wait for approval.'
+              : profileCompletion.percentage < 100
+                ? `Complete your profile (${profileCompletion.percentage}%). ${profileCompletion.items.filter((item) => !item.complete).map((item) => item.title).join(', ')} still needed.`
+                : 'Availability is locked until your application and expertise approvals are confirmed.';
 
   useEffect(() => {
     if (!profile.registrationId || hasShownCompletionModalRef.current) return;
@@ -164,6 +190,76 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       setCompletionModalVisible(true);
     }
   }, [profile.registrationId, isApproved, isExpertiseRejected, isRegistrationDraft, isWaitingForApproval, profileCompletion.percentage]);
+
+  const refreshApprovalStatus = useCallback(async (isActive: () => boolean = () => true) => {
+    if (approvalRefreshInFlightRef.current) return;
+    approvalRefreshInFlightRef.current = true;
+    try {
+      const response = await apiService.getProfile();
+      if (!isActive()) return;
+      const nextProfile = response.data;
+      if (!nextProfile
+        || typeof nextProfile !== 'object'
+        || Array.isArray(nextProfile)
+        || (typeof nextProfile.registrationStatus !== 'string' && typeof nextProfile.status !== 'string')) {
+        throw new Error('The server returned an incomplete profile approval status.');
+      }
+      setPartnerProfile(nextProfile);
+      setRoleAccounts(
+        (Array.isArray(nextProfile.roleAccounts) ? nextProfile.roleAccounts : [])
+          .filter((account: any) => account && account.status === 'approved' && account.role === 'service_partner'),
+      );
+      setProfileLoadError('');
+
+      const nextRegistrationStatus = nextProfile.registrationStatus || '';
+      const applicationStillUnderReview = ['pending', 'under_review'].includes(nextRegistrationStatus)
+        || nextProfile.status === 'under_review';
+      const expertiseStillUnderReview = nextProfile.status === 'approved'
+        && nextProfile.specializationStatus === 'pending';
+      const nextIsApproved = nextProfile.status === 'approved' || nextRegistrationStatus === 'approved';
+      const approvalsComplete = nextIsApproved && !applicationStillUnderReview && !expertiseStillUnderReview;
+      const nextCompletion = calculateProfileCompletion(
+        nextProfile,
+        Boolean(nextProfile.profilePhoto),
+        ['pending', 'approved'].includes(nextProfile.specializationStatus || ''),
+      );
+      if (approvalsComplete && nextCompletion.items.every((item) => item.complete)) {
+        setCompletionModalVisible(false);
+      }
+    } catch (refreshError: any) {
+      if (isActive()) {
+        setProfileLoadError(refreshError.response?.data?.message || 'Could not refresh your profile approval status.');
+      }
+    } finally {
+      approvalRefreshInFlightRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!profile.status && !profile.registrationStatus) return;
+    navigation.setParams({ approvalPending: !isApproved || isWaitingForApproval });
+  }, [isApproved, isWaitingForApproval, navigation, profile.registrationStatus, profile.status]);
+
+  const handleRefreshApproval = useCallback(async () => {
+    setApprovalRefreshing(true);
+    try {
+      await refreshApprovalStatus();
+    } finally {
+      setApprovalRefreshing(false);
+    }
+  }, [refreshApprovalStatus]);
+
+  useEffect(() => {
+    if (!profile.registrationId || !isWaitingForApproval) return undefined;
+    let active = true;
+    const timer = setInterval(() => {
+      void refreshApprovalStatus(() => active);
+    }, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isWaitingForApproval, profile.registrationId, refreshApprovalStatus]);
 
   useEffect(() => {
     if (role !== 'service_partner' || !isOnline || !canReceiveJobs || profile.isBusy) return undefined;
@@ -553,10 +649,13 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         canEdit={canEditProfileCompletion}
         canSubmit={isRegistrationDraft || (isApproved && allProfileSectionsComplete)}
         allComplete={allProfileSectionsComplete}
+        reviewingExpertiseOnly={isExpertiseUnderReview && !isApplicationUnderReview}
         onClose={() => setCompletionModalVisible(false)}
         onSelectTab={setSelectedCompletionTab}
         onEdit={openCompletionTab}
         onSubmit={() => openRegistrationSection('review')}
+        onRefreshApproval={handleRefreshApproval}
+        approvalRefreshing={approvalRefreshing}
         registrationId={String(profile.registrationId || '')}
         mobile={profile.mobile || user?.mobile || ''}
         email={profile.email || user?.email || ''}
@@ -691,7 +790,19 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
                 {working ? 'Saving…' : isOnline ? 'Online' : 'Offline'}
               </Text>
             </TouchableOpacity>
-          </View> : null}
+          </View> : (
+            <View
+              style={styles.availability}
+              accessibilityRole="text"
+              accessibilityLabel={`Online availability locked. ${availabilityLockReason}`}
+            >
+              <Ionicons name="lock-closed-outline" size={18} color={theme.colors.warningDark} />
+              <View style={styles.availabilityCopy}>
+                <Text style={styles.availabilityTitle}>Online availability locked</Text>
+                <Text style={styles.availabilitySubtitle}>{availabilityLockReason}</Text>
+              </View>
+            </View>
+          )}
         </View>
 
         {previewRole && previewRole !== user?.role ? (
@@ -870,12 +981,15 @@ const ProfileCompletionModal: React.FC<{
   allItems: ProfileCompletionItem[];
   percentage: number;
   isUnderReview: boolean;
+  reviewingExpertiseOnly: boolean;
   isFixed: boolean;
   isApprovedIncomplete: boolean;
   canEdit: boolean;
   allComplete: boolean;
   canSubmit: boolean;
   onClose: () => void;
+  onRefreshApproval: () => void;
+  approvalRefreshing: boolean;
   onSelectTab: (tab: string) => void;
   onEdit: () => void;
   onSubmit: () => void;
@@ -890,12 +1004,15 @@ const ProfileCompletionModal: React.FC<{
   allItems,
   percentage,
   isUnderReview,
+  reviewingExpertiseOnly,
   isFixed,
   isApprovedIncomplete,
   canEdit,
   allComplete,
   canSubmit,
   onClose,
+  onRefreshApproval,
+  approvalRefreshing,
   onSelectTab,
   onEdit,
   onSubmit,
@@ -941,7 +1058,9 @@ const ProfileCompletionModal: React.FC<{
               </Text>
               <Text style={[styles.profileModalSubtitle, { color: colors.secondaryText }]}>
                 {isUnderReview
-                  ? 'Your documents and expertise have been sent to Super Admin.'
+                  ? reviewingExpertiseOnly
+                    ? 'Your partner application is approved. Super Admin is reviewing your submitted expertise.'
+                    : 'Your partner details and required documents are with Super Admin for approval.'
                   : isApprovedIncomplete
                     ? `${percentage}% complete · Finish the remaining sections to activate your full partner profile.`
                     : `${percentage}% complete · Finish these sections before submitting.`}
@@ -997,8 +1116,25 @@ const ProfileCompletionModal: React.FC<{
                 </View>
                 <Text style={[styles.profileReviewTitle, { color: colors.text }]}>Please wait for approval</Text>
                 <Text style={[styles.profileModalCopy, { color: colors.secondaryText }]}>
-                  Your partner application, uploaded documents, and expertise are waiting for administrator review. Jobs remain unavailable until approval is complete.
+                  {reviewingExpertiseOnly
+                    ? 'Your application is approved, but expertise must be approved separately before jobs are enabled.'
+                    : 'Super Admin reviews your partner application and required documents. Online availability and job matching unlock after profile completion and approval of both your application and expertise.'}
                 </Text>
+                <Text style={[styles.profileModalCopy, { color: colors.secondaryText }]}>
+                  Review usually takes 40 to 48 hours. Refresh this page to check for a decision.
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh approval status"
+                  disabled={approvalRefreshing}
+                  onPress={onRefreshApproval}
+                  style={[styles.profileModalPrimary, { backgroundColor: colors.primary, opacity: approvalRefreshing ? 0.7 : 1 }]}
+                >
+                  <Text style={styles.profileModalPrimaryText}>
+                    {approvalRefreshing ? 'Checking approval…' : 'Refresh approval status'}
+                  </Text>
+                  <Ionicons name="refresh-outline" size={18} color={theme.colors.white} />
+                </TouchableOpacity>
               </>
             ) : embeddedExpertise ? (
               <View style={styles.profileModalEmbedded}>

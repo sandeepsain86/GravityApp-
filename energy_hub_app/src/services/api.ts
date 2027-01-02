@@ -211,7 +211,11 @@ export class ApiService {
     return response.data;
   }
 
-  async saveServiceArea(registrationId: string, serviceAreas: string[], travelRadiusKm: number) {
+  async saveServiceArea(
+    registrationId: string,
+    serviceAreas: Array<{ name: string; pincode: string }>,
+    travelRadiusKm: number,
+  ) {
     const response = await this.client.put(`/registration/${registrationId}/service-area`, {
       serviceAreas,
       travelRadiusKm,

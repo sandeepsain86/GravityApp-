@@ -103,7 +103,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
     if (!registrationId || (status !== 'under_review' && status !== 'pending')) return undefined;
     const interval = setInterval(() => {
       void fetchStatus(false);
-    }, 3000);
+    }, 30_000);
     return () => clearInterval(interval);
   }, [fetchStatus, registrationId, status]);
 
@@ -198,7 +198,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
             <Ionicons name="time-outline" size={42} color={theme.colors.primary} />
           </View>
           <Text style={styles.heading}>Application Under Review</Text>
-          <Text style={styles.subheading}>Approval may take 24 to 48 hours. Please wait; we will notify you when your application is approved.</Text>
+          <Text style={styles.subheading}>Review usually takes 40 to 48 hours. We’ll notify you when your application status changes.</Text>
         {partnerName ? (
           <Text style={[styles.subheading, { color: theme.colors.brandInk, fontSize: 16, fontWeight: '800', marginTop: 8 }]}>
             {partnerName}
@@ -215,7 +215,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({ route, navigation })
             <Ionicons name="shield-checkmark-outline" size={20} color={theme.colors.primary} />
             <Text style={styles.timelineText}>
               {status === 'approved'
-                ? 'Your workspace is ready. Continue to the dashboard to start using EnergyHub.'
+                ? 'Your partner application is approved. Online availability also requires a complete profile and approved expertise.'
                 : 'Our team verifies your details and documents. You’ll see any required action here.'}
             </Text>
           </View>

@@ -12,6 +12,7 @@ const auditService = require('./audit.service');
 const { withTransaction } = require('../../utils/energy_service/transaction');
 const rbacService = require('./rbac.service');
 const { getPublicUploadsDir } = require('../../config/shared');
+const { isValidGstin, normalizeGstin } = require('../../utils/energy_service/gst');
 
 const AVATAR_DIR = path.join(getPublicUploadsDir(), 'avatars');
 const AVATAR_TYPES = {
@@ -19,6 +20,51 @@ const AVATAR_TYPES = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
+
+function hasCompletePendingProfile(details) {
+  if (!details || typeof details !== 'object') return false;
+  const requiredText = [
+    'firstName', 'lastName', 'mobile', 'email', 'gender', 'dob', 'address', 'city', 'state',
+    'pincode', 'profession', 'experience', 'companyName', 'industry', 'businessType',
+    'gstNumber', 'panNumber', 'aadhaarNumber', 'siteName', 'siteAddress', 'siteCity',
+    'sitePincode', 'siteType',
+  ];
+  if (requiredText.some((key) => !String(details[key] || '').trim())) return false;
+  const mobileDigits = String(details.mobile).replace(/\D/g, '');
+  if (!/^\d{10}$/.test(mobileDigits.length === 12 && mobileDigits.startsWith('91')
+    ? mobileDigits.slice(2)
+    : mobileDigits)) return false;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(details.email).trim())) return false;
+  if (!/^\d{6}$/.test(String(details.pincode).trim())
+    || !/^\d{6}$/.test(String(details.sitePincode).trim())) return false;
+  if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(String(details.panNumber).trim().toUpperCase())) return false;
+  if (!isValidGstin(normalizeGstin(details.gstNumber))) return false;
+  if (!/^\d{12}$/.test(String(details.aadhaarNumber).trim())) return false;
+  if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(String(details.aadhaarFile || ''))) {
+    return false;
+  }
+  if (!Array.isArray(details.expertise) || details.expertise.length === 0) return false;
+
+  const hasLatitude = typeof details.siteLatitude === 'number'
+    && Number.isFinite(details.siteLatitude) && details.siteLatitude >= -90 && details.siteLatitude <= 90;
+  const hasLongitude = typeof details.siteLongitude === 'number'
+    && Number.isFinite(details.siteLongitude) && details.siteLongitude >= -180 && details.siteLongitude <= 180;
+  const latitudeProvided = details.siteLatitude !== null && details.siteLatitude !== undefined;
+  const longitudeProvided = details.siteLongitude !== null && details.siteLongitude !== undefined;
+  if (latitudeProvided !== longitudeProvided) return false;
+  if (!(hasLatitude && hasLongitude) && String(details.siteLandmark || '').trim().length < 2) return false;
+
+  const bankStarted = ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode']
+    .some((key) => String(details[key] || '').trim());
+  if (bankStarted && (
+    !String(details.accountHolderName || '').trim()
+    || !String(details.bankName || '').trim()
+    || !/^\d{9,18}$/.test(String(details.accountNumber || '').trim())
+    || String(details.accountNumber) !== String(details.confirmAccountNumber)
+    || !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(String(details.ifscCode || '').trim())
+  )) return false;
+  return true;
+}
 
 function parseAvatar(value) {
   const match = String(value || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
@@ -41,11 +87,13 @@ async function loadProfile(userId) {
   const siteCount = user.company_id ? await siteModel.countByCompany(user.company_id) : 0;
   const onboardingStatus = deriveOnboardingStatus(user, siteCount);
   const company = user.company_id ? await companyModel.findById(user.company_id) : null;
+  const profileDetails = await userModel.getProfileDetails(userId);
   return {
     user: toPublicUser(user, { onboardingStatus }),
     onboardingStatus,
     onboarding: onboardingFlags(user, siteCount),
     company: company ? toPublicCompany(company) : null,
+    profileDetails: profileDetails || {},
   };
 }
 
@@ -70,6 +118,11 @@ async function upsertProfile(userId, input, req) {
 
   const emailChanged = Boolean(input.email)
     && String(input.email).toLowerCase() !== String(existing.email || '').toLowerCase();
+  const profileDetails = input.profileDetails
+    || (input.submitProfile ? await userModel.getProfileDetails(userId) : null);
+  if (input.submitProfile && !hasCompletePendingProfile(profileDetails)) {
+    throw new AppError('Complete all required profile details before submitting.', 422, 'PROFILE_DETAILS_INCOMPLETE');
+  }
 
   let requestedRole;
   if (input.role && input.role !== existing.role) {
@@ -88,12 +141,26 @@ async function upsertProfile(userId, input, req) {
       email: input.email,
       secondaryPhone: input.secondaryPhone,
     }, client);
+    if (profileDetails) {
+      const mobileDigits = String(existing.phone || profileDetails.mobile || '').replace(/\D/g, '');
+      const savedDetails = {
+        ...profileDetails,
+        mobile: mobileDigits.length === 12 && mobileDigits.startsWith('91')
+          ? mobileDigits.slice(2)
+          : mobileDigits,
+        status: input.submitProfile ? 'submitted' : 'draft',
+        updatedAt: new Date().toISOString(),
+      };
+      if (input.submitProfile) savedDetails.submittedAt = new Date().toISOString();
+      else delete savedDetails.submittedAt;
+      await userModel.updateProfileDetails(userId, savedDetails, client);
+    }
     if (emailChanged) await userModel.setEmailVerified(userId, false, client);
     if (requestedRole) {
       await userModel.setRole(userId, requestedRole.id, client);
       return userModel.findById(userId, client);
     }
-    return emailChanged ? userModel.findById(userId, client) : updated;
+    return emailChanged || profileDetails ? userModel.findById(userId, client) : updated;
   });
   const siteCount = user.company_id ? await siteModel.countByCompany(user.company_id) : 0;
   const onboardingStatus = deriveOnboardingStatus(user, siteCount);
@@ -164,6 +231,7 @@ async function setAvatar(userId, image, req) {
 }
 
 module.exports = {
+  hasCompletePendingProfile,
   loadProfile,
   upsertProfile,
   setAvatar,

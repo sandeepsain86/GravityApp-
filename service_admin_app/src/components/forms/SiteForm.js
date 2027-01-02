@@ -16,9 +16,12 @@ const EMPTY = {
   siteName: '',
   fullAddress: '',
   city: '',
+  pincode: '',
   latitude: '',
   longitude: '',
   landmark: '',
+  siteContactName: '',
+  siteContactPhone: '',
   siteType: 'plant',
   isPrimary: false,
 };
@@ -124,6 +127,14 @@ export function SiteForm({
         onChangeText={(value) => setField('city', value)}
         error={errors.city}
       />
+      <TextField
+        label="PIN code"
+        value={values.pincode}
+        onChangeText={(value) => setField('pincode', value.replace(/\D/g, '').slice(0, 6))}
+        error={errors.pincode}
+        keyboardType="number-pad"
+        maxLength={6}
+      />
       <LocationCard
         ready={locationReady}
         loading={locating}
@@ -139,6 +150,20 @@ export function SiteForm({
         onChangeText={(value) => setField('landmark', value)}
         error={errors.landmark}
         hint="Example: Opposite City Hospital, near Railway Gate, behind Main Market."
+      />
+      <TextField
+        label="Site contact person (optional)"
+        value={values.siteContactName}
+        onChangeText={(value) => setField('siteContactName', value)}
+        error={errors.siteContactName}
+      />
+      <TextField
+        label="Site contact number (optional)"
+        value={values.siteContactPhone}
+        onChangeText={(value) => setField('siteContactPhone', value.replace(/\D/g, '').slice(0, 10))}
+        error={errors.siteContactPhone}
+        keyboardType="phone-pad"
+        maxLength={10}
       />
       <Pressable
         accessibilityRole="button"

@@ -2,6 +2,7 @@ import {
   ONBOARDING,
   ONBOARDING_STEPS,
   isOnboardingComplete,
+  hasPendingProfileDetails,
   onboardingRouteForStatus,
   pendingOnboardingDetails,
   shouldShowSetupReminder,
@@ -45,6 +46,12 @@ describe('registration onboarding order', () => {
       sitesCompleted: true,
     };
     expect(isOnboardingComplete(ONBOARDING.ONBOARDING_COMPLETED, complete)).toBe(true);
+  });
+
+  it('keeps the pending-profile popup enabled after basic onboarding is complete', () => {
+    expect(hasPendingProfileDetails({ profileDetailsCompleted: false })).toBe(true);
+    expect(hasPendingProfileDetails({ profileDetailsCompleted: true })).toBe(false);
+    expect(hasPendingProfileDetails(undefined)).toBe(false);
   });
 
   it('shows the unfinished-setup reminder only when an incomplete setup is restored', () => {

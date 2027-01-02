@@ -112,6 +112,9 @@ export const OtpScreen: React.FC<OtpScreenProps> = ({ route, navigation }) => {
               partnerRole: registrationDraft?.partnerRole,
             },
           }
+        : user.role !== 'admin'
+          && ['pending', 'under_review', 'needs_information'].includes(user.status)
+          ? { name: 'Home' as const, params: { approvalPending: true } }
         : user.role !== 'admin' && user.status !== 'approved'
           ? {
               name: 'Status' as const,

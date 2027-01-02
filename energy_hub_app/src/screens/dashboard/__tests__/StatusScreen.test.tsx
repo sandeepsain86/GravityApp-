@@ -105,7 +105,7 @@ describe('StatusScreen approval polling', () => {
     jest.useRealTimers();
   });
 
-  it('polls every three seconds and opens Home automatically when approved', async () => {
+  it('polls every 30 seconds and opens Home automatically when approved', async () => {
     mockGetApplicationStatus
       .mockResolvedValueOnce({
         data: { status: 'under_review', message: 'Your application is being reviewed.' },
@@ -122,9 +122,10 @@ describe('StatusScreen approval polling', () => {
 
     expect(mockGetApplicationStatus).toHaveBeenCalledTimes(1);
     expect(navigation.replace).not.toHaveBeenCalled();
+    expect(screen?.getByText(/40 to 48 hours/)).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(2999);
+      jest.advanceTimersByTime(29_999);
     });
     expect(mockGetApplicationStatus).toHaveBeenCalledTimes(1);
 
@@ -139,7 +140,7 @@ describe('StatusScreen approval polling', () => {
     expect(screen?.getByText('approved')).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      jest.advanceTimersByTime(30_000);
     });
     expect(mockGetApplicationStatus).toHaveBeenCalledTimes(2);
   });

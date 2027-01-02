@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppButton } from '../../components/AppButton';
@@ -414,7 +424,14 @@ export const SpecializationsScreen: React.FC<{ navigation: any; embedded?: boole
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: colors.background }]}>
       {!embedded ? <AppHeader title="Specializations & Brands" onBack={() => goBackOrHome(navigation)} /> : null}
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.contentRegion} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.page}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
         {accountRole !== 'supplier' ? (
           <View style={[styles.infoCard, { backgroundColor: colors.primaryLight, borderColor: accentColors.border }]}>
             <Ionicons name="information-circle-outline" size={19} color={colors.primary} />
@@ -621,13 +638,16 @@ export const SpecializationsScreen: React.FC<{ navigation: any; embedded?: boole
           </>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const build_styles = () => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.primaryBackground },
-  page: { padding: theme.spacing.md, paddingBottom: 36 },
+  contentRegion: { flex: 1 },
+  scrollView: { flex: 1 },
+  page: { padding: theme.spacing.md, paddingBottom: 112 },
   loader: { marginTop: 60 },
   infoCard: { flexDirection: 'row', gap: 10, padding: theme.spacing.md, borderRadius: theme.borderRadius.md, borderWidth: 1, borderColor: theme.colors.borderStrong, backgroundColor: theme.colors.primaryLight, marginBottom: theme.spacing.md },
   infoIcon: { color: theme.colors.primary, fontSize: 15, fontWeight: '800' },

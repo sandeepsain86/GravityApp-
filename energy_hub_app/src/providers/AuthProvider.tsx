@@ -4,7 +4,8 @@ import { apiService } from '../services/api';
 import { AuthUser, ApplicationStatus, UserRole } from '../types';
 
 export type AuthPostLoginRoute =
-  | { name: 'Home' | 'AdminSchedule' }
+  | { name: 'Home'; params?: { approvalPending?: boolean } }
+  | { name: 'AdminSchedule' }
   | {
       name: 'UserProfileSetup';
       params: {

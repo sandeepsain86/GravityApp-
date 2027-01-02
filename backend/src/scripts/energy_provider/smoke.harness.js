@@ -85,6 +85,7 @@ const makeUser = async (overrides) => {
     email: `${overrides.mobile}@example.com`,
     role: overrides.role,
     status: 'approved',
+    specializationStatus: overrides.online ? 'approved' : undefined,
     fullName: overrides.fullName || 'Test Partner',
     businessName: overrides.businessName || 'Test Business',
   });

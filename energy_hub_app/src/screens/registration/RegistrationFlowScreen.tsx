@@ -45,12 +45,28 @@ interface RegistrationDocument {
   identity?: string;
 }
 
+interface ServiceAreaSelection {
+  name: string;
+  pincode: string;
+}
+
 const formatPincodeLocation = (location: PincodeLocation) => (
   [location.name, location.district, location.state].filter(Boolean).join(', ')
 );
 
-const areaMatchesLocation = (selected: string, location: PincodeLocation) => {
-  const selectedName = selected.trim().toLowerCase();
+const formatServiceArea = ({ name, pincode }: ServiceAreaSelection) => (
+  pincode ? `${name} (${pincode})` : name
+);
+
+const parseServiceArea = (value: string): ServiceAreaSelection => {
+  const label = value.trim();
+  const match = /^(.*?)\s+\((\d{6})\)$/.exec(label);
+  return { name: (match ? match[1] : label).trim(), pincode: match ? match[2] : '' };
+};
+
+const areaMatchesLocation = (selected: ServiceAreaSelection, location: PincodeLocation) => {
+  if (selected.pincode && selected.pincode !== location.pincode) return false;
+  const selectedName = selected.name.trim().toLowerCase();
   return selectedName === formatPincodeLocation(location).toLowerCase()
     || selectedName === location.name.trim().toLowerCase();
 };
@@ -241,10 +257,11 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     accountHolderName: draft?.personalDetails?.fullName || '',
     bankName: draft?.bankDetails?.bankName || '',
   });
-  const [serviceAreas, setServiceAreas] = useState<string[]>(
-    draft?.serviceArea ? draft.serviceArea.split(', ').filter(Boolean) : []
+  const [serviceAreas, setServiceAreas] = useState<ServiceAreaSelection[]>(
+    draft?.serviceArea ? draft.serviceArea.split(',').map(parseServiceArea).filter((area) => area.name) : []
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [manualAreaName, setManualAreaName] = useState('');
   const [pincodeLookup, setPincodeLookup] = useState<{
     pincode: string;
     locations: PincodeLocation[];
@@ -257,10 +274,12 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     const pincode = searchQuery.trim();
     if (!/^\d{6}$/.test(pincode)) {
       setPincodeLookup(null);
+      setManualAreaName('');
       return;
     }
 
     let active = true;
+    setManualAreaName('');
     const timer = setTimeout(async () => {
       setPincodeLookup({ pincode, locations: [], loading: true, error: '' });
       try {
@@ -334,9 +353,17 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           accountHolderName: savedPersonal.fullName || '',
           bankName: savedBank.bankName || '',
         });
-        setServiceAreas(typeof application.serviceAreas === 'string'
-          ? application.serviceAreas.split(',').map((area: string) => area.trim()).filter(Boolean)
-          : []);
+        const serviceAreaDetails = Array.isArray(application.serviceAreaDetails)
+          ? application.serviceAreaDetails
+          : typeof application.serviceAreas === 'string'
+            ? application.serviceAreas.split(',').map(parseServiceArea)
+            : [];
+        setServiceAreas(serviceAreaDetails
+          .filter((area: any) => area && typeof area.name === 'string' && area.name.trim())
+          .map((area: any) => ({
+            name: area.name.trim(),
+            pincode: String(area.pincode || ''),
+          })));
         setTravelRadiusKm(application.travelRadiusKm ?? 15);
       })
       .catch((loadError: any) => {
@@ -353,7 +380,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     const flow: Array<{ id: SectionId; title: string; caption: string }> = [
       { id: 'personal', title: 'Personal Details', caption: 'Tell us about yourself' },
       { id: 'professional', title: 'Professional Details', caption: 'Your role and expertise' },
-      { id: 'documents', title: 'Documents', caption: 'You can finish this later from your dashboard' },
+      { id: 'documents', title: 'Documents', caption: 'Save a draft if needed, but upload required documents before requesting approval' },
     ];
     if (needsServiceArea) flow.push({ id: 'serviceArea', title: 'Service Area', caption: 'Select the areas you are willing to travel to for jobs' });
     flow.push({ id: 'review', title: 'Review & Submit', caption: 'Check your application before submitting' });
@@ -724,7 +751,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       email,
       partnerRole: partnerType || partnerRole,
       currentStep: SECTION_STEP.serviceArea + 1,
-      serviceArea: serviceAreas.join(', '),
+      serviceArea: serviceAreas.map(formatServiceArea).join(', '),
       travelRadiusKm,
     });
     return true;
@@ -805,7 +832,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       professionalDetails: { partnerType, experience, qualification, businessName: businessName.trim(), gstNumber: gstNumber.trim().toUpperCase(), categories },
       bankDetails,
       documents,
-      serviceArea: serviceAreas.join(', '),
+      serviceArea: serviceAreas.map(formatServiceArea).join(', '),
       travelRadiusKm,
     });
     await AsyncStorage.setItem('@energyhub/partnerApplicationName', personal.fullName.trim());
@@ -857,20 +884,31 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     setError('');
     const personalErrors = validatePersonalFields();
     const professionalErrors = validateProfessionalFields();
+    const documentErrors = validateDocumentFields();
+    const serviceAreaErrors = needsServiceArea ? validateServiceAreaFields() : {};
     if (Object.keys(personalErrors).length
-      || Object.keys(professionalErrors).length) {
+      || Object.keys(professionalErrors).length
+      || Object.keys(documentErrors).length
+      || Object.keys(serviceAreaErrors).length) {
       const firstSection = Object.keys(personalErrors).length
         ? 'personal'
-        : 'professional';
+        : Object.keys(professionalErrors).length
+          ? 'professional'
+          : Object.keys(documentErrors).length
+            ? 'documents'
+            : 'serviceArea';
       setActiveSection(firstSection);
       setFieldErrors({
         ...personalErrors,
         ...professionalErrors,
+        ...documentErrors,
+        ...serviceAreaErrors,
       });
-      setError('Correct all highlighted fields before submitting.');
-      const firstErrors = Object.keys(personalErrors).length
-        ? personalErrors
-        : professionalErrors;
+      setError('Complete the required profile sections, documents, and payout details before submitting for Super Admin approval.');
+      const firstErrors = Object.keys(personalErrors).length ? personalErrors
+        : Object.keys(professionalErrors).length ? professionalErrors
+          : Object.keys(documentErrors).length ? documentErrors
+            : serviceAreaErrors;
       focusFirstField(firstErrors);
       return;
     }
@@ -882,12 +920,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
     try {
       if (!await persistRegistrationDraft()) return;
       await apiService.submitApplication(registrationId, true);
-      navigation.replace('Status', {
-        registrationId,
-        status: 'under_review',
-        message: 'Your application has been submitted and is under review.',
-        partnerName: personal.fullName.trim(),
-      });
+      navigation.replace('Home', { approvalPending: true });
     } catch (submitError: any) {
       setError(submitError.response?.data?.message || 'Could not submit the application. Please try again.');
     } finally {
@@ -1118,6 +1151,9 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       return (
         <>
           <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
+          <Text style={styles.helper}>
+            {roleDocuments.filter((item) => item.required).length} required document uploads are needed before you can submit for Super Admin approval. You can save a draft and finish them later.
+          </Text>
           {partnerType ? (
             <>
               {documentChecklistError ? <ErrorMessage message={documentChecklistError} /> : null}
@@ -1144,7 +1180,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                     </View>
                     <View style={styles.documentCopy}>
                       <Text style={[styles.documentTitle, { color: colors.text }]}>{item.label}</Text>
-                      <Text style={styles.helper}>{document?.fileName || (item.required ? 'Required before final submission · Tap to upload' : 'Optional · Tap to upload')}</Text>
+                      <Text style={styles.helper}>{document?.fileName || (item.required ? 'Required for Super Admin review · Tap to upload' : 'Optional supporting document · Tap to upload')}</Text>
                     </View>
                     {uploadingId === item.id
                       ? <ActivityIndicator size="small" color={colors.primary} />
@@ -1262,8 +1298,36 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.error ? (
             <Text style={[styles.helper, { color: theme.colors.error }]}>
               {pincodeLookup.error}
-              {serviceAreas.length ? ` You can select: ${serviceAreas.join(', ')}.` : ''}
+              {' You can still add this PIN with an area name below.'}
             </Text>
+          ) : null}
+          {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.error ? (
+            <>
+              <AppTextInput
+                label="Area / locality name"
+                value={manualAreaName}
+                onChangeText={setManualAreaName}
+                placeholder="e.g. Mansarovar"
+                autoCapitalize="words"
+              />
+              <AppButton
+                title="Add area manually"
+                variant="outline"
+                onPress={() => {
+                  const name = manualAreaName.trim();
+                  if (!name) {
+                    setError('Enter an area or locality name to add this PIN.');
+                    return;
+                  }
+                  const area = { name, pincode: searchQuery.trim() };
+                  setServiceAreas((current) => current.some((item) => (
+                    item.name.toLowerCase() === name.toLowerCase() && item.pincode === area.pincode
+                  )) ? current : [...current, area]);
+                  setManualAreaName('');
+                  setError('');
+                }}
+              />
+            </>
           ) : null}
           {pincodeLookup?.pincode === searchQuery.trim() && pincodeLookup.locations.length ? (
             <>
@@ -1271,7 +1335,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                 serviceAreas.some((area) => areaMatchesLocation(area, location))
               )) ? (
                 <Text style={[styles.helper, { color: theme.colors.error }]}>
-                  You do not work in this PIN code area. You can select: {serviceAreas.join(', ')}.
+                  This PIN is not in your saved areas yet. You can still add it.
                 </Text>
               ) : null}
               <Text style={styles.fieldLabel}>Select area for PIN {pincodeLookup.pincode}</Text>
@@ -1279,6 +1343,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                 {pincodeLookup.locations.map((location, index) => {
                   const areaName = formatPincodeLocation(location);
                   const selected = serviceAreas.some((area) => areaMatchesLocation(area, location));
+                  const selection = { name: location.name, pincode: location.pincode };
                   return (
                     <SelectionCard
                       key={`${location.pincode}-${areaName}-${index}`}
@@ -1288,7 +1353,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                       onPress={() => setServiceAreas((current) => (
                         current.some((area) => areaMatchesLocation(area, location))
                           ? current.filter((area) => !areaMatchesLocation(area, location))
-                          : [...current, areaName]
+                          : [...current, selection]
                       ))}
                     />
                   );
@@ -1304,11 +1369,13 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
               <View style={styles.roleGrid}>
                 {serviceAreas.map((area) => (
                   <SelectionCard
-                    key={area}
-                    title={area}
-                    value={area}
+                    key={`${area.name}|${area.pincode}`}
+                    title={formatServiceArea(area)}
+                    value={formatServiceArea(area)}
                     selected
-                    onPress={() => setServiceAreas((current) => current.filter((item) => item !== area))}
+                    onPress={() => setServiceAreas((current) => current.filter((item) => (
+                      item.name !== area.name || item.pincode !== area.pincode
+                    )))}
                   />
                 ))}
               </View>
@@ -1329,6 +1396,9 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
       <>
         <StepProgress currentStep={currentStep} totalSteps={5} stepLabels={stepLabels} />
         <Text style={[styles.reviewHeading, { color: colors.text }]}>Application summary</Text>
+        <Text style={styles.helper}>
+          Your application, required documents, and expertise go through Super Admin review. Your profile must be complete, and both application and expertise approvals are needed before you can go online or receive jobs.
+        </Text>
         <ReviewRow label="Name" value={personal.fullName} />
         <ReviewRow label="Emergency contact name" value={personal.emergencyContactName} />
         <ReviewRow label="Emergency contact number" value={personal.emergencyContact} />
@@ -1349,7 +1419,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
           label="Required documents"
           value={`${documents.filter((document) => document.required && document.status === 'uploaded').length} / ${roleDocuments.filter((document) => document.required).length} uploaded`}
         />
-        <ReviewRow label="Service areas" value={needsServiceArea ? serviceAreas.join(', ') : 'Not required for this role'} />
+        <ReviewRow label="Service areas" value={needsServiceArea ? serviceAreas.map(formatServiceArea).join(', ') : 'Not required for this role'} />
         {needsServiceArea ? <ReviewRow label="Travel radius" value={travelRadiusKm === 0 ? 'Only full city' : `${travelRadiusKm} km`} /> : null}
         <Pressable
           style={styles.consentRow}
@@ -1501,7 +1571,7 @@ export const RegistrationFlowScreen: React.FC<RegistrationFlowProps> = ({ route,
                 <AppButton
                   title={activeSection === 'personal' ? 'Save personal details'
                     : activeSection === 'professional' ? 'Save professional details'
-                          : activeSection === 'documents' ? 'Save & continue (documents optional)' : 'Save service areas'}
+                          : activeSection === 'documents' ? 'Save & continue (required before review)' : 'Save service areas'}
                   onPress={() => continueSection(activeSection)}
                   loading={working}
                 />

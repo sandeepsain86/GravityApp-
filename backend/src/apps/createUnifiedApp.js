@@ -70,6 +70,9 @@ function createUnifiedApp({
     if (req.path.startsWith('/api/profile/avatar')) {
       return express.json({ limit: '1mb' })(req, res, next);
     }
+    if (req.path === '/api/profile' || req.path.startsWith('/api/profile/')) {
+      return express.json({ limit: '4mb' })(req, res, next);
+    }
     if (req.path.startsWith('/api/website') || req.path.startsWith('/api/superadmin')) {
       return express.json({ limit: '1mb' })(req, res, next);
     }

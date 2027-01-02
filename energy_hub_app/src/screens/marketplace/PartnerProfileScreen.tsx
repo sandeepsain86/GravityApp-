@@ -3,8 +3,10 @@ import {
   ActivityIndicator,
   Animated,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -155,6 +157,12 @@ const locationMatchesSavedArea = (location: PincodeLocation, names: string[]) =>
 const isRecord = (value: unknown): boolean =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const parseSavedServiceArea = (value: string) => {
+  const label = value.trim();
+  const match = /^(.*?)\s+\((\d{6})\)$/.exec(label);
+  return { name: (match ? match[1] : label).trim(), pincode: match ? match[2] : '' };
+};
+
 export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
   const { avatarUri, setAvatarUri } = useUserPreferences();
@@ -229,6 +237,14 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             collection != null
             && (!Array.isArray(collection) || collection.some((entry) => !isRecord(entry)))
           ));
+          const serviceAreaDetails = Array.isArray(loadedProfile.serviceAreaDetails)
+            ? loadedProfile.serviceAreaDetails.filter(isRecord)
+            : [];
+          const legacyServiceAreas = Array.isArray(loadedProfile.serviceAreas)
+            ? loadedProfile.serviceAreas
+            : typeof loadedProfile.serviceAreas === 'string'
+              ? loadedProfile.serviceAreas.split(',')
+              : [];
           const safeProfile = {
             ...loadedProfile,
             documents: Array.isArray(loadedProfile.documents)
@@ -237,9 +253,12 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
             roleAccounts: Array.isArray(loadedProfile.roleAccounts)
               ? loadedProfile.roleAccounts.filter(isRecord)
               : [],
-            serviceAreaDetails: Array.isArray(loadedProfile.serviceAreaDetails)
-              ? loadedProfile.serviceAreaDetails.filter(isRecord)
-              : [],
+            serviceAreaDetails: serviceAreaDetails.length
+              ? serviceAreaDetails
+              : legacyServiceAreas
+                .filter((area: unknown): area is string => typeof area === 'string')
+                .map(parseSavedServiceArea)
+                .filter((area: { name: string }) => area.name),
           };
           setProfile(safeProfile);
           setProfileError(hasInvalidCollections
@@ -449,7 +468,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
     ].filter(Boolean).join(' ');
   const savedServiceAreaDetails = userServiceAreaDetails.map(({ clientId, ...area }) => area);
   const profileDirty = JSON.stringify(savedServiceAreaDetails) !== JSON.stringify(profile?.serviceAreaDetails || []);
-  const saveServiceAreas = async () => {
+  const saveServiceAreas = async (): Promise<boolean> => {
     setOpenCard('areas');
     setSaving(true);
     setProfileError('');
@@ -463,9 +482,16 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       if (!deduplicatedAreas.length) {
         throw new Error('Select at least one service area.');
       }
+      if (deduplicatedAreas.some((area) => !area.name.trim() || !/^\d{6}$/.test(String(area.pincode).trim()))) {
+        throw new Error('Each service area needs a name and a valid 6-digit PIN code.');
+      }
       const saved = await apiService.updatePartnerProfile({ serviceAreaDetails: deduplicatedAreas });
       const savedData = saved?.data || {};
-      const persistedAreas = savedData.serviceAreas?.length ? savedData.serviceAreas : savedServiceAreaDetails;
+      const persistedAreas = Array.isArray(savedData.serviceAreaDetails)
+        ? savedData.serviceAreaDetails
+        : Array.isArray(savedData.serviceAreas) && savedData.serviceAreas.every(isRecord)
+          ? savedData.serviceAreas
+          : deduplicatedAreas;
       setProfile((current) => ({
         ...(current || {}),
         ...savedData,
@@ -473,17 +499,14 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
       }));
       setUserServiceAreaDetails(createEditableServiceAreas(persistedAreas));
       setOpenCard('areas');
-      try {
-        const refreshed = await apiService.getProfile();
-        setProfile(refreshed.data || {});
-        if (Array.isArray(refreshed.data?.serviceAreaDetails)) {
-          setUserServiceAreaDetails(createEditableServiceAreas(refreshed.data.serviceAreaDetails));
-        }
-      } catch (_refreshError) {
-        // The write already succeeded; keep the locally applied saved value.
-      }
+      return true;
     } catch (saveError: any) {
-      setProfileError(saveError.response?.data?.message || 'Could not save profile details.');
+      setProfileError(
+        saveError.response?.data?.message
+          || saveError.message
+          || 'Could not save service areas. Please try again.',
+      );
+      return false;
     } finally {
       setSaving(false);
     }
@@ -757,7 +780,15 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         </View>
       </SafeAreaView>
 
-      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.page}>
+      <KeyboardAvoidingView style={styles.contentRegion} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.page}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
 
         {/* ══ COMPACT hero — tight paddings so the card height stays small ══ */}
         <View style={[styles.hero, { borderBottomColor: UI.bd, backgroundColor: UI.surface }]}>
@@ -878,10 +909,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                   {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].error ? (
                     <Text style={styles.profileError}>
                       {serviceAreaLookups[area.clientId].error}
-                      {!serviceAreaLookups[area.clientId].locations.length && savedAreaNames(userServiceAreaDetails, area.clientId).length
-                        && !serviceAreaLookups[area.clientId].error.includes('You can select:')
-                        ? ` You can select: ${savedAreaNames(userServiceAreaDetails, area.clientId).join(', ')}.`
-                        : ''}
+                      {' Enter the area name above to add this PIN without lookup.'}
                     </Text>
                   ) : null}
                   {serviceAreaLookups[area.clientId]?.pincode === area.pincode && serviceAreaLookups[area.clientId].locations.length ? (
@@ -929,8 +957,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
                 <>
                   <TouchableOpacity accessibilityRole="button" onPress={addServiceArea} style={styles.addAreaButton}><Text style={styles.addAreaText}>+ Add PIN-code area</Text></TouchableOpacity>
                   <AppButton title={saving ? 'Saving…' : 'Save service areas'} onPress={async () => {
-                    await saveServiceAreas();
-                    setEditingAreas(false);
+                    if (await saveServiceAreas()) setEditingAreas(false);
                   }} loading={saving} disabled={!profileDirty} style={styles.saveProfileButton} />
                 </>
               )}
@@ -1341,6 +1368,7 @@ export const PartnerProfileScreen: React.FC<{ navigation: any }> = ({ navigation
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
+      </KeyboardAvoidingView>
       <ProfileCompletionModal
         visible={completionModalVisible}
         percentage={completion.percentage}
@@ -1560,6 +1588,7 @@ const theme_roleLabel = (role?: string) => ({
 
 const build_styles = () => StyleSheet.create({
   container: { flex: 1 },
+  contentRegion: { flex: 1 },
   loader: { marginTop: 60 },
   flexOne: { flex: 1 },
 
@@ -1569,7 +1598,7 @@ const build_styles = () => StyleSheet.create({
   tbBack: { fontSize: 25, fontWeight: '700', marginTop: -3 },
   tbTitle: { flex: 1, minWidth: 0, fontSize: 15, fontWeight: '700' },
 
-  page: { paddingBottom: 32 },
+  page: { paddingBottom: 112 },
 
   /* COMPACT hero — horizontal layout: 64px avatar + text block, tight padding */
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 14, paddingBottom: 14, paddingHorizontal: 18, borderBottomWidth: 1, backgroundColor: UI.surface },

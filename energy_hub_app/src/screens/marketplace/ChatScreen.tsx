@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppButton } from '../../components/AppButton';
 import { AppHeader, goBackOrHome } from '../../components/AppHeader';
 import { registerThemeStyles, theme } from '../../components/theme';
@@ -85,17 +86,36 @@ export const ChatScreen: React.FC<{ route: any; navigation: any }> = ({ route, n
     });
   };
 
-  const statusText = (status: string) => status === 'read' ? '✓✓ blue' : status === 'delivered' ? '✓✓' : status === 'sent' ? '✓' : '…';
+  const statusPresentation = (status: string) => {
+    if (status === 'read') return { icon: 'checkmark-done', color: '#1976D2', label: 'read' };
+    if (status === 'delivered') return { icon: 'checkmark-done', color: colors.secondaryText, label: 'delivered' };
+    if (status === 'sent') return { icon: 'checkmark', color: colors.secondaryText, label: 'sent' };
+    if (status === 'sending') return { icon: 'time-outline', color: colors.secondaryText, label: 'sending' };
+    return { icon: 'alert-circle-outline', color: colors.error, label: 'not sent' };
+  };
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: colors.background }]}>
       <AppHeader title={type === 'support' ? 'Help chat' : 'Job chat'} subtitle={type === 'support' ? 'Admin support' : `Job #${jobId}`} onBack={() => goBackOrHome(navigation)} />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.messages}>
+        <ScrollView contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {messages.map((message) => (
             <View key={message.clientMsgId} style={[styles.bubble, message.mine ? styles.mine : styles.theirs]}>
               <Text style={styles.message}>{message.body}</Text>
-              <Text style={[styles.status, message.status === 'read' ? styles.read : null]}>{message.mine ? statusText(message.status) : ''}</Text>
+              {message.mine ? (
+                <View
+                  accessible
+                  accessibilityRole="text"
+                  accessibilityLabel={`Message status: ${statusPresentation(message.status).label}`}
+                  style={styles.status}
+                >
+                  <Ionicons
+                    name={statusPresentation(message.status).icon}
+                    size={15}
+                    color={statusPresentation(message.status).color}
+                  />
+                </View>
+              ) : null}
             </View>
           ))}
           {!messages.length ? <Text style={styles.empty}>No messages yet.</Text> : null}
@@ -117,8 +137,7 @@ const build_styles = () => StyleSheet.create({
   mine: { alignSelf: 'flex-end', backgroundColor: theme.colors.primaryLight },
   theirs: { alignSelf: 'flex-start', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
   message: { color: theme.colors.mainText, fontSize: 13 },
-  status: { color: theme.colors.secondaryText, fontSize: 10, textAlign: 'right' },
-  read: { color: '#1976D2' },
+  status: { alignSelf: 'flex-end', minWidth: 16, minHeight: 16, alignItems: 'center', justifyContent: 'center' },
   empty: { color: theme.colors.secondaryText, textAlign: 'center', marginTop: theme.spacing.lg },
   error: { color: theme.colors.error },
   closed: { color: theme.colors.secondaryText },

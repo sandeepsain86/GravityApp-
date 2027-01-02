@@ -15,6 +15,7 @@ const { apiEnvelope } = require('../../middleware/apiEnvelope.middleware');
 
 const jsonSmall = express.json({ limit: '16kb' });
 const jsonAvatar = express.json({ limit: '1mb' });
+const jsonProfile = express.json({ limit: '4mb' });
 
 function isAttachmentUpload(req) {
   return req.method === 'POST'
@@ -58,6 +59,9 @@ function createApp() {
     }
     if (req.method === 'POST' && req.url && req.url.startsWith('/api/profile/avatar')) {
       return jsonAvatar(req, res, next);
+    }
+    if (req.path === '/api/profile' || req.path.startsWith('/api/profile/')) {
+      return jsonProfile(req, res, next);
     }
     if (isAttachmentUpload(req)) return next();
     return jsonSmall(req, res, next);

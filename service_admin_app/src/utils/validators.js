@@ -98,6 +98,9 @@ export function validateSite(values) {
   const cityError = validateCity(values.city);
   if (cityError) errors.city = cityError;
 
+  const pincode = String(values.pincode || '').trim();
+  if (pincode && !/^\d{6}$/.test(pincode)) errors.pincode = 'Enter a 6-digit PIN code.';
+
   if (!values.siteType) errors.siteType = 'Choose a site type.';
 
   const latitudeText = String(values.latitude ?? '').trim();
@@ -113,8 +116,12 @@ export function validateSite(values) {
   }
   if (latitudeText && !longitudeText) errors.longitude = 'Enter longitude with latitude.';
   if (longitudeText && !latitudeText) errors.latitude = 'Enter latitude with longitude.';
-  if (!latitudeText && !longitudeText && !landmark) {
+  if (!latitudeText && !longitudeText && landmark.length < 2) {
     errors.landmark = 'Add a nearby landmark or use GPS.';
+  }
+  const contactPhone = String(values.siteContactPhone || '').replace(/\D/g, '');
+  if (contactPhone && contactPhone.length !== 10) {
+    errors.siteContactPhone = 'Enter a 10-digit site contact number.';
   }
   return errors;
 }
@@ -124,9 +131,12 @@ export function sitePayload(values) {
     siteName: String(values.siteName || '').trim(),
     fullAddress: String(values.fullAddress || '').trim(),
     city: String(values.city || '').trim(),
-    landmark: String(values.landmark || '').trim(),
+    pincode: String(values.pincode || '').trim() || undefined,
+    landmark: String(values.landmark || '').trim() || undefined,
     latitude: String(values.latitude ?? '').trim() ? Number(values.latitude) : null,
     longitude: String(values.longitude ?? '').trim() ? Number(values.longitude) : null,
+    siteContactName: String(values.siteContactName || '').trim(),
+    siteContactPhone: String(values.siteContactPhone || '').trim(),
     siteType: values.siteType,
     isPrimary: Boolean(values.isPrimary),
   };

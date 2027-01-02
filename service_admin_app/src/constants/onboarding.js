@@ -25,6 +25,10 @@ export function isOnboardingComplete(status, onboarding) {
   return true;
 }
 
+export function hasPendingProfileDetails(onboarding) {
+  return Boolean(onboarding && onboarding.profileDetailsCompleted === false);
+}
+
 export function pendingOnboardingDetails(status, onboarding) {
   const pending = [];
   const profilePending = onboarding && typeof onboarding.profileCompleted === 'boolean'

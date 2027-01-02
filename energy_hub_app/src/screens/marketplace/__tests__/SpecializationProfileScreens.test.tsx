@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 import { categorySignature, categorySkills, readSpecializationState } from '../specializationProfile';
 import { apiService } from '../../../services/api';
 import { UserPreferencesProvider } from '../../../providers/UserPreferencesProvider';
@@ -51,6 +52,49 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 describe('specialization profile screens', () => {
+  it('keeps profile and specialization forms keyboard-aware and clear of the navigation dock', async () => {
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: {
+        role: 'service_partner',
+        status: 'approved',
+        serviceAreaDetails: [],
+        serviceAreas: [],
+        specializations: {},
+      },
+    });
+
+    const profileScreen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+    await profileScreen.findByText('Service Areas');
+
+    const profileScroll = profileScreen.UNSAFE_root.findAllByType(ScrollView)[0];
+    expect(profileScreen.UNSAFE_root.findAllByType(KeyboardAvoidingView)).toHaveLength(1);
+    expect(profileScroll.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(profileScroll.props.keyboardDismissMode).toBe('on-drag');
+    expect(StyleSheet.flatten(profileScroll.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(112);
+    profileScreen.unmount();
+
+    jest.spyOn(apiService, 'getProfile').mockResolvedValueOnce({
+      data: { role: 'service_partner', status: 'approved', specializations: {} },
+    });
+    const specializationScreen = render(
+      <UserPreferencesProvider>
+        <SpecializationsScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+    await specializationScreen.findByText('Specializations & Brands');
+
+    const specializationScroll = specializationScreen.UNSAFE_root.findAllByType(ScrollView)[0];
+    expect(specializationScreen.UNSAFE_root.findAllByType(KeyboardAvoidingView)).toHaveLength(1);
+    expect(specializationScroll.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(specializationScroll.props.keyboardDismissMode).toBe('on-drag');
+    expect(StyleSheet.flatten(specializationScroll.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(112);
+    specializationScreen.unmount();
+  });
+
   it('prefers the submitted registration status over a stale account pending status', async () => {
     jest.spyOn(apiService, 'getProfile').mockResolvedValue({
       data: {
@@ -350,4 +394,65 @@ describe('specialization profile screens', () => {
       ]),
     });
   }, 15000);
+
+  it('restores legacy saved PIN rows when opening service-area editing', async () => {
+    jest.spyOn(apiService, 'getProfile').mockResolvedValue({
+      data: {
+        role: 'service_partner',
+        status: 'approved',
+        serviceAreas: ['Jaipur (302001)'],
+        specializations: {},
+      },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText('Service Areas');
+    fireEvent.press(screen.getByLabelText('Service areas'));
+    fireEvent.press(screen.getByText('Edit service areas'));
+
+    expect(screen.getByLabelText('Area / City').props.value).toBe('Jaipur');
+    expect(screen.getByLabelText('6-digit PIN code').props.value).toBe('302001');
+  });
+
+  it('keeps service-area editing open and preserves rows when saving fails', async () => {
+    jest.spyOn(apiService, 'getProfile').mockResolvedValue({
+      data: {
+        role: 'service_partner',
+        status: 'approved',
+        serviceAreaDetails: [
+          { name: 'Jaipur', pincode: '302001' },
+          { name: 'Ajmer', pincode: '305001' },
+        ],
+        specializations: {},
+      },
+    });
+    jest.spyOn(apiService, 'updatePartnerProfile').mockRejectedValueOnce({
+      response: { data: { message: 'Service area save failed' } },
+    });
+
+    const screen = render(
+      <UserPreferencesProvider>
+        <PartnerProfileScreen navigation={{ goBack: jest.fn(), navigate: jest.fn() }} />
+      </UserPreferencesProvider>,
+    );
+
+    await screen.findByText('Service Areas');
+    fireEvent.press(screen.getByLabelText('Service areas'));
+    fireEvent.press(screen.getByText('Edit service areas'));
+    fireEvent.changeText(screen.getAllByLabelText('Area / City')[0], 'Jaipur City');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Save service areas'));
+      await Promise.resolve();
+    });
+
+    expect((await screen.findAllByText('Service area save failed')).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText('Area / City')).toHaveLength(2);
+    expect(screen.getAllByText('Save service areas').length).toBe(1);
+    expect(screen.getAllByLabelText('6-digit PIN code')[0].props.value).toBe('302001');
+  });
 });

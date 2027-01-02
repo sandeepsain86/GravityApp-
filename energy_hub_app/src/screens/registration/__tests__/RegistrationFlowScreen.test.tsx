@@ -32,6 +32,8 @@ const mockSaveDraft = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockGetDocumentChecklist = jest.fn(() => Promise.resolve({ data: [] as Array<{ type: string; uploaded?: boolean }> }));
 const mockLookupPincode = jest.fn<(pincode: string) => Promise<{ data: { locations: Array<{ name: string; district: string; state: string; pincode: string }> } }>>();
 const mockGetRegistration = jest.fn<() => Promise<{ data: Record<string, unknown> }>>();
+const mockSaveServiceArea = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSubmitApplication = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockLogout = jest.fn<() => Promise<void>>();
 
 jest.mock('../../../services/api', () => ({
@@ -42,7 +44,8 @@ jest.mock('../../../services/api', () => ({
     savePersonalDetails: (...args: unknown[]) => mockSavePersonalDetails(...args),
     saveProfessionalDetails: (...args: unknown[]) => mockSaveProfessionalDetails(...args),
     saveBankDetails: () => Promise.resolve({}),
-    saveServiceArea: () => Promise.resolve({}),
+    saveServiceArea: (...args: unknown[]) => mockSaveServiceArea(...args),
+    submitApplication: (...args: unknown[]) => mockSubmitApplication(...args),
   },
 }));
 
@@ -63,7 +66,7 @@ const HomeFallbackScreen = ({ navigation }: { navigation: { navigate: (route: 'P
 );
 
 describe('RegistrationFlowScreen', () => {
-  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false, startAtServiceArea = false, startAtDocuments = false) => render(
+  const renderFlow = (partnerRole?: 'service_partner', startAtHome = false, startAtServiceArea = false, startAtDocuments = false, startAtReview = false) => render(
     <UserPreferencesProvider>
       <RegistrationProvider>
         <NavigationContainer>
@@ -76,8 +79,8 @@ describe('RegistrationFlowScreen', () => {
                 mobile: '9876543210',
                 email: 'partner@example.com',
                 partnerRole,
-                initialSection: startAtServiceArea ? 'serviceArea' : startAtDocuments ? 'documents' : undefined,
-                resumeFromProfile: startAtServiceArea || startAtDocuments,
+                initialSection: startAtReview ? 'review' : startAtServiceArea ? 'serviceArea' : startAtDocuments ? 'documents' : undefined,
+                resumeFromProfile: startAtServiceArea || startAtDocuments || startAtReview,
               }}
             />
             <Stack.Screen name="Home" component={HomeFallbackScreen} />
@@ -123,7 +126,7 @@ describe('RegistrationFlowScreen', () => {
     expect(await screen.findByText('Please correct the highlighted personal details.')).toBeTruthy();
   });
 
-  it('lets partners continue without uploading documents or entering bank details', async () => {
+  it('lets partners continue drafting without uploaded documents or payout details', async () => {
     mockGetRegistration.mockResolvedValueOnce({
       data: {
         personalDetails: {
@@ -146,10 +149,110 @@ describe('RegistrationFlowScreen', () => {
     });
     const screen = renderFlow('service_partner', false, false, true);
 
-    const continueButton = await screen.findByText('Save & continue (documents optional)');
+    const continueButton = await screen.findByText('Save & continue (required before review)');
     fireEvent.press(continueButton);
 
     await waitFor(() => expect(screen.getByText('Area Details')).toBeTruthy());
+  });
+
+  it('blocks submission until required documents and payout details are present', async () => {
+    mockSubmitApplication.mockClear();
+    mockGetDocumentChecklist.mockResolvedValueOnce({ data: [] });
+    mockGetRegistration.mockResolvedValueOnce({
+      data: {
+        personalDetails: {
+          fullName: 'Test Partner',
+          dateOfBirth: '01/01/1990',
+          address: 'Jaipur',
+          emergencyContactName: 'Emergency Contact',
+          emergencyContact: '9876543201',
+          profilePhoto: 'https://example.com/profile.jpg',
+        },
+        professionalDetails: {
+          experience: '1 – 3 years',
+          qualification: 'ITI — Electrician Trade',
+          businessName: 'Jaipur Power Works',
+          categories: ['Electrician'],
+        },
+        bankDetails: {},
+        serviceAreaDetails: [{ name: 'Jaipur', pincode: '302001' }],
+      },
+    });
+    const screen = renderFlow('service_partner', false, false, false, true);
+
+    expect(await screen.findByText('Application summary')).toBeTruthy();
+    fireEvent.press(screen.getByRole('checkbox'));
+    fireEvent.press(screen.getByRole('button', { name: 'Submit for approval' }));
+
+    expect(await screen.findByText(
+      'Complete the required profile sections, documents, and payout details before submitting for Super Admin approval.',
+    )).toBeTruthy();
+    expect(mockSubmitApplication).not.toHaveBeenCalled();
+  });
+
+  it('opens the dashboard after a successful application submission', async () => {
+    mockSavePersonalDetails.mockResolvedValue({});
+    mockSaveProfessionalDetails.mockResolvedValue({});
+    mockSaveServiceArea.mockResolvedValue({});
+    mockSubmitApplication.mockResolvedValue({});
+    mockGetDocumentChecklist.mockResolvedValueOnce({
+      data: DOCUMENTS_BY_ROLE.service_partner.map((document) => ({ type: document.id, uploaded: true })),
+    });
+    mockGetRegistration.mockResolvedValueOnce({
+      data: {
+        personalDetails: {
+          fullName: 'Test Partner',
+          dateOfBirth: '01/01/1990',
+          address: 'Jaipur',
+          emergencyContactName: 'Emergency Contact',
+          emergencyContact: '9876543201',
+          profilePhoto: 'https://example.com/profile.jpg',
+        },
+        professionalDetails: {
+          experience: '1 – 3 years',
+          qualification: 'ITI — Electrician Trade',
+          businessName: 'Jaipur Power Works',
+          categories: ['Electrician'],
+        },
+        bankDetails: {
+          accountHolderName: 'Test Partner',
+          accountNumber: '1234567890',
+          ifscCode: 'HDFC0001234',
+        },
+        serviceAreaDetails: [{ name: 'Jaipur', pincode: '302001' }],
+      },
+    });
+    const screen = renderFlow('service_partner', false, false, false, true);
+
+    expect(await screen.findByText('Application summary')).toBeTruthy();
+    fireEvent.press(screen.getByRole('checkbox'));
+    await waitFor(() => expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(true));
+    const submitButton = screen.getByRole('button', { name: 'Submit for approval' });
+    expect(submitButton.props.accessibilityState.disabled).toBe(false);
+    fireEvent.press(submitButton);
+
+    await waitFor(() => expect(mockSavePersonalDetails).toHaveBeenCalled());
+    await waitFor(() => expect(mockSubmitApplication).toHaveBeenCalledWith('reg-1', true));
+    expect(mockSavePersonalDetails).toHaveBeenCalledWith(
+      'reg-1',
+      expect.objectContaining({ fullName: 'Test Partner', emergencyContact: '9876543201' }),
+    );
+    expect(mockSaveProfessionalDetails).toHaveBeenCalledWith(
+      'reg-1',
+      expect.objectContaining({ businessName: 'Jaipur Power Works', categories: ['Electrician'] }),
+    );
+    expect(mockSaveServiceArea).toHaveBeenCalledWith(
+      'reg-1',
+      [{ name: 'Jaipur', pincode: '302001' }],
+      15,
+    );
+    expect(mockSavePersonalDetails.mock.invocationCallOrder[0])
+      .toBeLessThan(mockSubmitApplication.mock.invocationCallOrder[0]);
+    expect(await screen.findByText('Partner home fallback')).toBeTruthy();
+    expect(screen.queryByText('Application summary')).toBeNull();
+    mockSavePersonalDetails.mockClear();
+    mockSaveProfessionalDetails.mockClear();
+    mockSubmitApplication.mockClear();
   });
 
   it('returns to sign-in instead of opening Home when registration has no previous route', async () => {
@@ -342,7 +445,7 @@ describe('RegistrationFlowScreen', () => {
     expect(screen.getAllByLabelText('Devi Nagar, Jaipur, Rajasthan')[0].props.accessibilityState.checked).toBe(true);
   });
 
-  it('warns when a looked-up PIN area is outside the already selected service areas', async () => {
+  it('allows selecting a looked-up PIN area that is not already saved', async () => {
     mockGetRegistration.mockResolvedValueOnce({
       data: {
         personalDetails: {
@@ -379,6 +482,50 @@ describe('RegistrationFlowScreen', () => {
 
     await screen.findByLabelText('PIN code');
     fireEvent.changeText(screen.getByLabelText('PIN code'), '302012');
-    expect(await screen.findByText('You do not work in this PIN code area. You can select: Mansarovar.')).toBeTruthy();
+    expect(await screen.findByText('This PIN is not in your saved areas yet. You can still add it.')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Devi Nagar, Jaipur, Rajasthan'));
+    expect(screen.getByText('Devi Nagar (302012)')).toBeTruthy();
+  });
+
+  it('lets partners add a PIN manually when postal lookup is unavailable', async () => {
+    mockGetRegistration.mockResolvedValueOnce({
+      data: {
+        personalDetails: {
+          fullName: 'Test Partner',
+          dateOfBirth: '01/01/1990',
+          address: 'Jaipur',
+          emergencyContactName: 'Emergency Contact',
+          emergencyContact: '9876543201',
+          profilePhoto: 'https://example.com/profile.jpg',
+        },
+        professionalDetails: {
+          partnerType: 'service_partner',
+          experience: '1 – 3 years',
+          qualification: 'ITI — Electrician Trade',
+          businessName: 'Test Services',
+          categories: ['Electrician'],
+        },
+        bankDetails: {
+          accountNumber: '1234567890',
+          ifscCode: 'HDFC0001234',
+        },
+        serviceAreas: '',
+      },
+    });
+    mockGetDocumentChecklist.mockResolvedValueOnce({
+      data: DOCUMENTS_BY_ROLE.service_partner.map((document) => ({ type: document.id, uploaded: true })),
+    });
+    mockLookupPincode.mockRejectedValueOnce({
+      response: { data: { message: 'PIN-code lookup is temporarily unavailable' } },
+    });
+    const screen = renderFlow('service_partner', false, true);
+
+    await screen.findByLabelText('PIN code');
+    fireEvent.changeText(screen.getByLabelText('PIN code'), '302012');
+    expect(await screen.findByText(/PIN-code lookup is temporarily unavailable/)).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Area / locality name'), 'Mansarovar');
+    fireEvent.press(screen.getByText('Add area manually'));
+
+    expect(screen.getByText('Mansarovar (302012)')).toBeTruthy();
   });
 });

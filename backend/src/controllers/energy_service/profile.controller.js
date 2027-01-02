@@ -7,6 +7,8 @@ async function create(req, res) {
     email: req.body.email,
     secondaryPhone: req.body.secondaryPhone,
     role: req.body.role,
+    profileDetails: req.body.profileDetails,
+    submitProfile: req.body.submitProfile,
   }, req);
   sendSuccess(res, result, 200, result.message);
 }
@@ -22,6 +24,8 @@ async function update(req, res) {
     email: req.body.email,
     secondaryPhone: req.body.secondaryPhone,
     role: req.body.role,
+    profileDetails: req.body.profileDetails,
+    submitProfile: req.body.submitProfile,
   }, req);
   sendSuccess(res, result, 200, result.message);
 }

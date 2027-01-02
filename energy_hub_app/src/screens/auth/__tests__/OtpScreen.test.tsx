@@ -178,6 +178,44 @@ describe('OtpScreen', () => {
     expect(mockSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ currentStep: 5 }));
   });
 
+  it('routes an application under review to the dashboard approval popup', async () => {
+    mockLogin.mockClear().mockResolvedValue(undefined);
+    mockVerifyOtp.mockClear().mockResolvedValue({
+      success: true,
+      data: {
+        token: 'pending-token',
+        refreshToken: 'pending-refresh-token',
+        registrationId: 'reg-18',
+        requiresRegistration: false,
+        user: {
+          id: 18,
+          mobile: '9000000015',
+          email: 'partner@example.com',
+          role: 'service_partner',
+          status: 'under_review',
+        },
+      },
+    });
+    const navigation = { replace: jest.fn() };
+    const screen = render(
+      <UserPreferencesProvider>
+        <OtpScreen
+          route={{ params: { mobile: '9000000015', purpose: 'login', devOtp: '482910' } }}
+          navigation={navigation}
+        />
+      </UserPreferencesProvider>
+    );
+
+    fireEvent.press(screen.getByLabelText('Fill development OTP'));
+
+    await waitFor(() => expect(mockLogin).toHaveBeenCalledWith(
+      'pending-token',
+      expect.objectContaining({ id: 18, role: 'service_partner' }),
+      { name: 'Home', params: { approvalPending: true } },
+    ));
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
   it('explains when a stale server response has no approved role to select', async () => {
     mockLogin.mockClear();
     mockVerifyOtp.mockClear().mockResolvedValue({

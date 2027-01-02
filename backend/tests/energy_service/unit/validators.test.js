@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createCompanySchema } = require('../../../src/validators/energy_service/company.validator');
 const { createSiteSchema } = require('../../../src/validators/energy_service/site.validator');
+const { patchProfileSchema } = require('../../../src/validators/energy_service/profile.validator');
 const { createSignalSchema } = require('../../../src/validators/energy_service/field.validator');
 const {
   createServiceRequestSchema,
@@ -11,6 +12,7 @@ const {
 } = require('../../../src/validators/energy_service/customer.validator');
 const { validate } = require('../../../src/middleware/energy_service/validate.middleware');
 const { checkout: marketplaceCheckoutSchema } = require('../../../src/validators/energy_service/marketplace.validator');
+const { hasCompletePendingProfile } = require('../../../src/services/energy_service/profile.service');
 
 test('marketplace checkout defaults to real provider mode and keeps sandbox explicit', () => {
   const body = { siteId: '11111111-1111-1111-1111-111111111111' };
@@ -209,6 +211,111 @@ test('accepts factory, plant, warehouse, office, and other site types', () => {
     });
     assert.equal(parsed.success, true, siteType);
   }
+});
+
+test('requires a complete GPS pair or a landmark when creating a site', () => {
+  const params = { companyId: '11111111-1111-1111-1111-111111111111' };
+  const base = {
+    siteName: 'Plant 1',
+    fullAddress: 'Plot 12, MIDC Road',
+    city: 'Pune',
+    siteType: 'plant',
+  };
+  assert.equal(createSiteSchema.safeParse({
+    body: { ...base, landmark: 'Near main gate' },
+    query: {},
+    params,
+  }).success, true);
+  assert.equal(createSiteSchema.safeParse({
+    body: { ...base, latitude: 18.52, longitude: 73.85 },
+    query: {},
+    params,
+  }).success, true);
+  assert.equal(createSiteSchema.safeParse({
+    body: { ...base, latitude: 18.52 },
+    query: {},
+    params,
+  }).success, false);
+  assert.equal(createSiteSchema.safeParse({
+    body: base,
+    query: {},
+    params,
+  }).success, false);
+});
+
+test('requires saved profile details, site PIN, expertise, and a usable site location before submission', () => {
+  const details = {
+    firstName: 'Test',
+    lastName: 'User',
+    mobile: '9876543210',
+    email: 'test@example.com',
+    gender: 'other',
+    dob: '1990-01-01',
+    address: 'Main Road, Pune',
+    city: 'Pune',
+    state: 'Maharashtra',
+    pincode: '411001',
+    profession: 'Technician',
+    experience: '1-3',
+    companyName: 'Acme Energy',
+    industry: 'Energy',
+    businessType: 'individual',
+    gstNumber: '27AAPFU0939F1ZV',
+    panNumber: 'ABCDE1234F',
+    aadhaarNumber: '123456789012',
+    aadhaarFile: 'data:image/jpeg;base64,SGVsbG8=',
+    siteName: 'Pune Plant',
+    siteAddress: 'Plot 12, MIDC Road',
+    siteCity: 'Pune',
+    sitePincode: '411001',
+    siteType: 'plant',
+    siteLandmark: 'Near main gate',
+    expertise: ['Solar Installation'],
+  };
+
+  assert.equal(hasCompletePendingProfile(details), true);
+  assert.equal(hasCompletePendingProfile({ ...details, sitePincode: '' }), false);
+  assert.equal(hasCompletePendingProfile({ ...details, siteLandmark: '' }), false);
+  assert.equal(hasCompletePendingProfile({ ...details, siteLandmark: 'x' }), false);
+  assert.equal(hasCompletePendingProfile({
+    ...details,
+    siteLatitude: 18.52,
+  }), false);
+  assert.equal(hasCompletePendingProfile({
+    ...details,
+    siteLandmark: '',
+    siteLatitude: 18.52,
+    siteLongitude: 73.85,
+  }), true);
+  assert.equal(hasCompletePendingProfile({
+    ...details,
+    accountHolderName: 'Test User',
+  }), false);
+});
+
+test('accepts profile draft and submit payloads with optional location coordinates', () => {
+  const draft = patchProfileSchema.safeParse({
+    body: {
+      profileDetails: {
+        sitePincode: '411001',
+        siteLatitude: null,
+        siteLongitude: null,
+        accountNumber: '',
+        confirmAccountNumber: '',
+        aadhaarFile: null,
+      },
+    },
+    query: {},
+    params: {},
+  });
+  const submitted = patchProfileSchema.safeParse({
+    body: { profileDetails: { sitePincode: '411001' }, submitProfile: true },
+    query: {},
+    params: {},
+  });
+
+  assert.equal(draft.success, true);
+  assert.equal(submitted.success, true);
 });
 
 test('accepts up to five photo attachments on an emergency signal', () => {
