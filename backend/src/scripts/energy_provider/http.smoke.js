@@ -62,6 +62,14 @@ const run = async () => {
       && String(registrationVerify.body?.data?.registrationId) === String(registrationId),
   );
   const registrationToken = registrationVerify.body?.data?.token;
+  const pendingDashboard = await request('GET', '/dashboard', { token: registrationToken });
+  check(
+    'pending partners receive a clear approval response from dashboard API',
+    pendingDashboard.status === 403
+      && pendingDashboard.body?.error?.code === 'PARTNER_NOT_APPROVED'
+      && pendingDashboard.body?.error?.message === 'Your partner application is pending approval.',
+    pendingDashboard.body,
+  );
   const publicChecklist = await request('GET', `/registration/${registrationId}/checklist`);
   check('registration details require authentication', publicChecklist.status === 401);
   const personalDetails = await request('PUT', `/registration/${registrationId}/personal-details`, {

@@ -22,6 +22,21 @@ interface RoleBasedDashboardProps {
   navigation: any;
 }
 
+interface ApiErrorResponse {
+  response?: {
+    data?: {
+      error?: { message?: unknown };
+      message?: unknown;
+    };
+  };
+}
+
+const getApiErrorMessage = (error: unknown, fallback: string) => {
+  const data = (error as ApiErrorResponse | null)?.response?.data;
+  const message = data?.error?.message ?? data?.message;
+  return typeof message === 'string' && message.trim() ? message : fallback;
+};
+
 export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigation }) => {
   const { user, login, previewRole } = useAuth();
   const { avatarUri, appearance, colors, setAppearance } = useUserPreferences();
@@ -63,8 +78,11 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         apiService.listOpenJobs(),
         apiService.getProfile(),
       ]);
-      if (dashboardResult.status === 'rejected') throw dashboardResult.reason;
-      setDashboard(dashboardResult.value.data);
+      if (dashboardResult.status === 'fulfilled') {
+        setDashboard(dashboardResult.value.data);
+      } else {
+        setError(getApiErrorMessage(dashboardResult.reason, 'Could not load your dashboard.'));
+      }
       setRecommendedJobs(recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.data || [] : []);
       if (profileResult.status === 'fulfilled') {
         const profileData = profileResult.value.data || {};
@@ -72,10 +90,10 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         const accounts = (Array.isArray(profileData.roleAccounts) ? profileData.roleAccounts : []) as Array<{ role: string; status: string; userId: number }>;
         setRoleAccounts(accounts.filter((account) => account && account.status === 'approved' && account.role === 'service_partner'));
       } else {
-        setProfileLoadError(profileResult.reason?.response?.data?.message || 'Could not load your profile completion status.');
+        setProfileLoadError(getApiErrorMessage(profileResult.reason, 'Could not load your profile completion status.'));
       }
     } catch (loadError: any) {
-      setError(loadError.response?.data?.message || 'Could not load your dashboard.');
+      setError(getApiErrorMessage(loadError, 'Could not load your dashboard.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -89,7 +107,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       setNotifications(response.data || []);
       setNotificationsLoaded(true);
     } catch (notificationLoadError: any) {
-      setNotificationsError(notificationLoadError.response?.data?.message || 'Could not refresh the unread count.');
+      setNotificationsError(getApiErrorMessage(notificationLoadError, 'Could not refresh the unread count.'));
     }
   }, []);
 
@@ -102,7 +120,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       await login(result.data.token, { ...user!, ...result.data.user, token: result.data.token, refreshToken: user?.refreshToken || '' });
       navigation.replace('Home');
     } catch (switchError: any) {
-      setError(switchError.response?.data?.message || 'Could not switch partner role.');
+      setError(getApiErrorMessage(switchError, 'Could not switch partner role.'));
     } finally {
       setSwitchingRole('');
     }
@@ -228,7 +246,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
       }
     } catch (refreshError: any) {
       if (isActive()) {
-        setProfileLoadError(refreshError.response?.data?.message || 'Could not refresh your profile approval status.');
+        setProfileLoadError(getApiErrorMessage(refreshError, 'Could not refresh your profile approval status.'));
       }
     } finally {
       approvalRefreshInFlightRef.current = false;
@@ -289,10 +307,10 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
                     profile: { ...current?.profile, ...profileResponse.data },
                   }));
                 } catch (profileError: any) {
-                  setAvailabilityError(profileError.response?.data?.message || 'Could not refresh your availability.');
+                  setAvailabilityError(getApiErrorMessage(profileError, 'Could not refresh your availability.'));
                 }
               } else {
-                setAvailabilityError(locationError.response?.data?.message || 'Could not update your matching location.');
+                setAvailabilityError(getApiErrorMessage(locationError, 'Could not update your matching location.'));
               }
             } finally {
               sendingLocation = false;
@@ -310,7 +328,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
           watcher = result;
         }
       } catch (locationError: any) {
-        if (!cancelled) setAvailabilityError(locationError.response?.data?.message || 'Could not start foreground location sharing.');
+        if (!cancelled) setAvailabilityError(getApiErrorMessage(locationError, 'Could not start foreground location sharing.'));
       } finally {
         starting = false;
       }
@@ -339,7 +357,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         const response = await apiService.listOpenJobs();
         setRecommendedJobs((response.data || []).filter((job: any) => job.status === 'open'));
       } catch (pollError: any) {
-        setError(pollError.response?.data?.message || 'Could not refresh available jobs.');
+        setError(getApiErrorMessage(pollError, 'Could not refresh available jobs.'));
       }
     };
     const timer = setInterval(() => { void refreshOpenJobs(); }, 5000);
@@ -404,7 +422,7 @@ export const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({ navigati
         setPendingAvailabilityPreference(!isOnline);
         setAvailabilityError('Availability changed, but your choice could not be saved for next time.');
       } else {
-        setAvailabilityError(statusError.response?.data?.message || 'Could not update availability.');
+        setAvailabilityError(getApiErrorMessage(statusError, 'Could not update availability.'));
       }
     } finally {
       setWorking(false);

@@ -20,13 +20,17 @@ import { useNavigationTheme } from './options';
 export function RootNavigator() {
   const {
     status, bootError, retry, onboardingStatus, onboarding, celebrate, postAuthRoute,
-    newCompanyRegistration, sessionRestored,
+    newCompanyRegistration, sessionRestored, company, refreshAccount, logout,
   } = useAuth();
   const navigationTheme = useNavigationTheme();
   const [setupReminderVisible, setSetupReminderVisible] = useState(false);
   const [profilePendingVisible, setProfilePendingVisible] = useState(false);
+  const [approvalRefreshLoading, setApprovalRefreshLoading] = useState(false);
+  const [approvalRefreshError, setApprovalRefreshError] = useState('');
   const setupReminderShown = useRef(false);
 
+  const companyUnderReview = status === 'authenticated'
+    && company?.approvalStatus === 'pending';
   const complete = isOnboardingComplete(onboardingStatus, onboarding);
   const showOnboarding = status === 'authenticated'
     && (!complete || celebrate || newCompanyRegistration);
@@ -47,7 +51,22 @@ export function RootNavigator() {
   const profilePendingSetup = status === 'authenticated'
     && !personalDetailsPending
     && ((showOnboarding && pendingDetails.length > 0) || hasPendingProfileDetails(onboarding));
+  const companyApprovalPending = companyUnderReview
+    && !personalDetailsPending
+    && !hasPendingProfileDetails(onboarding);
   const shouldShowOnboardingScreens = Boolean(showOnboarding && personalDetailsPending);
+
+  const refreshCompanyApproval = async () => {
+    setApprovalRefreshLoading(true);
+    setApprovalRefreshError('');
+    try {
+      await refreshAccount();
+    } catch (error) {
+      setApprovalRefreshError(error?.message || 'Could not refresh company approval status.');
+    } finally {
+      setApprovalRefreshLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!hasPendingSetup) {
@@ -81,10 +100,27 @@ export function RootNavigator() {
       <NavigationContainer theme={navigationTheme}>
         {status !== 'authenticated' ? <AuthNavigator /> : null}
         {shouldShowOnboardingScreens ? <OnboardingNavigator initialRoute={initialRoute} /> : null}
-        {status === 'authenticated' && !shouldShowOnboardingScreens ? <AppNavigator initialRouteName={postAuthRoute || 'Dashboard'} /> : null}
+        {status === 'authenticated' && !companyUnderReview && !shouldShowOnboardingScreens ? <AppNavigator initialRouteName={postAuthRoute || 'Dashboard'} /> : null}
       </NavigationContainer>
+      {companyApprovalPending ? (
+        <Modal
+          visible
+          title="Company approval pending"
+          description="Your company registration is under review. The app will be available after approval."
+          onClose={() => {}}
+          secondaryAction={{ label: 'Sign out', onPress: logout }}
+          primaryAction={{
+            label: 'Check status',
+            onPress: refreshCompanyApproval,
+            loading: approvalRefreshLoading,
+          }}
+        >
+          {approvalRefreshError ? <Text>{approvalRefreshError}</Text> : null}
+          {company.approvalReason ? <Text>{company.approvalReason}</Text> : null}
+        </Modal>
+      ) : null}
       <Modal
-        visible={setupReminderVisible && !profilePendingSetup}
+        visible={setupReminderVisible && !profilePendingSetup && !companyUnderReview}
         title="Your setup is not finished"
         description="Complete your required details to unlock the full app and enjoy the complete Energy Hub journey."
         onClose={() => setSetupReminderVisible(false)}
@@ -97,7 +133,7 @@ export function RootNavigator() {
           <Text>{`Pending: ${pendingDetails.join(' • ')}`}</Text>
         ) : null}
       </Modal>
-      {profilePendingSetup ? (
+      {profilePendingSetup && (!companyUnderReview || hasPendingProfileDetails(onboarding)) ? (
         <ProfilePendingDialog
           visible={profilePendingVisible}
           onClose={() => setProfilePendingVisible(false)}

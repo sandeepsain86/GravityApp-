@@ -9,6 +9,7 @@ import { pickProfilePhoto } from '../utils/pickPhoto';
 import { captureCurrentLocation } from '../location/gps';
 import { isValidGstin, normalizeGstin } from '../utils/gst';
 import { companyIndustryOptions } from '../utils/companyIndustries';
+import { saveProfileAndRefresh } from '../flows/saveProfile';
 import { useCatalog } from '../flows/useCatalog';
 import { Glyph } from './Glyph';
 import { Banner } from './Banner';
@@ -104,7 +105,8 @@ function fieldLabel(key) {
     state: 'State', pincode: 'Pincode', profession: 'Profession / occupation', experience: 'Experience',
     companyName: 'Company / business name', designation: 'Designation', workAddress: 'Work address',
     workTimeFrom: 'Working time from', workTimeTo: 'Working time to', businessType: 'Business type',
-    gstNumber: 'GST number', panNumber: 'PAN number', siteName: 'Site name', siteAddress: 'Site address',
+    gstNumber: 'GST number', panNumber: 'PAN number', aadhaarNumber: 'Aadhaar number',
+    siteName: 'Site name', siteAddress: 'Site address',
     siteCity: 'Site city', sitePincode: 'Site PIN code', siteType: 'Site type', siteLandmark: 'Nearby landmark',
     siteContactPerson: 'Site contact person', siteContactNumber: 'Site contact number',
     expertise: 'Expertise (select at least one)',
@@ -146,14 +148,16 @@ export function ProfilePendingForm({
   setFormError,
 }) {
   const { colors } = useTheme();
-  const { refreshAccount } = useAuth();
+  const { refreshAccount, applyAccount } = useAuth();
   const { groups } = useCatalog('industry');
   const industryOptions = companyIndustryOptions(groups.industry);
   const [values, setValues] = useState(emptyValues);
+  const editedFields = useRef(new Set());
   const [activeTab, setActiveTab] = useState(0);
   const [fieldErrors, setFieldErrors] = useState({});
   const scrollRef = useRef(null);
   const [companyId, setCompanyId] = useState(null);
+  const [companyApprovalStatus, setCompanyApprovalStatus] = useState('approved');
   const [siteId, setSiteId] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState('');
@@ -169,54 +173,65 @@ export function ProfilePendingForm({
       let savedSite = null;
       if (company && company.id) {
         setCompanyId(company.id);
-        try {
-          const siteResult = await siteApi.list(company.id);
-          const savedSites = Array.isArray(siteResult && siteResult.sites) ? siteResult.sites : [];
-          savedSite = savedSites.find((site) => site.isPrimary) || savedSites[0] || null;
-          setSiteId(savedSite && savedSite.id ? savedSite.id : null);
-        } catch (error) {
-          if (mounted) setFormError(getErrorMessage(error));
+        const approvalStatus = company.approvalStatus || 'approved';
+        setCompanyApprovalStatus(approvalStatus);
+        if (approvalStatus === 'approved') {
+          try {
+            const siteResult = await siteApi.list(company.id);
+            const savedSites = Array.isArray(siteResult && siteResult.sites) ? siteResult.sites : [];
+            savedSite = savedSites.find((site) => site.isPrimary) || savedSites[0] || null;
+            setSiteId(savedSite && savedSite.id ? savedSite.id : null);
+          } catch (error) {
+            if (mounted) setFormError(getErrorMessage(error));
+          }
         }
       }
       const fullNameParts = String(saved.fullName || '').trim().split(/\s+/).filter(Boolean);
+      const defaults = emptyValues();
       const savedValue = (key, fallback) => {
         const value = details[key];
         return Object.prototype.hasOwnProperty.call(details, key)
           && value !== null && value !== undefined && value !== ''
           ? value
-          : fallback;
+          : fallback === undefined ? defaults[key] : fallback;
       };
-      setValues((current) => ({
-        ...current,
-        ...Object.keys(emptyValues()).reduce((result, key) => {
-          result[key] = savedValue(key, current[key]);
+      const loadedValues = {
+        ...Object.keys(defaults).reduce((result, key) => {
+          result[key] = savedValue(key);
           return result;
         }, {}),
-        firstName: savedValue('firstName', fullNameParts[0] || current.firstName),
-        middleName: savedValue('middleName', fullNameParts.length > 2 ? fullNameParts.slice(1, -1).join(' ') : current.middleName),
-        lastName: savedValue('lastName', fullNameParts.length > 1 ? fullNameParts[fullNameParts.length - 1] : current.lastName),
-        mobile: savedValue('mobile', saved.phone || current.mobile),
-        email: savedValue('email', saved.email || current.email),
-        companyName: savedValue('companyName', company && company.companyName || current.companyName),
-        industry: savedValue('industry', company && company.industry || current.industry),
-        businessType: savedValue('businessType', company && company.businessType || current.businessType),
-        gstNumber: savedValue('gstNumber', company && (company.gstNumber || company.gst) || current.gstNumber),
-        panNumber: savedValue('panNumber', company && company.panNumber || current.panNumber),
-        city: savedValue('city', company && company.city || current.city),
-        state: savedValue('state', company && company.state || current.state),
-        pincode: savedValue('pincode', company && company.pincode || current.pincode),
-        siteName: savedValue('siteName', savedSite && savedSite.siteName || current.siteName),
-        siteAddress: savedValue('siteAddress', savedSite && (savedSite.fullAddress || savedSite.address) || current.siteAddress),
-        siteCity: savedValue('siteCity', savedSite && savedSite.city || current.siteCity),
-        sitePincode: savedValue('sitePincode', savedSite && savedSite.pincode || current.sitePincode),
-        siteType: savedValue('siteType', savedSite && savedSite.siteType || current.siteType),
-        siteLandmark: savedValue('siteLandmark', savedSite && savedSite.landmark || current.siteLandmark),
+        firstName: savedValue('firstName', fullNameParts[0] || defaults.firstName),
+        middleName: savedValue('middleName', fullNameParts.length > 2 ? fullNameParts.slice(1, -1).join(' ') : defaults.middleName),
+        lastName: savedValue('lastName', fullNameParts.length > 1 ? fullNameParts[fullNameParts.length - 1] : defaults.lastName),
+        mobile: savedValue('mobile', saved.phone || defaults.mobile),
+        email: savedValue('email', saved.email || defaults.email),
+        companyName: savedValue('companyName', company && company.companyName || defaults.companyName),
+        industry: savedValue('industry', company && company.industry || defaults.industry),
+        businessType: savedValue('businessType', company && company.businessType || defaults.businessType),
+        gstNumber: savedValue('gstNumber', company && (company.gstNumber || company.gst) || defaults.gstNumber),
+        panNumber: savedValue('panNumber', company && company.panNumber || defaults.panNumber),
+        city: savedValue('city', company && company.city || defaults.city),
+        state: savedValue('state', company && company.state || defaults.state),
+        pincode: savedValue('pincode', company && company.pincode || defaults.pincode),
+        siteName: savedValue('siteName', savedSite && savedSite.siteName || defaults.siteName),
+        siteAddress: savedValue('siteAddress', savedSite && (savedSite.fullAddress || savedSite.address) || defaults.siteAddress),
+        siteCity: savedValue('siteCity', savedSite && savedSite.city || defaults.siteCity),
+        sitePincode: savedValue('sitePincode', savedSite && savedSite.pincode || defaults.sitePincode),
+        siteType: savedValue('siteType', savedSite && savedSite.siteType || defaults.siteType),
+        siteLandmark: savedValue('siteLandmark', savedSite && savedSite.landmark || defaults.siteLandmark),
         siteLatitude: savedValue('siteLatitude', savedSite && savedSite.latitude),
         siteLongitude: savedValue('siteLongitude', savedSite && savedSite.longitude),
-        siteContactPerson: savedValue('siteContactPerson', savedSite && savedSite.siteContactName || current.siteContactPerson),
-        siteContactNumber: savedValue('siteContactNumber', savedSite && savedSite.siteContactPhone || current.siteContactNumber),
-        confirmAccountNumber: savedValue('confirmAccountNumber', details.accountNumber || current.confirmAccountNumber),
-      }));
+        siteContactPerson: savedValue('siteContactPerson', savedSite && savedSite.siteContactName || defaults.siteContactPerson),
+        siteContactNumber: savedValue('siteContactNumber', savedSite && savedSite.siteContactPhone || defaults.siteContactNumber),
+        confirmAccountNumber: savedValue('confirmAccountNumber', details.accountNumber || defaults.confirmAccountNumber),
+      };
+      setValues((current) => {
+        const merged = { ...loadedValues };
+        editedFields.current.forEach((key) => {
+          merged[key] = current[key];
+        });
+        return merged;
+      });
     }).catch((error) => {
       if (mounted) setFormError(getErrorMessage(error));
     });
@@ -254,6 +269,7 @@ export function ProfilePendingForm({
   }
 
   function setValue(key, value) {
+    editedFields.current.add(key);
     setValues((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => ({ ...current, [key]: '' }));
     setFormError('');
@@ -268,6 +284,7 @@ export function ProfilePendingForm({
         return;
       }
       if (image) {
+        editedFields.current.add(key);
         setValues((current) => ({ ...current, [key]: image }));
         setPhotoPickError('');
       }
@@ -418,42 +435,50 @@ export function ProfilePendingForm({
       const savedCompanyId = savedCompany && savedCompany.id || companyId;
       if (!savedCompanyId) throw new Error('The company was saved but its ID was not returned.');
       setCompanyId(savedCompanyId);
+      const savedApprovalStatus = savedCompany && savedCompany.approvalStatus
+        || companyApprovalStatus;
+      setCompanyApprovalStatus(savedApprovalStatus);
 
-      let savedSiteId = siteId;
-      if (!savedSiteId) {
-        const existingSites = await siteApi.list(savedCompanyId);
-        const rows = Array.isArray(existingSites && existingSites.sites) ? existingSites.sites : [];
-        const existingSite = rows.find((site) => site.isPrimary) || rows[0];
-        savedSiteId = existingSite && existingSite.id;
+      if (savedApprovalStatus === 'approved') {
+        let savedSiteId = siteId;
+        if (!savedSiteId) {
+          const existingSites = await siteApi.list(savedCompanyId);
+          const rows = Array.isArray(existingSites && existingSites.sites) ? existingSites.sites : [];
+          const existingSite = rows.find((site) => site.isPrimary) || rows[0];
+          savedSiteId = existingSite && existingSite.id;
+        }
+        const siteFields = {
+          siteName: values.siteName.trim(),
+          fullAddress: values.siteAddress.trim(),
+          city: values.siteCity.trim(),
+          state: values.state,
+          pincode: values.sitePincode.trim(),
+          landmark: values.siteLandmark.trim() || undefined,
+          latitude: values.siteLatitude,
+          longitude: values.siteLongitude,
+          siteContactName: values.siteContactPerson.trim(),
+          siteContactPhone: values.siteContactNumber.trim(),
+          siteType: values.siteType,
+          isPrimary: true,
+        };
+        if (savedSiteId) await siteApi.update(savedSiteId, siteFields);
+        else {
+          const siteResult = await siteApi.create(savedCompanyId, siteFields);
+          savedSiteId = siteResult && siteResult.site && siteResult.site.id;
+        }
+        setSiteId(savedSiteId || null);
       }
-      const siteFields = {
-        siteName: values.siteName.trim(),
-        fullAddress: values.siteAddress.trim(),
-        city: values.siteCity.trim(),
-        state: values.state,
-        pincode: values.sitePincode.trim(),
-        landmark: values.siteLandmark.trim() || undefined,
-        latitude: values.siteLatitude,
-        longitude: values.siteLongitude,
-        siteContactName: values.siteContactPerson.trim(),
-        siteContactPhone: values.siteContactNumber.trim(),
-        siteType: values.siteType,
-        isPrimary: true,
-      };
-      if (savedSiteId) await siteApi.update(savedSiteId, siteFields);
-      else {
-        const siteResult = await siteApi.create(savedCompanyId, siteFields);
-        savedSiteId = siteResult && siteResult.site && siteResult.site.id;
-      }
-      setSiteId(savedSiteId || null);
 
-      await profileApi.update({
-        fullName: [values.firstName, values.middleName, values.lastName].filter(Boolean).join(' ').trim(),
-        email: values.email.trim(),
-        profileDetails: details,
-        submitProfile: true,
+      await saveProfileAndRefresh({
+        saveProfile: () => profileApi.update({
+          fullName: [values.firstName, values.middleName, values.lastName].filter(Boolean).join(' ').trim(),
+          email: values.email.trim(),
+          profileDetails: details,
+          submitProfile: true,
+        }),
+        refreshAccount,
+        applyAccount,
       });
-      await refreshAccount();
       if (onSubmittedRef.current) onSubmittedRef.current();
     } catch (err) {
       setFormError(getErrorMessage(err));
