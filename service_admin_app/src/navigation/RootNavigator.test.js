@@ -18,6 +18,9 @@ const mockAuthState = {
   postAuthRoute: null,
   newCompanyRegistration: false,
   sessionRestored: false,
+  company: null,
+  refreshAccount: jest.fn(),
+  logout: jest.fn(),
 };
 
 jest.mock('@react-navigation/native', () => ({
@@ -70,7 +73,20 @@ jest.mock('../components/ProfilePendingDialog', () => ({
 }));
 
 jest.mock('../components/ui/Modal', () => ({
-  Modal: () => null,
+  Modal: ({ visible, title, description, children, primaryAction, secondaryAction }) => {
+    if (!visible) return null;
+    const { createElement } = require('react');
+    const { Text, View } = require('react-native');
+    return createElement(
+      View,
+      null,
+      createElement(Text, null, title),
+      createElement(Text, null, description),
+      children,
+      primaryAction ? createElement(Text, null, primaryAction.label) : null,
+      secondaryAction ? createElement(Text, null, secondaryAction.label) : null,
+    );
+  },
 }));
 
 describe('RootNavigator registration handoff', () => {
@@ -88,6 +104,9 @@ describe('RootNavigator registration handoff', () => {
       postAuthRoute: null,
       newCompanyRegistration: false,
       sessionRestored: false,
+      company: null,
+      refreshAccount: jest.fn(),
+      logout: jest.fn(),
     });
   });
 
@@ -115,6 +134,56 @@ describe('RootNavigator registration handoff', () => {
 
     expect(getText('Dashboard: Dashboard')).toBeTruthy();
     expect(getText('Pending profile popup')).toBeTruthy();
+    act(() => renderer.unmount());
+  });
+
+  it('shows company approval status instead of opening the dashboard while approval is pending', async () => {
+    Object.assign(mockAuthState, {
+      onboardingStatus: 'ONBOARDING_COMPLETED',
+      onboarding: {
+        profileCompleted: true,
+        companyCompleted: true,
+        sitesCompleted: true,
+        profileDetailsCompleted: true,
+      },
+      company: { approvalStatus: 'pending', approvalReason: 'Documents are being reviewed.' },
+    });
+
+    let renderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<RootNavigator />);
+    });
+    const getText = (value) => renderer.root.findAllByType(NativeText)
+      .find((node) => node.props.children === value);
+    expect(getText('Company approval pending')).toBeTruthy();
+    expect(getText('Documents are being reviewed.')).toBeTruthy();
+    expect(getText('Check status')).toBeTruthy();
+    expect(getText('Sign out')).toBeTruthy();
+    expect(getText('Dashboard: Dashboard')).toBeFalsy();
+    act(() => renderer.unmount());
+  });
+
+  it('keeps the profile form available while pending-company profile details still need submission', async () => {
+    Object.assign(mockAuthState, {
+      onboardingStatus: 'ONBOARDING_COMPLETED',
+      onboarding: {
+        profileCompleted: true,
+        companyCompleted: true,
+        sitesCompleted: true,
+        profileDetailsCompleted: false,
+      },
+      company: { approvalStatus: 'pending' },
+    });
+
+    let renderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<RootNavigator />);
+    });
+    const getText = (value) => renderer.root.findAllByType(NativeText)
+      .find((node) => node.props.children === value);
+    expect(getText('Pending profile popup')).toBeTruthy();
+    expect(getText('Company approval pending')).toBeFalsy();
+    expect(getText('Dashboard: Dashboard')).toBeFalsy();
     act(() => renderer.unmount());
   });
 });
